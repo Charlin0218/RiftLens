@@ -109,6 +109,17 @@ test('首屏只读列表，复用已有完整结算，不推测其余场次', as
   assert.doesNotMatch(JSON.stringify(result.matches), /never-persist|members/)
   assert.doesNotMatch(JSON.stringify(result.boards), /sample-self|puuid/)
 })
+test('只返回两名参赛者的列表保留本人摘要，展开时仍可读取完整阵容', async () => {
+  const partial = fullGame()
+  partial.participants = partial.participants.filter((row) =>
+    [5, 6].includes(row.participantId),
+  )
+  const result = await loadHistory(async (path) =>
+    path === current ? user : history([partial]),
+  )
+  assert.equal(result.matches[0].gameId, '10')
+  assert.deepEqual(Object.keys(result.boards), [])
+})
 test('重复局号的其他对局或其他 KDA 不得补到当前摘要', async () => {
   const duplicate = fullGame()
   duplicate.participants.find((row) => row.participantId === 5).stats.kills++

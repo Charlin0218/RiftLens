@@ -344,7 +344,13 @@ export function historyBoards(raw: unknown, self: Self, history: History) {
   const boards: Record<string, NonNullable<ReturnType<typeof scoreboard>>> = {}
   const matches = new Map(history.matches.map((match) => [match.gameId, match]))
   for (const game of rows(object(object(raw).games).games)) {
-    if (!Array.isArray(game.participants) || game.participants.length < 2)
+    // A partial list can contain players on both sides. It must not prevent
+    // fetching the full game when the user expands it. Arena sizes vary.
+    if (
+      !Array.isArray(game.participants) ||
+      game.participants.length !== 10 ||
+      isArena(game)
+    )
       continue
     const match = matches.get(String(game.gameId))
     if (!match || boards[match.gameId]) continue
@@ -353,7 +359,12 @@ export function historyBoards(raw: unknown, self: Self, history: History) {
       server: history.server,
       id: history.id,
     })
-    if (board) boards[match.gameId] = board
+    if (
+      board &&
+      board.members.filter((row) => row.team === 100).length === 5 &&
+      board.members.filter((row) => row.team === 200).length === 5
+    )
+      boards[match.gameId] = board
   }
   return boards
 }
