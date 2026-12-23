@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 
 import { ChampionArt } from './ChampionArt.tsx'
 import { MatchDetail, type DetailTab } from './MatchDetail.tsx'
-import { Portrait } from './MatchIcons.tsx'
+import { Portrait, type AwardAnimation } from './MatchIcons.tsx'
 import { percent } from './MatchNumbers.tsx'
 import { MatchRow } from './MatchRow.tsx'
 import { hero, mode } from './matches.ts'
@@ -84,6 +84,7 @@ function championStats(matches: Match[]) {
 
 type CenterProps = {
   games: ReturnType<typeof centerGames>
+  awards: Omit<AwardAnimation, 'gameId'>
   source: TeamSource
   initial: number
   sourceLabel: string
@@ -125,6 +126,7 @@ function useDisclosure(initial: string | null) {
 
 export function MatchCenter({
   games,
+  awards,
   initial,
   source,
   sourceLabel,
@@ -141,7 +143,6 @@ export function MatchCenter({
     latest ? { [latest]: 'review' } : {},
   )
   const [plans, setPlans] = useState<Record<string, ReviewPlan>>({})
-  const played = useRef(new Set<string>())
   const heroes = championStats(matches)
   const rows = games.filter(
     ({ match }) =>
@@ -237,6 +238,7 @@ export function MatchCenter({
                   if (
                     isExpanded &&
                     event.key === 'Escape' &&
+                    !event.defaultPrevented &&
                     !event.nativeEvent.isComposing
                   ) {
                     event.preventDefault()
@@ -267,7 +269,7 @@ export function MatchCenter({
                     onPlan={(plan) =>
                       setPlans((current) => ({ ...current, [id]: plan }))
                     }
-                    award={{ gameId: id, played }}
+                    award={{ gameId: id, ...awards }}
                     close={close}
                   />
                 )}

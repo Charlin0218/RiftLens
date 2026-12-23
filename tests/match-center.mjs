@@ -84,6 +84,34 @@ async function checkKeys(page, row) {
   await boardTab.click()
 }
 
+async function checkFocusAndReplay(page, row) {
+  const clickTextAndClose = async (text) => {
+    await text.click()
+    await page.keyboard.press('Escape')
+    assert.equal(await row.getAttribute('aria-expanded'), 'false')
+    assert.ok(
+      await row.evaluate((element) => document.activeElement === element),
+    )
+  }
+  await clickTextAndClose(
+    page.locator('.allies tbody tr').first().locator('td').nth(3),
+  )
+  await row.press('Enter')
+  await page.getByRole('tab', { name: '个人复盘' }).click()
+  await clickTextAndClose(page.locator('.coach > p'))
+  await page.getByRole('button', { name: '数据总览', exact: true }).click()
+  await page.getByRole('button', { name: '战绩中心', exact: true }).click()
+  await row.click()
+  await page.locator('.mvp-badge').scrollIntoViewIfNeeded()
+  await page.evaluate(
+    () =>
+      new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve)),
+      ),
+  )
+  await checkAnimation(page, false)
+}
+
 async function checkSize(page, width, height) {
   await page.setViewportSize({ width, height })
   assert.equal(await page.locator('.match-profile').isVisible(), width >= 1180)
@@ -143,6 +171,7 @@ export async function verifyMatchCenter(page) {
   await rows.nth(1).click()
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await checkKeys(page, rows.first())
+  await checkFocusAndReplay(page, rows.first())
   await splash.evaluate((image) => image.decode())
   assert.equal(await splash.getAttribute('src'), './splashes/103.jpg')
   if (process.env.RIFTLENS_BOARD)

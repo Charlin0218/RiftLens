@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 
 import { version } from '../package.json'
@@ -56,6 +56,7 @@ function shortId(id: string) {
 
 function App() {
   const [source, setSource] = useState(sample)
+  const playedAwards = useRef(new Set<string>())
   const [entries, setEntries] = useState<Entry[]>([])
   const [page, setPage] = useState('战绩中心')
   const [reviewLatest, setReviewLatest] = useState(false)
@@ -340,6 +341,7 @@ function App() {
       {page === '战绩中心' ? (
         <MatchCenter
           key={revision + '-' + (sync.link?.id ?? source.kind)}
+          awards={{ scope: sync.link?.id ?? source.kind, played: playedAwards }}
           source={
             source.kind === '演示数据'
               ? { kind: 'demo' }

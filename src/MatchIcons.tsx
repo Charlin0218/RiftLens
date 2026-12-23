@@ -117,16 +117,18 @@ export function Spells({ loadout }: { loadout?: Loadout }) {
 
 export type AwardAnimation = {
   gameId: string
+  scope: string
   played: RefObject<Set<string>>
 }
 
-export function MvpBadge({ gameId, played }: AwardAnimation) {
+export function MvpBadge({ gameId, scope, played }: AwardAnimation) {
   const badge = useRef<HTMLSpanElement>(null)
+  const awardKey = scope + ':' + gameId
   useLayoutEffect(() => {
     const element = badge.current
-    if (!element || played.current.has(gameId)) return
+    if (!element || played.current.has(awardKey)) return
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      played.current.add(gameId)
+      played.current.add(awardKey)
       return
     }
     // Opponents can start below the fold. Save the one-shot reveal until
@@ -135,14 +137,14 @@ export function MvpBadge({ gameId, played }: AwardAnimation) {
       ([entry]) => {
         if (entry.intersectionRatio < 0.5 || !element.isConnected) return
         observer.disconnect()
-        played.current.add(gameId)
+        played.current.add(awardKey)
         element.classList.add('is-new')
       },
       { threshold: 0.5 },
     )
     observer.observe(element)
     return () => observer.disconnect()
-  }, [gameId, played])
+  }, [awardKey, played])
   return (
     <span
       ref={badge}

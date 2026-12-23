@@ -62,7 +62,7 @@ export function MatchDetail({
   }
 
   return (
-    <div className="match-detail" id={'detail-' + match.gameId}>
+    <div className="match-detail" id={'detail-' + match.gameId} tabIndex={-1}>
       <div className="match-detail-bar">
         <div
           className="match-detail-tabs"
