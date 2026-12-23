@@ -8,6 +8,13 @@ function championArt() {
   const images = unzipSync(readFileSync(archive), {
     filter: ({ name }) => /^\d+\.jpg$/.test(name),
   })
+  const portraits = unzipSync(
+    readFileSync(new URL('./assets/portraits.zip', import.meta.url)),
+    {
+      filter: ({ name }) => /^champion[0-9]+[.]png$/.test(name),
+    },
+  )
+  Object.assign(images, portraits)
   return {
     name: 'riftlens-champion-art',
     configureServer(server) {
