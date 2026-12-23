@@ -230,7 +230,8 @@ async function runningClient(signal: AbortSignal, trace?: Trace) {
   }
 }
 
-type Target = { kind: 'process' } | { kind: 'file'; path: string }
+export type ConnectionTarget =
+  { kind: 'process' } | { kind: 'file'; path: string }
 
 export class LobbyConnection {
   private method: 'auto' | 'process' | 'folder' = 'auto'
@@ -243,7 +244,7 @@ export class LobbyConnection {
   }
 
   async connect(
-    client: { connect: (target: Target) => Promise<unknown> },
+    client: { connect: (target: ConnectionTarget) => Promise<unknown> },
     signal: AbortSignal,
     trace?: Trace,
   ) {

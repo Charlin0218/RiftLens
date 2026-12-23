@@ -1,9 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
-import { X509Certificate } from 'node:crypto'
 import test from 'node:test'
-
-import { RIOT_GAMES_CERTIFICATE } from '@hasagi/core'
 
 import { LobbyError } from '../desktop-build/lobby-provider.cjs'
 import { historyFor, profile } from '../desktop-build/history.cjs'
@@ -14,16 +10,6 @@ const self = profile(user)
 const current = '/lol-summoner/v1/current-summoner'
 const summary =
   '/lol-match-history/v1/products/lol/current-summoner/matches?begIndex=0&endIndex=19'
-
-test('大厅连接库的根证书与内置 Riot 证书一致', async () => {
-  const certificate = new X509Certificate(
-    await readFile('assets/riotgames.crt'),
-  )
-  assert.equal(
-    new X509Certificate(RIOT_GAMES_CERTIFICATE).fingerprint256,
-    certificate.fingerprint256,
-  )
-})
 
 test('国服摘要按参赛者编号定位本人，补刀包含野怪，缺失时不编造数据', () => {
   const first = game()

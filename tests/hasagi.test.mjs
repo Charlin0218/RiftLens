@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
+import { X509Certificate } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 
-import { HasagiClient } from '@hasagi/core'
+import { HasagiClient, RIOT_GAMES_CERTIFICATE } from '@hasagi/core'
 
 import { createHasagiProvider } from '../desktop-build/hasagi.cjs'
 import { LobbyError } from '../desktop-build/lobby-provider.cjs'
@@ -85,4 +87,14 @@ test('适配器将请求异常转换为稳定状态，错误消息不复制 SDK 
   } finally {
     session.disconnect()
   }
+})
+
+test('大厅连接库的根证书与内置 Riot 证书一致', async () => {
+  const certificate = new X509Certificate(
+    await readFile('assets/riotgames.crt'),
+  )
+  assert.equal(
+    new X509Certificate(RIOT_GAMES_CERTIFICATE).fingerprint256,
+    certificate.fingerprint256,
+  )
 })
