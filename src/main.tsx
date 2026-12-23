@@ -193,6 +193,7 @@ function App() {
     setProblem('')
   })
   const automation = useAutomation(sync.link?.id, source.matches[0], sync.stop)
+  const visibleMessage = source.kind === '大厅快照' && !sync.link ? '' : message
   useEffect(() => {
     bridge
       ?.list()
@@ -420,9 +421,9 @@ function App() {
           </button>
         </div>
       )}
-      {(problem || message) && (
+      {(problem || visibleMessage) && (
         <div className="notice" role={problem ? 'alert' : 'status'}>
-          {problem || message}
+          {problem || visibleMessage}
           <button
             aria-label="关闭提示"
             onClick={() => {

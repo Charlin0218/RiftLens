@@ -18,7 +18,7 @@ export async function verifyConnections(page, app) {
           .createRequire(app.getAppPath() + '/package.json')
         const { HasagiClient } = local('@hasagi/core')
         HasagiClient.prototype.connect = async () => {
-          if (data === null) throw new Error('offline')
+          if (data === null) throw new Error('unexpected connection failure')
         }
         HasagiClient.prototype.request = async ({
           url,
@@ -64,7 +64,8 @@ export async function verifyConnections(page, app) {
   await button('关闭检测').click()
   await respond(null)
   await button('连接国服大厅').click()
-  await page.getByText(/未找到大厅/).waitFor()
+  await page.getByText(/初始化连接失败/).waitFor()
+  assert.equal(await page.getByText(/未找到大厅/).count(), 0)
   await respond(raw)
   await button('连接国服大厅').click()
   await page.getByText(/已读取 1 局/).waitFor()

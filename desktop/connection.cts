@@ -31,10 +31,7 @@ export function discoveryIssue(error: unknown) {
     const code = (cause as NodeJS.ErrnoException).code
     if (code === 'EPERM' || code === 'EACCES') return 'permission' as const
     const text = cause.message
-    if (
-      text.startsWith("Could not find process 'LeagueClientUx'") ||
-      text === 'offline'
-    )
+    if (text.startsWith("Could not find process 'LeagueClientUx'"))
       issue = 'offline'
     if (
       text.startsWith('Could not retrieve LeagueClientUx process ids') ||

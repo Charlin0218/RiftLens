@@ -82,6 +82,7 @@ export async function checkFolder(page, app) {
   await button('断开连接').click()
   await button('连接国服大厅').click()
   await permission.waitFor()
+  assert.equal(await page.getByText(/已读取 1 局/).count(), 0)
   if (process.env.RIFTLENS_FOLDER_SCREEN)
     await page.screenshot({
       path: process.env.RIFTLENS_FOLDER_SCREEN,
