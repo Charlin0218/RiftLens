@@ -3,8 +3,6 @@ import { lstat, open } from 'node:fs/promises'
 import { isAbsolute, join, win32 } from 'node:path'
 import { promisify } from 'node:util'
 
-import type { HasagiClient } from '@hasagi/core'
-
 import type { Trace } from './diagnostics.cjs'
 import { clientPathScript } from './windows-client.cjs'
 
@@ -232,6 +230,8 @@ async function runningClient(signal: AbortSignal, trace?: Trace) {
   }
 }
 
+type Target = { kind: 'process' } | { kind: 'file'; path: string }
+
 export class LobbyConnection {
   private method: 'auto' | 'process' | 'folder' = 'auto'
   constructor(
@@ -243,15 +243,10 @@ export class LobbyConnection {
   }
 
   async connect(
-    client: Pick<HasagiClient, 'connect'>,
+    client: { connect: (target: Target) => Promise<unknown> },
     signal: AbortSignal,
     trace?: Trace,
   ) {
-    const options = {
-      useWebSocket: false,
-      readinessCheck: false as const,
-      maxConnectionAttempts: 1,
-    }
     signal.throwIfAborted()
     // Only a user-selected directory or a successful SDK connection persists
     // between attempts. A discovered directory can be stale or not ready yet.
@@ -259,7 +254,7 @@ export class LobbyConnection {
     if (candidate === undefined) {
       trace?.('process', 'begin')
       try {
-        await client.connect({ ...options, authenticationStrategy: 'process' })
+        await client.connect({ kind: 'process' })
         trace?.('process', 'ok')
         this.method = 'process'
         return
@@ -290,11 +285,7 @@ export class LobbyConnection {
       isPinned: this.method === 'folder',
       connect: (file) => {
         signal.throwIfAborted()
-        return client.connect({
-          ...options,
-          authenticationStrategy: 'lockfile',
-          lockfile: file,
-        })
+        return client.connect({ kind: 'file', path: file })
       },
     }).catch((error: unknown) => {
       trace?.('directory', discoveryIssue(error), error)
@@ -305,5 +296,3 @@ export class LobbyConnection {
     this.method = 'folder'
   }
 }
-
-export { waitForLobby } from './lobby-provider.cjs'

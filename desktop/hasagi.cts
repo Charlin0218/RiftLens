@@ -54,7 +54,29 @@ export const createHasagiProvider: LobbyProviderFactory = (directory) => {
       return {
         async connect(trace) {
           try {
-            await discovery.connect(client, signal, trace)
+            await discovery.connect(
+              {
+                connect: (target) => {
+                  const options = {
+                    useWebSocket: false,
+                    readinessCheck: false as const,
+                    maxConnectionAttempts: 1,
+                  }
+                  return target.kind === 'process'
+                    ? client.connect({
+                        ...options,
+                        authenticationStrategy: 'process',
+                      })
+                    : client.connect({
+                        ...options,
+                        authenticationStrategy: 'lockfile',
+                        lockfile: target.path,
+                      })
+                },
+              },
+              signal,
+              trace,
+            )
           } catch (reason) {
             throw translate(reason, true)
           }

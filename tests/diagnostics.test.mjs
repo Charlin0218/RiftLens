@@ -4,12 +4,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 
-import { HasagiClient } from '@hasagi/core'
-
-import {
-  LobbyConnection,
-  discoveryIssue,
-} from '../desktop-build/connection.cjs'
+import { createHasagiProvider } from '../desktop-build/hasagi.cjs'
+import { LobbyError } from '../desktop-build/lobby-provider.cjs'
 import { Diagnostics, saveReport } from '../desktop-build/diagnostics.cjs'
 
 test('记录两类连接失败和重试，不写原始错误、命令行、目录、身份和请求信息', async () => {
@@ -64,7 +60,9 @@ test('实际 SDK 对合成无效文件的格式错误和 0 字节文件分别归
   const client = join(root, 'LeagueClient')
   await writeFile(join(client, 'LeagueClient.exe'), 'fixture')
   const log = new Diagnostics()
-  const sdk = new HasagiClient()
+  const session = createHasagiProvider(root).createSession(
+    new AbortController().signal,
+  )
   try {
     for (const [value, code] of [
       ['', 'folderEmpty'],
@@ -72,12 +70,8 @@ test('实际 SDK 对合成无效文件的格式错误和 0 字节文件分别归
     ]) {
       await writeFile(join(client, 'lockfile'), value)
       await assert.rejects(
-        new LobbyConnection(root).connect(
-          sdk,
-          new AbortController().signal,
-          log.start('folder'),
-        ),
-        (error) => discoveryIssue(error) === code,
+        session.connect(log.start('folder')),
+        (error) => error instanceof LobbyError && error.issue === code,
       )
     }
     const report = log.report('1.0.0')
@@ -86,7 +80,7 @@ test('实际 SDK 对合成无效文件的格式错误和 0 字节文件分别归
     assert.ok(!report.includes(root))
     assert.ok(!report.includes('synthetic-invalid-data'))
   } finally {
-    sdk.disconnect()
+    session.disconnect()
   }
 })
 

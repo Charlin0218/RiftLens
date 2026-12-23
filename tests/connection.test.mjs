@@ -10,8 +10,8 @@ import {
   discoveryIssue,
   LobbyConnection,
   runningFolder,
-  waitForLobby,
 } from '../desktop-build/connection.cjs'
+import { waitForLobby } from '../desktop-build/lobby-provider.cjs'
 
 test('初次连接可等待大厅就绪，最多三次，权限及证书错误不重试', async () => {
   for (const [states, count] of [
@@ -158,17 +158,17 @@ test('复现 PROCESS_UNAVAILABLE，备用定位成功时本轮直接接通 SDK�
   const calls = []
   const client = {
     async connect(options) {
-      calls.push(options.authenticationStrategy)
-      if (options.authenticationStrategy === 'process')
+      calls.push(options.kind)
+      if (options.kind === 'process')
         throw new Error('wrapper', {
           cause: new Error('Process with PID 99999 not found.'),
         })
-      assert.equal(options.lockfile, join(directory, 'lockfile'))
+      assert.equal(options.path, join(directory, 'lockfile'))
     },
   }
   await connection.connect(client, signal, trace)
   await connection.connect(client, signal)
-  assert.deepEqual(calls, ['process', 'lockfile', 'lockfile'])
+  assert.deepEqual(calls, ['process', 'file', 'file'])
   const report = log.report('0.2.7')
   assert.match(
     report,
@@ -208,18 +208,17 @@ test('进程发现失败后回退到 SDK 目录模式，本次连接后续请求
   const calls = []
   const client = {
     connect: async (options) => {
-      calls.push(options.authenticationStrategy)
-      if (options.authenticationStrategy === 'process') throw missing()
-      assert.equal(options.lockfile, join(directory, 'lockfile'))
-      assert.equal(options.useWebSocket, false)
-      assert.ok(!('certificate' in options))
+      calls.push(options.kind)
+      if (options.kind === 'process') throw missing()
+      assert.equal(options.path, join(directory, 'lockfile'))
+      assert.deepEqual(Object.keys(options).sort(), ['kind', 'path'])
     },
   }
   const connection = new LobbyConnection(undefined, async () => root)
   await connection.connect(client, signal)
   await connection.connect(client, signal)
   assert.ok(connection.viaFolder)
-  assert.deepEqual(calls, ['process', 'lockfile', 'lockfile'])
+  assert.deepEqual(calls, ['process', 'file', 'file'])
 })
 
 async function dualFolder() {
@@ -235,7 +234,7 @@ test('根目录格式不支持时检查同安装的子目录，成功后固定�
   const connection = new LobbyConnection(root)
   const calls = []
   const client = {
-    async connect({ lockfile }) {
+    async connect({ path: lockfile }) {
       calls.push(lockfile)
       if (lockfile === join(root, 'lockfile'))
         throw new Error('Lockfile does not have the expected schema.')
@@ -263,7 +262,7 @@ test('拒绝访问、取消以及已绑定目录异常都不能自动改用另�
     await assert.rejects(
       connection.connect(
         {
-          async connect({ lockfile }) {
+          async connect({ path: lockfile }) {
             calls.push(lockfile)
             if (mode === 'denied')
               throw Object.assign(new Error('denied'), { code: 'EACCES' })

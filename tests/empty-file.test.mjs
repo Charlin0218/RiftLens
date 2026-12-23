@@ -9,8 +9,8 @@ import {
   clientFolder,
   discoveryIssue,
   LobbyConnection,
-  waitForLobby,
 } from '../desktop-build/connection.cjs'
+import { waitForLobby } from '../desktop-build/lobby-provider.cjs'
 import { Diagnostics } from '../desktop-build/diagnostics.cjs'
 
 async function fixture(context, content = '') {
@@ -67,13 +67,10 @@ test('目录空文件不锁定自动连接，第二次可由进程连接恢复',
   const empty = await fixture(context)
   const connection = new LobbyConnection(undefined, async () => empty)
   const calls = []
-  const { result } = await simulate(
-    connection,
-    async ({ authenticationStrategy }) => {
-      calls.push(authenticationStrategy)
-      if (calls.length === 1) throw unavailable()
-    },
-  )
+  const { result } = await simulate(connection, async ({ kind }) => {
+    calls.push(kind)
+    if (calls.length === 1) throw unavailable()
+  })
   assert.equal(result.state, 'ready')
   assert.deepEqual(calls, ['process', 'process'])
   assert.equal(connection.viaFolder, false)
@@ -102,9 +99,9 @@ test('重试能找到新目录，手动选择始终只检查本人选择的目�
   const locate = async () => (++lookups === 1 ? empty : ready)
   const calls = []
   const connect = async (options) => {
-    calls.push(options.authenticationStrategy)
-    if (options.authenticationStrategy === 'process') throw unavailable()
-    assert.equal(options.lockfile, join(ready, 'lockfile'))
+    calls.push(options.kind)
+    if (options.kind === 'process') throw unavailable()
+    assert.equal(options.path, join(ready, 'lockfile'))
   }
   const auto = new LobbyConnection(undefined, locate)
   assert.equal((await simulate(auto, connect)).result.state, 'ready')
@@ -112,7 +109,7 @@ test('重试能找到新目录，手动选择始终只检查本人选择的目�
   const manual = new LobbyConnection(empty, locate)
   assert.equal((await simulate(manual, connect)).result.state, 'folderEmpty')
   assert.equal(lookups, 2)
-  assert.deepEqual(calls, ['process', 'process', 'lockfile', 'lockfile'])
+  assert.deepEqual(calls, ['process', 'process', 'file', 'file'])
 })
 
 test('首次为零后文件刚好写入，复核仍执行大小限制', async (context) => {
