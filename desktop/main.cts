@@ -1,5 +1,67 @@
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { app, BrowserWindow, ipcMain } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain } from 'electron'
+
+import { readArchive } from './archive.cjs'
+import { checkGame, gameReader } from './live.cjs'
+
+function registerSources(window: BrowserWindow) {
+  let selectedPath: string | undefined
+  let interval: NodeJS.Timeout | undefined
+  function stop() {
+    if (interval) clearInterval(interval)
+    interval = undefined
+    selectedPath = undefined
+  }
+  let read: ReturnType<typeof gameReader> | undefined
+  function handle(channel: string, action: (version?: string) => unknown) {
+    ipcMain.handle(channel, (event, version) => {
+      if (event.senderFrame !== window.webContents.mainFrame)
+        throw new Error('非法窗口')
+      return action(version)
+    })
+  }
+  handle('game:status', () => {
+    read ??= gameReader(
+      readFileSync(join(app.getAppPath(), 'assets', 'riotgames.crt'), 'utf8'),
+    )
+    return checkGame(read)
+  })
+  async function snapshot(path: string, previous?: string) {
+    try {
+      return await readArchive(path, previous)
+    } catch (reason) {
+      console.warn(
+        '汇总档暂不可用',
+        (reason as NodeJS.ErrnoException)?.code ?? '格式或大小异常',
+      )
+      throw new Error('请选择本机 50 MB 以内的 Buddy 汇总档')
+    }
+  }
+  handle('buddy:choose', async () => {
+    const result = await dialog.showOpenDialog(window, {
+      title: '本次运行持续读取此 LeagueBuddy 汇总档',
+      properties: ['openFile'],
+      filters: [{ name: 'LeagueBuddy 汇总档', extensions: ['json'] }],
+    })
+    if (result.canceled || !result.filePaths.length) return null
+    const path = result.filePaths[0]
+    const data = await snapshot(path)
+    stop()
+    selectedPath = path
+    interval = setInterval(() => {
+      if (!window.isDestroyed()) window.webContents.send('buddy:tick')
+    }, 10000)
+    return data
+  })
+  handle('buddy:read', (version) => {
+    if (!selectedPath) throw new Error('未选择汇总档')
+    return snapshot(selectedPath, version)
+  })
+  handle('buddy:stop', stop)
+  window.on('closed', stop)
+  window.webContents.on('did-navigate', stop)
+}
 
 async function chooseFocus(input: unknown) {
   if (
@@ -106,6 +168,7 @@ function launch() {
         event.preventDefault(),
       )
       registerLibrary(mainWindow)
+      registerSources(mainWindow)
       ipcMain.handle('review:focus', (event, input) => {
         if (event.senderFrame !== mainWindow.webContents.mainFrame)
           throw new Error('非法窗口')
