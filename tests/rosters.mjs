@@ -70,6 +70,10 @@ async function mockRosters(app) {
       const { HasagiClient } = local('@hasagi/core')
       const calls = []
       app.on('test:roster-calls', (collect) => collect(calls))
+      app.on('test:change-player', (profile, list) => {
+        data.profile = profile
+        data.list = list
+      })
       HasagiClient.prototype.connect = async () => {}
       HasagiClient.prototype.request = async ({ url, method }) => {
         if (method !== 'get') throw new Error('unexpected method')
@@ -95,6 +99,7 @@ async function mockRosters(app) {
 }
 
 export async function verifyRosters(page, app) {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
   await mockRosters(app)
   const counts = () =>
     app.evaluate(
@@ -113,6 +118,8 @@ export async function verifyRosters(page, app) {
   await rows.nth(2).click()
   const winner = page.locator('.scoreboard .self .mvp-badge')
   await winner.waitFor()
+  await winner.scrollIntoViewIfNeeded()
+  await page.locator('.mvp-badge.is-new').waitFor()
   for (const width of [920, 1250]) {
     await page.setViewportSize({ width, height: 830 })
     assert.ok(
@@ -175,5 +182,53 @@ export async function verifyRosters(page, app) {
   assert.equal(await page.locator('.roster-name').count(), 0)
   await rows.nth(1).click()
   await page.getByText(/当前仅有个人结算/).waitFor()
-  console.log('Roster loading, retry, privacy and refresh OK')
+
+  // The account is signed in again, so the same game stays static.
+  await click('连接与同步')
+  await click('连接国服大厅')
+  await click('查看复盘')
+  await rows.nth(2).click()
+  await winner.scrollIntoViewIfNeeded()
+  await page.evaluate(
+    () =>
+      new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve)),
+      ),
+  )
+  assert.equal(await page.locator('.mvp-badge.is-new').count(), 0)
+
+  // A new player with the same game ID gets a fresh name and award.
+  const next = {
+    ...profile,
+    puuid: 'another-synthetic-player',
+    summonerId: 56,
+    accountId: 25,
+  }
+  const replay = fullGame(11, 103)
+  replay.participantIdentities.find(
+    (identity) => identity.participantId === 5,
+  ).player = { ...next, gameName: '另一位召唤师' }
+  await click('连接与同步')
+  await click('断开连接')
+  await app.evaluate(
+    ({ app }, { next, list }) => app.emit('test:change-player', next, list),
+    {
+      next,
+      list: { ...history([replay]), accountId: next.summonerId },
+    },
+  )
+  await click('连接国服大厅')
+  await click('查看复盘')
+  assert.equal(await rows.count(), 1)
+  await rows.first().click()
+  await winner.scrollIntoViewIfNeeded()
+  await page.locator('.mvp-badge.is-new').waitFor()
+  assert.equal(await current.innerText(), '另一位召唤师')
+  assert.doesNotMatch(
+    await page.locator('.match-center').innerText(),
+    /峡谷召唤师11/,
+  )
+  console.log(
+    'Roster loading, retry, refresh, account isolation and award replay OK',
+  )
 }
