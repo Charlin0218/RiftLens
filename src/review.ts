@@ -1,6 +1,14 @@
 import { z } from 'zod'
 
 const count = z.number().int().nonnegative()
+const loadoutSchema = z.object({
+  items: z.array(count.nullable()).length(7),
+  spell1Id: count.nullable(),
+  spell2Id: count.nullable(),
+  keystoneId: count.nullable(),
+  secondaryStyleId: count.nullable(),
+})
+export type Loadout = z.infer<typeof loadoutSchema>
 const gameSchema = z.object({
   gameId: z.union([count, z.string().regex(/^\d+$/)]),
   creation: count.max(8640000000000000),
@@ -34,6 +42,7 @@ const playerSchema = z.object({
   visionScore: count.nullish().catch(null),
   damageTaken: count.nullish().catch(null),
   damageToTowers: count.nullish().catch(null),
+  loadout: loadoutSchema.optional().catch(undefined),
   killParticipation: z.number().min(0).max(1).nullish(),
   remake: z.boolean().optional(),
   abort: z.boolean().optional(),

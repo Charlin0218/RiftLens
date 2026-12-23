@@ -47,6 +47,33 @@ test('本人红方，名单乱序及匿名玩家保留，空值不填零', () =>
     /hidden-id|puuid|sample-self|accountId|summonerId/,
   )
 })
+test('列表与详情采用同一装备和技能映射，区分空槽、未返回与非法数值', () => {
+  const { detail, self, selection } = fixture()
+  const player = detail.participants.find((row) => row.participantId === 5)
+  Object.assign(player, { spell1Id: 4, spell2Id: 14 })
+  Object.assign(player.stats, {
+    item0: 3089,
+    item1: 0,
+    item2: -1,
+    item3: '3011',
+    item6: 3340,
+    perk0: 8112,
+    perkSubStyle: 8200,
+  })
+  const expected = {
+    items: [3089, 0, null, null, null, null, 3340],
+    spell1Id: 4,
+    spell2Id: 14,
+    keystoneId: 8112,
+    secondaryStyleId: 8200,
+  }
+  const [match] = historyFor(history([detail]), self).matches
+  assert.deepEqual(match.loadout, expected)
+  const board = scoreboard(detail, self, selection)
+  assert.deepEqual(board.members.find((row) => row.isSelf).loadout, expected)
+  assert.equal(board.members.find((row) => !row.isSelf).loadout, undefined)
+})
+
 test('拒绝身份冲突、重复、仅有个人数据和跨区同局号', () => {
   for (const mutate of [
     (detail) => {

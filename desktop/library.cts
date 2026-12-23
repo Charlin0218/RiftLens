@@ -20,6 +20,27 @@ function integer(value: unknown, field: string, minimum = 0): number {
   return value
 }
 
+function sanitizeLoadout(input: unknown) {
+  if (input === undefined) return {}
+  if (!input || typeof input !== 'object' || Array.isArray(input))
+    throw new TypeError('装备与技能格式无效')
+  const fields = input as Record<string, unknown>
+  const { items } = fields
+  if (!Array.isArray(items) || items.length !== 7)
+    throw new TypeError('需要七个装备槽')
+  const identifier = (value: unknown) =>
+    value === null ? null : integer(value, '装备、技能或符文编号')
+  return {
+    loadout: {
+      items: Array.from(items, identifier),
+      spell1Id: identifier(fields.spell1Id),
+      spell2Id: identifier(fields.spell2Id),
+      keystoneId: identifier(fields.keystoneId),
+      secondaryStyleId: identifier(fields.secondaryStyleId),
+    },
+  }
+}
+
 function sanitizeMatch(input: unknown) {
   if (typeof input !== 'object' || input === null || Array.isArray(input)) {
     throw new TypeError('对局数据必须是对象')
@@ -39,7 +60,7 @@ function sanitizeMatch(input: unknown) {
   const win = read('win')
   if (typeof win !== 'boolean') throw new TypeError('win 必须是布尔值')
 
-  // 仅复制复盘所需的标量，原始对象中的账号信息不会进入数据库。
+  // 仅复制复盘所需的字段，原始对象中的账号信息不会进入数据库。
   const optional: Record<string, number | boolean | string | null> = {}
   const position = read('position')
   if (
@@ -104,6 +125,7 @@ function sanitizeMatch(input: unknown) {
     deaths: integer(read('deaths'), 'deaths'),
     assists: integer(read('assists'), 'assists'),
     win,
+    ...sanitizeLoadout(read('loadout')),
     ...optional,
   }
 }

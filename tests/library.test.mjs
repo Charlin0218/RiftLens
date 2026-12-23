@@ -66,6 +66,42 @@ test('批量失败原子回滚，限额保留最新100条', () => {
     library.close()
   }
 })
+test('个人档案保留装备顺序和缺值，过滤额外身份信息，非法槽位整批回滚', () => {
+  const library = new MatchLibrary(':memory:')
+  const loadout = {
+    items: [3020, 3089, 0, null, null, null, 3340],
+    spell1Id: 4,
+    spell2Id: 14,
+    keystoneId: 8112,
+    secondaryStyleId: 8200,
+  }
+  try {
+    library.save(first, [
+      {
+        ...sample,
+        loadout: { ...loadout, puuid: 'hidden' },
+        members: ['hidden'],
+      },
+    ])
+    for (const items of [
+      [1],
+      [...loadout.items, 0],
+      Array(7).fill('invalid'),
+      Array(7),
+    ]) {
+      assert.throws(() =>
+        library.save(first, [
+          sample,
+          { ...sample, loadout: { ...loadout, items } },
+        ]),
+      )
+    }
+    assert.deepEqual(library.load(first), [{ ...sample, loadout }])
+  } finally {
+    library.close()
+  }
+})
+
 test('拒绝数据库降级', (context) => {
   const path = database(context)
   const databaseFile = new DatabaseSync(path)

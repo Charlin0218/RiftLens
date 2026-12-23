@@ -77,6 +77,27 @@ function position(player: Row) {
     : null
 }
 
+function loadout(player: Row, stats: Row) {
+  const items = Array.from({ length: 7 }, (_, slot) =>
+    count(stats['item' + slot]),
+  )
+  const spell1Id = count(player.spell1Id)
+  const spell2Id = count(player.spell2Id)
+  const keystoneId = count(stats.perk0)
+  const secondaryStyleId = count(stats.perkSubStyle)
+  if (
+    items.every((item) => item === null) &&
+    !spell1Id &&
+    !spell2Id &&
+    !keystoneId &&
+    !secondaryStyleId
+  )
+    return {}
+  return {
+    loadout: { items, spell1Id, spell2Id, keystoneId, secondaryStyleId },
+  }
+}
+
 function matchFrom(game: Row, self: Self, server: string) {
   const gameId = id(game.gameId)
   const creation = count(game.gameCreation)
@@ -142,6 +163,7 @@ function matchFrom(game: Row, self: Self, server: string) {
     damageTaken: count(stats.totalDamageTaken),
     damageToTowers: count(stats.damageDealtToTurrets),
     visionScore: count(stats.visionScore),
+    ...loadout(player, stats),
   }
 }
 
@@ -282,6 +304,7 @@ export function scoreboard(raw: unknown, self: Self, selection: Selection) {
       damage: count(stats.totalDamageDealtToChampions),
       gold: count(stats.goldEarned),
       vision: count(stats.visionScore),
+      ...loadout(participant, stats),
     })
   }
   if (members.filter((member) => member.isSelf).length !== 1) return null
