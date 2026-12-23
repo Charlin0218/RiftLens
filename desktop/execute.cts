@@ -61,9 +61,8 @@ function success(move: Move): ActionNotice {
   }
 }
 const changed = { state: 'changed' } as const
-const idle: { state: 'ready'; notice?: ActionNotice } = { state: 'ready' }
-function notify(message: string) {
-  return { state: 'ready', notice: { message } } as const
+function next(notice?: ActionNotice, delayMs = 1000) {
+  return { state: 'ready', notice, delayMs } as const
 }
 
 export function actionCycle(
@@ -112,15 +111,21 @@ export function actionCycle(
       return changed
     const phase = await read(phasePath)
     if (typeof phase !== 'string' || !phase) return { state: 'format' } as const
+    const waiting = acceptAt !== undefined || end !== undefined
     if (phase !== 'ReadyCheck') acceptAt = undefined
     if (phase === 'Matchmaking' || phase === 'Lobby' || phase === 'ChampSelect')
       sent.delete('accept')
     if (phase !== 'EndOfGame') end = undefined
     const first = await propose(read, phase, self)
-    if (!first) return idle
-    if ('skip' in first) return notify(first.skip)
+    if (!first) {
+      const message = waiting
+        ? { message: '倒计时已取消，等待大厅阶段变化' }
+        : undefined
+      return next(message, phase === 'InProgress' ? 8000 : 1000)
+    }
+    if ('skip' in first) return next({ message: first.skip })
     const key = moveKey(first.move)
-    if (sent.has(key)) return idle
+    if (sent.has(key)) return next()
     const verify = await propose(read, phase, self)
     if (
       !verify ||
@@ -130,9 +135,12 @@ export function actionCycle(
         (!('championId' in verify.move) ||
           first.move.championId !== verify.move.championId))
     )
-      return notify('大厅状态已变，本次未提交')
-    if ((await read(phasePath)) !== phase)
-      return notify('阶段已切换，本次未提交')
+      return next({ message: '大厅状态已变，本次未提交' })
+    if ((await read(phasePath)) !== phase) {
+      acceptAt = undefined
+      end = undefined
+      return next({ message: '阶段已切换，本次未提交' })
+    }
     const after = profile(await read(current))
     if (
       !after ||
@@ -142,8 +150,10 @@ export function actionCycle(
     )
       return changed
     sent.add(key)
+    acceptAt = undefined
+    end = undefined
     await submit(first.move)
-    return { state: 'ready', notice: success(first.move) } as const
+    return next(success(first.move))
   }
 }
 
@@ -185,11 +195,12 @@ export function startActions(
       })
       return
     }
-    if (result.notice && result.notice.message !== previous) {
-      previous = result.notice.message
+    if (result.notice && JSON.stringify(result.notice) !== previous) {
+      previous = JSON.stringify(result.notice)
       publish(result.notice)
     }
-    if (!controller.signal.aborted) timer = setTimeout(() => void check(), 1000)
+    if (!controller.signal.aborted)
+      timer = setTimeout(() => void check(), result.delayMs)
   }
   async function check() {
     try {

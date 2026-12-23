@@ -155,6 +155,25 @@ test('倒计时中途手动拒绝、阶段变化、账号切换不提交，新�
     )
   }
 })
+test('取消匹配后清除倒计时，下一轮重新计时，游戏中只低频检查', async () => {
+  let now = 0
+  const cycle = actionCycle(selection, plan, () => now)
+  const data = { [current]: user, [phase]: 'ReadyCheck', [ready]: pending }
+  const tick = () =>
+    cycle(
+      async (url) => data[url],
+      async () => assert.fail('不应提交'),
+    )
+  assert.match((await tick()).notice.message, /2 秒/)
+  now = 1500
+  data[phase] = 'Matchmaking'
+  assert.match((await tick()).notice.message, /已取消/)
+  now = 5000
+  data[phase] = 'ReadyCheck'
+  assert.match((await tick()).notice.message, /2 秒/)
+  data[phase] = 'InProgress'
+  assert.equal((await tick()).delayMs, 8000)
+})
 test('再次读取发现队友新预选、动作或对局改变，放弃上次决定', async () => {
   for (const next of [
     turn('pick', 10),
