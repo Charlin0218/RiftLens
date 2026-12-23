@@ -93,29 +93,32 @@ function fullGame() {
   }
   return detail
 }
-test('核对最新一局详情，只有同一场完整结算才计算参团率', async () => {
-  for (const [detail, expected] of [
-    [fullGame(), 14 / 22],
-    [{ ...fullGame(), gameId: 2 }, null],
-    [game(), null],
-  ]) {
-    const paths = []
-    const result = await loadHistory(async (path) => {
-      paths.push(path)
-      return path === current
-        ? user
-        : path === summary
-          ? history([game()])
-          : detail
-    })
-    assert.deepEqual(paths, [
-      current,
-      summary,
-      '/lol-match-history/v1/games/10',
-      current,
-    ])
-    assert.equal(result.matches[0].killParticipation, expected)
-  }
+test('首屏只读列表，复用已有完整结算，不推测其余场次', async () => {
+  const paths = []
+  const result = await loadHistory(async (path) => {
+    paths.push(path)
+    if (path === current) return user
+    assert.equal(path, summary)
+    return history([game(11), fullGame()])
+  })
+  assert.deepEqual(paths, [current, summary, current])
+  assert.equal(result.matches[0].killParticipation, null)
+  assert.equal(result.matches[1].killParticipation, 14 / 22)
+  assert.deepEqual(Object.keys(result.boards), ['10'])
+  assert.equal(result.boards['10'].members.length, 10)
+  assert.doesNotMatch(JSON.stringify(result.matches), /never-persist|members/)
+  assert.doesNotMatch(JSON.stringify(result.boards), /sample-self|puuid/)
+})
+test('重复局号的其他对局或其他 KDA 不得补到当前摘要', async () => {
+  const duplicate = fullGame()
+  duplicate.participants.find((row) => row.participantId === 5).stats.kills++
+  const result = await loadHistory(async (path) =>
+    path === current
+      ? user
+      : history([game(), duplicate, { ...fullGame(), gameCreation: 1 }]),
+  )
+  assert.deepEqual(result.boards, {})
+  assert.equal(result.matches[0].killParticipation, null)
 })
 test('读取中切号不返回战绩，未登录时不请求历史', async () => {
   let calls = 0

@@ -26,7 +26,6 @@ async function synchronize(
   context,
   respond,
   controller = new AbortController(),
-  syncDeadline,
 ) {
   const calls = []
   const connect = context.mock.method(
@@ -51,8 +50,7 @@ async function synchronize(
   const provider = createHasagiProvider()
   const result = await waitForLobby(
     controller.signal,
-    () =>
-      readLobby(controller.signal, provider, undefined, trace, syncDeadline),
+    () => readLobby(controller.signal, provider, trace),
     async () => assert.fail('不应盲目重连大厅'),
   )
   assert.equal(connect.mock.callCount(), 1)
@@ -70,36 +68,23 @@ test('实测错误形态 HTTP 400 ERR_BAD_REQUEST 在第二条战绩路径恢复
     if (path === current) return profile
     if (path === selfPage) throw responseError(400)
     if (path === currentPage) return history([game()])
-    if (path === '/lol-match-history/v1/games/10') return game()
     assert.fail('未预期的请求')
   })
   assert.equal(result.state, 'ready')
   assert.equal(result.matches.length, 1)
-  assert.deepEqual(calls, [
-    current,
-    selfPage,
-    current,
-    currentPage,
-    '/lol-match-history/v1/games/10',
-    current,
-  ])
+  assert.deepEqual(calls, [current, selfPage, current, currentPage, current])
   assert.match(report, /本人编号分页.*badRequest.*HTTP_400.*ERR_BAD_REQUEST/)
   assert.match(report, /当前召唤师，无分页.*ok[\s\S]*本轮结果  ready/)
   assert.doesNotMatch(report, /定位安装目录|检查游戏目录/)
 })
 
-test('慢请求占用同步时间后跳过可选详情，仍复核本人并返回已有战绩', async (context) => {
-  const { result, calls } = await synchronize(
-    context,
-    (path) => {
-      if (path === current) return profile
-      if (path === selfPage) throw responseError(400)
-      if (path === currentPage) return history([game()])
-      assert.fail('时间不足时不应继续补充双方详情')
-    },
-    new AbortController(),
-    performance.now() + 5200,
-  )
+test('仅有本人摘要时首屏不读任何单局详情，仍复核本人', async (context) => {
+  const { result, calls } = await synchronize(context, (path) => {
+    if (path === current) return profile
+    if (path === selfPage) throw responseError(400)
+    if (path === currentPage) return history([game()])
+    assert.fail('首屏不应继续补充双方详情')
+  })
   assert.deepEqual(calls, [current, selfPage, current, currentPage, current])
   assert.equal(result.state, 'ready')
   assert.equal(result.matches[0].killParticipation, null)

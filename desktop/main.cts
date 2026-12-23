@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { app, BrowserWindow, dialog, ipcMain } from 'electron'
 
 import { createHasagiProvider } from './hasagi.cjs'
+import { sameMatch } from './history.cjs'
 import {
   waitForLobby,
   type LobbyProvider,
@@ -194,19 +195,8 @@ function registerSources(
       }
       const target = connection ?? createProvider(folder)
       const syncTimeoutMs = 16000
-      const syncDeadline = performance.now() + syncTimeoutMs
       deadline = setTimeout(() => controller.abort(), syncTimeoutMs)
-      const readHistory = () =>
-        readLobby(
-          signal,
-          target,
-          (gameId, board) => {
-            if (active === controller && !signal.aborted)
-              remember(gameId, board)
-          },
-          trace,
-          syncDeadline,
-        )
+      const readHistory = () => readLobby(signal, target, trace)
       const result = await Promise.race([
         start ? waitForLobby(signal, readHistory) : readHistory(),
         new Promise<{ state: 'timeout' }>((resolve) => {
@@ -237,6 +227,18 @@ function registerSources(
         connection = target
       if (result.state === 'ready') {
         connection = target
+        for (const match of result.matches) {
+          const previous = recent.get(match.gameId)?.match
+          if (!previous || !sameMatch(previous, match)) {
+            boards.delete(match.gameId)
+            if (pendingDetail?.gameId === match.gameId) {
+              detail?.abort()
+              pendingDetail = undefined
+            }
+          }
+          const board = result.boards[match.gameId]
+          if (board) remember(match.gameId, board)
+        }
         recent = new Map(
           result.matches.map((match) => [
             match.gameId,
@@ -301,10 +303,12 @@ function registerSources(
           ),
         ),
       ])
+      const current = recent.get(selection.match.gameId)
       if (
         signal.aborted ||
         selection.id !== linkedId ||
-        !recent.has(selection.match.gameId)
+        !current ||
+        !sameMatch(current.match, selection.match)
       )
         return { state: 'timeout' }
       if (result.state === 'ready')

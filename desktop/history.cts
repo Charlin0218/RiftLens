@@ -209,27 +209,6 @@ export function historyFor(raw: unknown, self: Self) {
   }
 }
 
-export function addParticipation(
-  result: Extract<ReturnType<typeof historyFor>, { state: 'ready' }>,
-  raw: unknown,
-  self: Self,
-) {
-  const latest = result.matches[0]
-  const detail = matchFrom(object(raw), self, result.server)
-  if (
-    detail &&
-    detail.gameId === latest.gameId &&
-    detail.championId === latest.championId &&
-    detail.kills === latest.kills &&
-    detail.assists === latest.assists &&
-    detail.deaths === latest.deaths &&
-    detail.win === latest.win &&
-    detail.killParticipation !== null
-  ) {
-    latest.killParticipation = detail.killParticipation
-  }
-}
-
 type History = Extract<ReturnType<typeof historyFor>, { state: 'ready' }>
 export type Selection = Pick<History, 'id' | 'server'> & {
   match: History['matches'][number]
@@ -237,6 +216,21 @@ export type Selection = Pick<History, 'id' | 'server'> & {
 
 export function matchesAccount(self: Self, selection: Selection) {
   return accountDigest(selection.server, self.puuid) === selection.id
+}
+
+export function sameMatch(left: Selection['match'], right: Selection['match']) {
+  return (
+    left.gameId === right.gameId &&
+    left.creation === right.creation &&
+    left.championId === right.championId &&
+    left.win === right.win &&
+    left.kills === right.kills &&
+    left.deaths === right.deaths &&
+    left.assists === right.assists &&
+    (left.queueId === null ||
+      right.queueId === null ||
+      left.queueId === right.queueId)
+  )
 }
 
 function displayName(player: Row) {
@@ -260,10 +254,7 @@ export function scoreboard(raw: unknown, self: Self, selection: Selection) {
     !matchesAccount(self, selection) ||
     !owned ||
     region(game.platformId) !== selection.server ||
-    owned.gameId !== selected.gameId ||
-    owned.championId !== selected.championId ||
-    owned.creation !== selected.creation ||
-    owned.win !== selected.win
+    !sameMatch(owned, selected)
   )
     return null
   const players = rows(game.participants)
@@ -311,4 +302,24 @@ export function scoreboard(raw: unknown, self: Self, selection: Selection) {
   const teams = new Set(members.map((member) => member.team))
   if (teams.size < 2 || (!arena && teams.size !== 2)) return null
   return { arena, members }
+}
+
+// A history page sometimes already includes both teams. Keep these snapshots
+// separate from personal records so neither names nor rosters reach the library.
+export function historyBoards(raw: unknown, self: Self, history: History) {
+  const boards: Record<string, NonNullable<ReturnType<typeof scoreboard>>> = {}
+  const matches = new Map(history.matches.map((match) => [match.gameId, match]))
+  for (const game of rows(object(object(raw).games).games)) {
+    if (!Array.isArray(game.participants) || game.participants.length < 2)
+      continue
+    const match = matches.get(String(game.gameId))
+    if (!match || boards[match.gameId]) continue
+    const board = scoreboard(game, self, {
+      match,
+      server: history.server,
+      id: history.id,
+    })
+    if (board) boards[match.gameId] = board
+  }
+  return boards
 }
