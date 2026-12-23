@@ -1,0 +1,70 @@
+import type { Match } from './review.ts'
+
+import { heroes } from './champions.ts'
+const modes: Record<number, string> = {
+  420: '单双排',
+  440: '灵活组排',
+  450: '极地大乱斗',
+  400: '匹配',
+  430: '匹配',
+}
+export function hero(match: Match) {
+  return heroes[match.championId] ?? '英雄 #' + match.championId
+}
+export function mode(match: Match) {
+  return modes[match.queueId ?? 0] ?? '队列 ' + (match.queueId ?? '未知')
+}
+export function kda(match: Match) {
+  return [match.kills, match.deaths, match.assists].join(' / ')
+}
+export function duration(match: Match) {
+  return (
+    Math.floor(match.durationSec / 60) +
+    ':' +
+    String(match.durationSec % 60).padStart(2, '0')
+  )
+}
+export function date(match: Match) {
+  return new Date(match.creation).toLocaleString('zh-CN', {
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  })
+}
+export function fixed(value: number | null, unit = '') {
+  return value == null ? '—' : value.toFixed(1) + unit
+}
+export function demo(): Match[] {
+  const samples = [
+    [103, 12, 3, 8, 212, 68],
+    [157, 8, 6, 9, 235, 53],
+    [64, 5, 4, 16, 161, 75],
+    [222, 9, 7, 6, 250, 60],
+    [103, 4, 5, 14, 162, 61],
+    [81, 7, 5, 5, 189, 48],
+    [103, 8, 4, 11, 201, 63],
+    [412, 1, 3, 22, 37, 82],
+    [103, 6, 6, 7, 174, 58],
+    [157, 11, 4, 8, 215, 64],
+    [103, 5, 5, 13, 196, 72],
+    [64, 3, 7, 4, 126, 41],
+  ]
+  return samples.map(
+    ([championId, kills, deaths, assists, cs, percent], i) => ({
+      gameId: 23081916 - i,
+      creation:
+        Date.UTC(2026, 11, 22, 13) - i * 3300000 - Math.floor(i / 4) * 72000000,
+      championId,
+      kills,
+      deaths,
+      assists,
+      cs,
+      killParticipation: percent / 100,
+      queueId: [3, 7].includes(i) ? 450 : 420,
+      win: ![1, 3, 5, 8, 11].includes(i),
+      durationSec: 1712 + ((i * 89) % 450),
+    }),
+  )
+}
