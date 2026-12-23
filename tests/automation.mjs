@@ -83,7 +83,8 @@ export async function checkAutomation(page, app) {
         HasagiClient.prototype.request = async ({ method, url }) => {
           if (method !== 'get') throw new Error('只允许 GET')
           if (url.endsWith('/current-summoner')) return current
-          if (url.includes('/current-summoner/matches?')) return raw
+          if (url.endsWith('/' + current.puuid + '/matches?begIndex=0&endIndex=19'))
+            return raw
           if (url.includes('/games/')) return raw.games.games[0]
           if (url.endsWith('/gameflow-phase')) return phase
           if (url.endsWith('/current-champion')) return 103

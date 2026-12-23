@@ -66,7 +66,8 @@ export async function checkFolder(page, app) {
       HasagiClient.prototype.request = async ({ method, url }) => {
         if (method !== 'get') throw new Error('unexpected write')
         if (url.endsWith('/current-summoner')) return profile
-        if (url.includes('/current-summoner/matches?')) return raw
+        if (url.endsWith('/' + profile.puuid + '/matches?begIndex=0&endIndex=19'))
+          return raw
         if (url.includes('/games/')) return raw.games.games[0]
         if (url.endsWith('/gameflow-phase')) return 'Lobby'
         throw new Error('unexpected read')

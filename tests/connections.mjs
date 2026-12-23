@@ -10,9 +10,9 @@ export async function verifyConnections(page, app) {
   assert.equal(await page.getByLabel('模式筛选').inputValue(), '')
   assert.equal(await page.locator('.list button').count(), 12)
   const raw = history([game(10, 103)])
-  async function respond(data, tick = false) {
+  async function respond(data, tick = false, historyError = 'none') {
     await app.evaluate(
-      ({ app, BrowserWindow }, { data, profile, tick }) => {
+      ({ app, BrowserWindow }, { data, profile, tick, historyError }) => {
         const local = process
           .getBuiltinModule('module')
           .createRequire(app.getAppPath() + '/package.json')
@@ -29,7 +29,15 @@ export async function verifyConnections(page, app) {
           if (method !== 'get' || proxy !== false || maxRedirects !== 0)
             throw new Error('invalid options')
           if (url === '/lol-summoner/v1/current-summoner') return profile
-          if (url.includes('/current-summoner/matches?')) return data
+          const page = '/lol-match-history/v1/products/lol/'
+          if (url === page + profile.puuid + '/matches?begIndex=0&endIndex=19') {
+            if (historyError === 'none') return data
+            throw Object.assign(new Error('synthetic'), { statusCode: 400 })
+          }
+          if (url === page + 'current-summoner/matches' && historyError !== 'none') {
+            if (historyError === 'first') return data
+            throw Object.assign(new Error('synthetic'), { statusCode: 400 })
+          }
           if (url.includes('/games/')) {
             const selected = data.games.games.find((row) =>
               url.endsWith('/' + row.gameId),
@@ -53,7 +61,7 @@ export async function verifyConnections(page, app) {
         if (tick)
           BrowserWindow.getAllWindows()[0].webContents.send('lobby:tick')
       },
-      { data, profile, tick },
+      { data, profile, tick, historyError },
     )
   }
   const button = (name) => page.getByRole('button', { name, exact: true })
@@ -66,7 +74,7 @@ export async function verifyConnections(page, app) {
   await button('连接国服大厅').click()
   await page.getByText(/初始化连接失败/).waitFor()
   assert.equal(await page.getByText(/未找到大厅/).count(), 0)
-  await respond(raw)
+  await respond(raw, false, 'first')
   await button('连接国服大厅').click()
   await page.getByText(/已读取 1 局/).waitFor()
   await page.setViewportSize({ width: 920, height: 660 })

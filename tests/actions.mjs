@@ -22,7 +22,8 @@ export async function checkActions(page, app) {
           return
         }
         if (url.endsWith('/current-summoner')) return profile
-        if (url.includes('/current-summoner/matches?')) return raw
+        if (url.endsWith('/' + profile.puuid + '/matches?begIndex=0&endIndex=19'))
+          return raw
         if (url.includes('/games/')) return raw.games.games[0]
         if (url.endsWith('/gameflow-phase'))
           return [
