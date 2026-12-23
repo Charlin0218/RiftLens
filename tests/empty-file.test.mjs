@@ -166,6 +166,50 @@ test('手选子目录、已绑定子目录和无客户端主程序的父目录�
   assert.equal(fileCalls, 1)
 })
 
+test('SDK 拒绝子目录文件格式后，仅自动识别可检查同一安装的根目录', async (context) => {
+  const { parent, child } = await splitInstall(context, 'unsupported fixture')
+  const automatic = new LobbyConnection(undefined, async () => ({
+    directory: child,
+  }))
+  const calls = []
+  const connect = async ({ kind, path }) => {
+    if (kind === 'process') throw unavailable()
+    calls.push(path)
+    if (path === join(child, 'lockfile'))
+      throw new Error('Lockfile does not have the expected schema.')
+  }
+  const manual = await simulate(new LobbyConnection(child), connect)
+  assert.equal(manual.result.state, 'folderFormat')
+  assert.doesNotMatch(manual.report, /同安装根目录检查/)
+  const { result, report } = await simulate(automatic, connect)
+  assert.equal(result.state, 'ready')
+  assert.match(
+    report,
+    /FILE_SCHEMA_UNSUPPORTED[\s\S]*同安装根目录检查  ok[\s\S]*SDK 目录识别  ok/,
+  )
+  assert.doesNotMatch(report, /riftlens-empty-|unsupported fixture/)
+  assert.equal((await simulate(automatic, connect)).result.state, 'ready')
+  assert.deepEqual(calls, [
+    join(child, 'lockfile'),
+    join(child, 'lockfile'),
+    join(parent, 'lockfile'),
+    join(parent, 'lockfile'),
+  ])
+})
+
+test('SDK 报拒绝访问时不换目录', async (context) => {
+  const { child } = await splitInstall(context, 'fixture')
+  const automatic = new LobbyConnection(undefined, async () => ({
+    directory: child,
+  }))
+  const { result, report } = await simulate(automatic, async ({ kind }) => {
+    if (kind === 'process') throw unavailable()
+    throw Object.assign(new Error('denied'), { code: 'EACCES' })
+  })
+  assert.equal(result.state, 'permission')
+  assert.doesNotMatch(report, /同安装根目录检查/)
+})
+
 test('拒绝跨目录链接回退，取消连接时不调用父目录的 SDK', async (context) => {
   const { child } = await splitInstall(context)
   const controller = new AbortController()

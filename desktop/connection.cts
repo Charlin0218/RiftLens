@@ -143,7 +143,12 @@ export async function clientFolder(
   for (const folder of folders) {
     const isParent = checkParent && folder !== root
     if (isParent) {
-      if (issue !== 'folderEmpty' && issue !== 'folderInactive') break
+      if (
+        issue !== 'folderEmpty' &&
+        issue !== 'folderInactive' &&
+        issue !== 'folderFormat'
+      )
+        break
       if (!(await isGameRoot(folder, root))) {
         trace?.('parent', 'unconfirmed')
         break
@@ -176,7 +181,7 @@ export async function clientFolder(
         if (failure !== 'folderFormat' || sdk.isPinned) throw reason
         // A stale parent file must not suppress retries of the running client.
         if (isParent) break
-        if (folder !== root || checkParent) throw reason
+        if (folder !== root) throw reason
         issue = 'folderFormat'
         continue
       }
