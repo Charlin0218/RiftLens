@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import electron from 'electron'
 import { _electron } from 'playwright-core'
 
+import { checkActions } from './actions.mjs'
 import { checkAutomation } from './automation.mjs'
 import { verifyConnections } from './connections.mjs'
 
@@ -197,6 +198,7 @@ async function verifyDesktop() {
       assert.equal(await page.locator('.entry').count(), 0)
     })
     await withWindow(directory, checkAutomation)
+    await withWindow(directory, checkActions)
     console.log('Electron integration OK')
   } finally {
     server.close()
