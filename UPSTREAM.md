@@ -40,6 +40,10 @@ SOFTWARE.
 
 ### 大厅识别与连接方式
 
+v0.2.10 仅在 SDK 进程识别失败后的目录定位中对比 Windows 提升状态。当前会话只有一个大厅界面进程时，查询该进程与 RiftLens 直接启动的 PowerShell 子进程的 [TokenElevation](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-token_elevation)。日志仅保留相同、仅大厅提升、仅应用提升或未知。查询失败不阻止原有定位，不会请求提权。提升状态相同不代表 SDK 一定能取得连接信息。
+
+如果主程序和唯一的大厅界面分别位于游戏根目录及其 `LeagueClient` 子目录，优先检查界面进程所在的子目录。初次自动连接遇到空文件或缺失时，只回查含 `LeagueClient.exe` 的直接父目录，排除盘符根目录、目录链接和无关目录。手动选择与已绑定目录不向上查找。所有连接仍由现有 SDK 执行。
+
 v0.2.7 首次连接优先使用 SDK 进程识别。识别失败时，仅在本机当前 Windows 会话中查询 LeagueClient 和 LeagueClientUx 的程序路径。若 [Get-Process](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.management/get-process?view=powershell-5.1) 没有返回路径，会尝试 [Win32_Process](https://learn.microsoft.com/en-us/windows/win32/cimwin32prov/win32-process) 的 ExecutablePath 和 [QueryFullProcessImageNameW](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-queryfullprocessimagenamew)。后者仅请求 PROCESS_QUERY_LIMITED_INFORMATION，不申请提权。系统策略限制查询时仍可手动选择目录。
 
 找到唯一目录时可自动改用 SDK 的目录连接方式。手动选择仅通过主进程原生文件夹对话框，渲染层不接收路径或原始连接信息。首次连接时允许在根目录文件格式不兼容后检查 LeagueClient 子目录。同步、详情、提醒和已启用的操作沿用已确定的目录，断开后清除。只读初始连接可重试，自动操作不会因此重放。
@@ -96,6 +100,8 @@ v0.2.1 已移除自动文件跟踪，旧文件仍可手动导入。以下仅供�
 开启检测后，仅向 [Riot Live Client Data API](https://developer.riotgames.com/docs/lol#live-client-data-api) 的本机地址 `https://127.0.0.1:2999/liveclientdata/` 请求 `gamestats` 和 `activeplayer`。仅对这两种请求使用 [Riot 公共根证书](https://static.developer.riotgames.com/docs/lol/riotgames.pem)（随包存放于 `assets/riotgames.crt`）。证书验证失败时展示错误，不关闭 TLS 校验。此功能与大厅同步相互独立。
 
 ## Windows 国服实测清单（待执行）
+
+先从 WeGame 进入大区主页，直接点击「连接国服大厅」。在失败样例中核对日志的「Windows 提升状态对比」「起始目录类型」和「同安装根目录检查」。任务管理器可在「详细信息」添加「已提升」列，与 `LeagueClientUx.exe` 和 RiftLens 主进程对照。无需提供截图、账号或文件内容。接通后确认首次同步和立即刷新均返回本人战绩，断开后不再刷新。
 
 1. 在未安装其他战绩助手的 Windows x64 电脑启动程序。大厅未启动时尝试连接，应提示未找到大厅。登录后重试。
 2. 两个大区各找 10 局可对账的正常结算，核对大区、英雄、胜负和 KDA。记录客户端版本、读取成功率与失败状态。检查最新一局的参团率依据。
