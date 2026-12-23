@@ -65,7 +65,11 @@ test('适配器将请求异常转换为稳定状态，错误消息不复制 SDK 
   })
   try {
     for (const [fields, issue] of [
+      [{ statusCode: 400, errorCode: 'ERR_BAD_REQUEST' }, 'badRequest'],
+      [{ statusCode: 400, errorCode: 'RPC_TIMEOUT' }, 'badRequest'],
+      [{ errorCode: 'ERR_BAD_REQUEST' }, 'unavailable'],
       [{ statusCode: 401 }, 'denied'],
+      [{ statusCode: 403 }, 'denied'],
       [{ statusCode: 403 }, 'denied'],
       [{ statusCode: 404 }, 'missing'],
       [{ statusCode: 429 }, 'limited'],

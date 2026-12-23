@@ -35,6 +35,7 @@ export type LobbyIssue =
   | 'multiple'
   | 'connectError'
   | 'timeout'
+  | 'badRequest'
   | 'certificate'
   | 'missing'
   | 'limited'

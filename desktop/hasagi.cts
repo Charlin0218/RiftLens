@@ -36,12 +36,13 @@ function translate(reason: unknown, isConnecting = false): LobbyError {
     statusCode?: number
   }
   let issue: LobbyIssue
-  if (/TIMEOUT|TIMEDOUT|ECONNABORTED/.test(errorCode ?? '')) issue = 'timeout'
-  else if (/CERT|TLS|SSL|ISSUER|VERIFY/.test(errorCode ?? ''))
-    issue = 'certificate'
+  if (statusCode === 400) issue = 'badRequest'
   else if (statusCode === 401 || statusCode === 403) issue = 'denied'
   else if (statusCode === 429) issue = 'limited'
   else if (statusCode === 404) issue = 'missing'
+  else if (/TIMEOUT|TIMEDOUT|ECONNABORTED/.test(errorCode ?? '')) issue = 'timeout'
+  else if (/CERT|TLS|SSL|ISSUER|VERIFY/.test(errorCode ?? ''))
+    issue = 'certificate'
   else if (isConnecting) issue = discoveryIssue(reason)
   else if (errorCode === 'ECONNREFUSED' || errorCode === 'ECONNRESET')
     issue = 'unreachable'
