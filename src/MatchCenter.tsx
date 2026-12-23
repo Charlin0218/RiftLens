@@ -8,7 +8,7 @@ import { MatchRow } from './MatchRow.tsx'
 import { hero, mode } from './matches.ts'
 import type { ReviewPlan } from './Report.tsx'
 import type { Match } from './review.ts'
-import { enrichMatch, recentSummary, summarizeBoard } from './teamStats.ts'
+import { type centerGames, recentSummary } from './teamStats.ts'
 import type { TeamSource } from './Teams.tsx'
 import './match-center.css'
 
@@ -83,7 +83,7 @@ function championStats(matches: Match[]) {
 }
 
 type CenterProps = {
-  matches: Match[]
+  games: ReturnType<typeof centerGames>
   source: TeamSource
   initial: number
   sourceLabel: string
@@ -124,12 +124,13 @@ function useDisclosure(initial: string | null) {
 }
 
 export function MatchCenter({
-  matches,
+  games,
   initial,
   source,
   sourceLabel,
   reviewLatest,
 }: CenterProps) {
+  const matches = games.map((game) => game.match)
   const latest =
     reviewLatest && matches.length ? String(matches[0].gameId) : null
   const { expandedId, currentRow, close, toggle, clear } = useDisclosure(latest)
@@ -142,12 +143,6 @@ export function MatchCenter({
   const [plans, setPlans] = useState<Record<string, ReviewPlan>>({})
   const played = useRef(new Set<string>())
   const heroes = championStats(matches)
-  const games = matches.map((match) => {
-    const id = String(match.gameId)
-    const snapshot = source.kind === 'offline' ? null : source.boards[id]
-    const board = snapshot ? summarizeBoard(snapshot, match.win) : null
-    return { id, board, match: enrichMatch(match, board) }
-  })
   const rows = games.filter(
     ({ match }) =>
       (!queue || mode(match) === queue) &&
@@ -261,7 +256,7 @@ export function MatchCenter({
                 {isExpanded && (
                   <MatchDetail
                     match={match}
-                    matches={games.map((game) => game.match)}
+                    matches={matches}
                     source={source}
                     board={board}
                     tab={tab}

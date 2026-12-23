@@ -1,7 +1,7 @@
 import type { Board } from '../desktop/lobby.cts'
 import { summarize } from './analytics.ts'
 import { isFiveAside, matchMvp } from './mvp.ts'
-import type { Match } from './review.ts'
+import type { Loadout, Match } from './review.ts'
 
 export type Member = Board['members'][number]
 type Metric = 'gold' | 'damage' | 'damageTaken' | 'kills' | 'deaths' | 'assists'
@@ -67,6 +67,20 @@ export function summarizeBoard(board: Board, win: boolean) {
 
 export type BoardSummary = NonNullable<ReturnType<typeof summarizeBoard>>
 
+function mergeLoadout(
+  summary?: Loadout,
+  detail?: Loadout,
+): Loadout | undefined {
+  if (!summary || !detail) return detail ?? summary
+  return {
+    items: detail.items.map((item, index) => item ?? summary.items[index]),
+    spell1Id: detail.spell1Id ?? summary.spell1Id,
+    spell2Id: detail.spell2Id ?? summary.spell2Id,
+    keystoneId: detail.keystoneId ?? summary.keystoneId,
+    secondaryStyleId: detail.secondaryStyleId ?? summary.secondaryStyleId,
+  }
+}
+
 // The result is for display and personal analysis only. Never spread a player
 // record here: it also contains the summoner name and team membership.
 export function enrichMatch(match: Match, board: BoardSummary | null): Match {
@@ -84,9 +98,18 @@ export function enrichMatch(match: Match, board: BoardSummary | null): Match {
     goldEarned: self.gold ?? match.goldEarned,
     visionScore: self.vision ?? match.visionScore,
     level: self.level ?? match.level,
-    loadout: self.loadout ?? match.loadout,
+    loadout: mergeLoadout(match.loadout, self.loadout),
     killParticipation: killParticipation ?? match.killParticipation,
   }
+}
+
+export function centerGames(matches: Match[], boards?: Record<string, Board>) {
+  return matches.map((match) => {
+    const id = String(match.gameId)
+    const snapshot = boards?.[id]
+    const board = snapshot ? summarizeBoard(snapshot, match.win) : null
+    return { id, board, match: enrichMatch(match, board) }
+  })
 }
 
 export function recentSummary(matches: Match[]) {

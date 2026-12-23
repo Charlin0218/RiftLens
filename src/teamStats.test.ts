@@ -4,6 +4,7 @@ import test from 'node:test'
 import { demoBoard } from './demoBoard.ts'
 import { demo } from './matches.ts'
 import {
+  centerGames,
   enrichMatch,
   fraction,
   recentSummary,
@@ -23,6 +24,33 @@ test('十二局演示的双方击杀、自身参团和胜方 MVP 对齐', () => 
     assert.equal(enriched.loadout?.items.length, 7)
     assert.doesNotMatch(JSON.stringify(enriched), /峡谷旅人|members|isSelf/)
   }
+})
+
+test('补齐本人装备和参团率后保留真实空槽，不把其他玩家信息带入个人记录', () => {
+  const [match, other] = demo()
+  const board = demoBoard(match)
+  const self = board.members.find((row) => row.isSelf)!
+  const summary = {
+    ...match,
+    killParticipation: null,
+    loadout: structuredClone(self.loadout!),
+  }
+  self.loadout!.items[0] = null
+  self.loadout!.items[1] = 0
+  self.loadout!.spell1Id = null
+  const [saved, untouched] = centerGames([summary, other], {
+    [match.gameId]: board,
+  })
+  assert.equal(saved.match.loadout?.items[0], summary.loadout.items[0])
+  assert.equal(saved.match.loadout?.items[1], 0)
+  assert.equal(saved.match.loadout?.spell1Id, summary.loadout.spell1Id)
+  assert.equal(saved.match.killParticipation, match.killParticipation)
+  assert.doesNotMatch(
+    JSON.stringify(saved.match),
+    /峡谷旅人|听风过峡谷|members|isSelf|team|name/,
+  )
+  assert.equal(untouched.match, other)
+  assert.equal(untouched.board, null)
 })
 
 test('队内占比逐项核验，本队有人缺承伤不影响经济和伤害', () => {

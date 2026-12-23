@@ -8,7 +8,7 @@ import type { BoardSummary } from './teamStats.ts'
 type Reply = Awaited<ReturnType<typeof readTeams>>
 export type TeamSource =
   | { kind: 'offline' }
-  | { kind: 'demo'; boards: Record<string, Board> }
+  | { kind: 'demo' }
   | {
       kind: 'lobby'
       boards: Record<string, Board>

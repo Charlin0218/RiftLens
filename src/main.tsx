@@ -16,6 +16,7 @@ import {
   type SourceBridge,
 } from './sources.ts'
 import { parseSaved, type Match } from './review.ts'
+import { centerGames } from './teamStats.ts'
 import './style.css'
 import './connections.css'
 
@@ -84,6 +85,10 @@ function App() {
     setProblem('')
   })
   const automation = useAutomation(sync.link?.id, source.matches[0], sync.stop)
+  const games = centerGames(
+    source.matches,
+    source.kind === '演示数据' ? source.boards : sync.link?.boards,
+  )
   const visibleMessage = source.kind === '大厅快照' && !sync.link ? '' : message
   useEffect(() => {
     bridge
@@ -148,7 +153,11 @@ function App() {
   function access(id: string, save = false) {
     if (!bridge) return
     return execute('档案操作未完成，请检查本地存储并重试。', async () => {
-      if (save) await bridge.save(id, source.matches)
+      if (save)
+        await bridge.save(
+          id,
+          games.map((game) => game.match),
+        )
       const matches = parseSaved(await bridge.load(id))
       setEntries(await bridge.list())
       replace(
@@ -332,7 +341,7 @@ function App() {
           key={revision + '-' + (sync.link?.id ?? source.kind)}
           source={
             source.kind === '演示数据'
-              ? { kind: 'demo', boards: source.boards }
+              ? { kind: 'demo' }
               : sync.link
                 ? {
                     kind: 'lobby',
@@ -344,7 +353,7 @@ function App() {
           sourceLabel={
             sync.link ? sync.link.server + ' · 国服大厅' : source.kind
           }
-          matches={source.matches}
+          games={games}
           initial={initial}
           reviewLatest={reviewLatest}
         />
@@ -362,7 +371,7 @@ function App() {
         />
       ) : page === '数据总览' ? (
         <Overview
-          matches={source.matches}
+          matches={games.map((game) => game.match)}
           open={(id) => changePage('战绩中心', id)}
         />
       ) : (
