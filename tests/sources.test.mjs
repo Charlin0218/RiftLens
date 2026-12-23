@@ -1,11 +1,8 @@
 import assert from 'node:assert/strict'
 import { X509Certificate } from 'node:crypto'
-import { mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 
-import { readArchive } from '../desktop-build/archive.cjs'
 import { checkGame } from '../desktop-build/live.cjs'
 
 test('Riot 对局接口使用指定根证书', async () => {
@@ -59,27 +56,4 @@ test('接口错误和未启动分别提示，个人资料缺失仍显示有效�
   )
   assert.equal(result.state, 'live')
   assert.equal(result.player, null)
-})
-test('只读汇总档支持原子替换、重复检测、异常文件及恢复', async (context) => {
-  const dir = await mkdtemp(join(tmpdir(), 'riftlens-archive-'))
-  context.after(() => rm(dir, { recursive: true }))
-  const path = join(dir, 'lol-matches-self.json')
-  await writeFile(path, '{"version":1}')
-  const first = await readArchive(path)
-  assert.equal(first.text, '{"version":1}')
-  assert.equal(await readArchive(path, first.version), null)
-  const replacement = join(dir, 'new.json')
-  await writeFile(replacement, '{"version":1,"games":{}}')
-  await rename(replacement, path)
-  const second = await readArchive(path, first.version)
-  assert.notEqual(second.version, first.version)
-  assert.equal(second.text, await readFile(path, 'utf8'))
-  await assert.rejects(
-    readArchive(join(dir, 'lol-matches-mode-self.json')),
-    /汇总档/,
-  )
-  await writeFile(path, '')
-  await assert.rejects(readArchive(path), /大小/)
-  await writeFile(path, '{}')
-  assert.equal((await readArchive(path, second.version)).text, '{}')
 })

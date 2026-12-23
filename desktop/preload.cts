@@ -3,17 +3,16 @@ import { contextBridge, ipcRenderer } from 'electron'
 function exposeReview() {
   contextBridge.exposeInMainWorld('riftlens', {
     status: () => ipcRenderer.invoke('game:status'),
-    chooseArchive: () => ipcRenderer.invoke('buddy:choose'),
-    readArchive: (version?: string) =>
-      ipcRenderer.invoke('buddy:read', version),
-    onArchiveTick: (refresh: () => void) => {
+    connectLobby: () => ipcRenderer.invoke('lobby:start'),
+    refreshLobby: () => ipcRenderer.invoke('lobby:refresh'),
+    onLobbyTick: (refresh: () => void) => {
       const callback = () => refresh()
-      ipcRenderer.on('buddy:tick', callback)
+      ipcRenderer.on('lobby:tick', callback)
       return () => {
-        ipcRenderer.removeListener('buddy:tick', callback)
+        ipcRenderer.removeListener('lobby:tick', callback)
       }
     },
-    stopArchive: () => ipcRenderer.invoke('buddy:stop'),
+    stopLobby: () => ipcRenderer.invoke('lobby:stop'),
     list: () => ipcRenderer.invoke('history:list'),
     load: (id: string) => ipcRenderer.invoke('history:load', id),
     save: (id: string, rows: unknown[]) =>

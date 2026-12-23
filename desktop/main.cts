@@ -1,24 +1,27 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { app, BrowserWindow, dialog, ipcMain } from 'electron'
+import { app, BrowserWindow, ipcMain } from 'electron'
 
-import { readArchive } from './archive.cjs'
+import { readLobby } from './lobby.cjs'
 import { checkGame, gameReader } from './live.cjs'
 
 function registerSources(window: BrowserWindow) {
-  let selectedPath: string | undefined
+  let active: AbortController | undefined
+  let linkedId: string | undefined
   let interval: NodeJS.Timeout | undefined
   function stop() {
     if (interval) clearInterval(interval)
     interval = undefined
-    selectedPath = undefined
+    linkedId = undefined
+    active?.abort()
+    active = undefined
   }
   let read: ReturnType<typeof gameReader> | undefined
-  function handle(channel: string, action: (version?: string) => unknown) {
-    ipcMain.handle(channel, (event, version) => {
+  function handle(channel: string, action: () => unknown) {
+    ipcMain.handle(channel, (event) => {
       if (event.senderFrame !== window.webContents.mainFrame)
         throw new Error('非法窗口')
-      return action(version)
+      return action()
     })
   }
   handle('game:status', () => {
@@ -27,38 +30,46 @@ function registerSources(window: BrowserWindow) {
     )
     return checkGame(read)
   })
-  async function snapshot(path: string, previous?: string) {
+  async function sync(start: boolean) {
+    if (active || (!start && !linkedId)) return { state: 'unavailable' }
+    const controller = new AbortController()
+    active = controller
+    const deadline = setTimeout(() => controller.abort(), 16000)
     try {
-      return await readArchive(path, previous)
-    } catch (reason) {
-      console.warn(
-        '汇总档暂不可用',
-        (reason as NodeJS.ErrnoException)?.code ?? '格式或大小异常',
-      )
-      throw new Error('请选择本机 50 MB 以内的 Buddy 汇总档')
+      const signal = controller.signal
+      const result = await Promise.race([
+        readLobby(signal),
+        new Promise<{ state: 'timeout' }>((resolve) => {
+          signal.addEventListener(
+            'abort',
+            () => resolve({ state: 'timeout' }),
+            { once: true },
+          )
+        }),
+      ])
+      if (active !== controller || signal.aborted) return { state: 'timeout' }
+      if (
+        result.state === 'changed' ||
+        (result.state === 'ready' && linkedId && linkedId !== result.id)
+      ) {
+        stop()
+        return { state: 'changed' }
+      }
+      if (result.state === 'ready' && !linkedId) {
+        linkedId = result.id
+        interval = setInterval(() => {
+          if (!window.isDestroyed()) window.webContents.send('lobby:tick')
+        }, 60000)
+      }
+      return result
+    } finally {
+      clearTimeout(deadline)
+      if (active === controller) active = undefined
     }
   }
-  handle('buddy:choose', async () => {
-    const result = await dialog.showOpenDialog(window, {
-      title: '本次运行持续读取此 LeagueBuddy 汇总档',
-      properties: ['openFile'],
-      filters: [{ name: 'LeagueBuddy 汇总档', extensions: ['json'] }],
-    })
-    if (result.canceled || !result.filePaths.length) return null
-    const path = result.filePaths[0]
-    const data = await snapshot(path)
-    stop()
-    selectedPath = path
-    interval = setInterval(() => {
-      if (!window.isDestroyed()) window.webContents.send('buddy:tick')
-    }, 10000)
-    return data
-  })
-  handle('buddy:read', (version) => {
-    if (!selectedPath) throw new Error('未选择汇总档')
-    return snapshot(selectedPath, version)
-  })
-  handle('buddy:stop', stop)
+  handle('lobby:start', () => sync(true))
+  handle('lobby:refresh', () => sync(false))
+  handle('lobby:stop', stop)
   window.on('closed', stop)
   window.webContents.on('did-navigate', stop)
 }
