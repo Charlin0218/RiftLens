@@ -1,5 +1,6 @@
 import { HasagiClient } from '@hasagi/core'
 
+import type { Move } from './decisions.cjs'
 import {
   addParticipation,
   historyFor,
@@ -11,7 +12,8 @@ import {
 
 const CURRENT = '/lol-summoner/v1/current-summoner'
 const HISTORY = '/lol-match-history/v1/products/lol/'
-type Read = (url: string) => Promise<unknown>
+export type Read = (url: string) => Promise<unknown>
+export type Submit = (move: Move) => Promise<void>
 function failure(reason: unknown) {
   const { errorCode, statusCode } = (reason ?? {}) as {
     errorCode?: string
@@ -153,15 +155,31 @@ export function readFlow(
   return withLobby(signal, (read) => loadFlow(read, selection, includeChampion))
 }
 
-async function withLobby<Result>(
+function command(move: Move) {
+  switch (move.kind) {
+    case 'accept':
+      return { method: 'post', url: '/lol-matchmaking/v1/ready-check/accept' }
+    case 'playAgain':
+      return { method: 'post', url: '/lol-lobby/v2/play-again' }
+    case 'pick':
+    case 'ban':
+      return {
+        method: 'patch',
+        url: '/lol-champ-select/v1/session/actions/' + move.id,
+        data: { championId: move.championId, completed: true },
+      }
+  }
+}
+
+export async function withLobby<Result>(
   signal: AbortSignal,
-  load: (read: Read) => Promise<Result>,
+  load: (read: Read, submit: Submit) => Promise<Result>,
 ) {
   const client = new HasagiClient()
   const disconnect = () => client.disconnect()
   signal.throwIfAborted()
   signal.addEventListener('abort', disconnect, { once: true })
-  let phase: 'connect' | 'profile' | 'history' = 'connect'
+  let phase: 'connect' | 'profile' | 'history' | 'submit' = 'connect'
   try {
     await client.connect({
       authenticationStrategy: 'process',
@@ -170,6 +188,19 @@ async function withLobby<Result>(
       maxConnectionAttempts: 1,
     })
     phase = 'profile'
+    const submit: Submit = async (move) => {
+      signal.throwIfAborted()
+      phase = 'submit'
+      await client.request({
+        ...command(move),
+        signal,
+        timeout: 2200,
+        proxy: false,
+        maxRedirects: 0,
+        maxContentLength: 1024 * 1024,
+        retryOptions: { maxRetries: 0 },
+      })
+    }
     return await load(async (url) => {
       signal.throwIfAborted()
       if (url !== CURRENT) phase = 'history'
@@ -182,10 +213,10 @@ async function withLobby<Result>(
         timeout: 6000,
         maxContentLength: 8 * 1024 * 1024,
       })
-    })
+    }, submit)
   } catch (reason) {
     const state = failure(reason)
-    console.warn('大厅读取失败', phase, state)
+    console.warn('大厅请求失败', phase, state)
     if (signal.aborted) return { state: 'timeout' } as const
     if (phase === 'connect') return { state: 'offline' } as const
     if (phase === 'profile' && state === 'missing')

@@ -1,0 +1,212 @@
+import {
+  chooseDraft,
+  currentGame,
+  draftKind,
+  isPending,
+  type ActionPlan,
+  type Move,
+} from './decisions.cjs'
+import { matchesAccount, profile, type Selection } from './history.cjs'
+import { withLobby, type Read, type Submit } from './lobby.cjs'
+
+const phasePath = '/lol-gameflow/v1/gameflow-phase'
+const gamePath = '/lol-gameflow/v1/session'
+const current = '/lol-summoner/v1/current-summoner'
+const ready = '/lol-matchmaking/v1/ready-check'
+const draftPath = '/lol-champ-select/v1/'
+export type ActionNotice = {
+  message: string
+  championId?: number
+  stopped?: boolean
+  disconnect?: boolean
+}
+type Self = NonNullable<ReturnType<typeof profile>>
+type Proposal = { move: Move } | { skip: string } | null
+
+async function selectMove(
+  read: Read,
+  plan: ActionPlan,
+  self: Self,
+): Promise<Proposal> {
+  const raw = await read(draftPath + 'session')
+  const turn = draftKind(raw)
+  if (!turn) return null
+  if (!plan[turn.kind].length) return { skip: '当前回合由你手动操作' }
+  const game = turn.needsQueue
+    ? currentGame(await read(gamePath), 'ChampSelect')
+    : undefined
+  const ids = await read(
+    draftPath +
+      (turn.kind === 'ban' ? 'bannable-champion-ids' : 'pickable-champion-ids'),
+  )
+  return chooseDraft(raw, plan, self, ids, game)
+}
+
+function moveKey(move: Move) {
+  if (move.kind === 'accept') return 'accept'
+  if (move.kind === 'playAgain') return 'return:' + move.gameId
+  return [move.gameId, move.id, move.cellId, move.kind].join(':')
+}
+function success(move: Move): ActionNotice {
+  switch (move.kind) {
+    case 'accept':
+      return { message: '已提交接受对局' }
+    case 'playAgain':
+      return { message: '已提交返回房间' }
+    default:
+      return {
+        message: move.kind === 'pick' ? '已提交选用' : '已提交禁用',
+        championId: move.championId,
+      }
+  }
+}
+const changed = { state: 'changed' } as const
+const idle: { state: 'ready'; notice?: ActionNotice } = { state: 'ready' }
+function notify(message: string) {
+  return { state: 'ready', notice: { message } } as const
+}
+
+export function actionCycle(
+  selection: Selection,
+  plan: ActionPlan,
+  now = Date.now,
+) {
+  const sent = new Set<string>()
+  let acceptAt: number | undefined
+  let end: { gameId: string; at: number } | undefined
+  async function propose(
+    read: Read,
+    phase: string,
+    self: Self,
+  ): Promise<Proposal> {
+    if (phase === 'ReadyCheck' && plan.accept && !sent.has('accept')) {
+      if (!isPending(await read(ready))) {
+        acceptAt = undefined
+        return null
+      }
+      acceptAt ??= now() + plan.delay * 1000
+      const seconds = Math.ceil((acceptAt - now()) / 1000)
+      if (seconds > 0) return { skip: seconds + ' 秒后接受对局' }
+      return { move: { kind: 'accept' } }
+    }
+    if (phase === 'ChampSelect' && (plan.pick.length || plan.ban.length))
+      return selectMove(read, plan, self)
+    if (phase === 'EndOfGame' && plan.playAgain) {
+      const game = currentGame(await read(gamePath), phase)
+      if (!game) return { skip: '无法确认结算局号，请手动回房' }
+      if (sent.has('return:' + game.gameId)) return null
+      if (end?.gameId !== game.gameId)
+        end = { gameId: game.gameId, at: now() + 3000 }
+      if (now() < end.at) return { skip: '结算完成，准备返回房间' }
+      return { move: { kind: 'playAgain', gameId: game.gameId } }
+    }
+    return null
+  }
+  return async (read: Read, submit: Submit) => {
+    const self = profile(await read(current))
+    if (
+      !self ||
+      !matchesAccount(self, selection) ||
+      plan.account !== selection.id
+    )
+      return changed
+    const phase = await read(phasePath)
+    if (typeof phase !== 'string' || !phase) return { state: 'format' } as const
+    if (phase !== 'ReadyCheck') acceptAt = undefined
+    if (phase === 'Matchmaking' || phase === 'Lobby' || phase === 'ChampSelect')
+      sent.delete('accept')
+    if (phase !== 'EndOfGame') end = undefined
+    const first = await propose(read, phase, self)
+    if (!first) return idle
+    if ('skip' in first) return notify(first.skip)
+    const key = moveKey(first.move)
+    if (sent.has(key)) return idle
+    const verify = await propose(read, phase, self)
+    if (
+      !verify ||
+      'skip' in verify ||
+      moveKey(verify.move) !== key ||
+      ('championId' in first.move &&
+        (!('championId' in verify.move) ||
+          first.move.championId !== verify.move.championId))
+    )
+      return notify('大厅状态已变，本次未提交')
+    if ((await read(phasePath)) !== phase)
+      return notify('阶段已切换，本次未提交')
+    const after = profile(await read(current))
+    if (
+      !after ||
+      !matchesAccount(after, selection) ||
+      self.summoner !== after.summoner ||
+      self.account !== after.account
+    )
+      return changed
+    sent.add(key)
+    await submit(first.move)
+    return { state: 'ready', notice: success(first.move) } as const
+  }
+}
+
+export function startActions(
+  selection: Selection,
+  plan: ActionPlan,
+  publish: (status: ActionNotice) => void,
+) {
+  const controller = new AbortController()
+  const run = actionCycle(selection, plan)
+  let timer: NodeJS.Timeout | undefined
+  let previous = ''
+  function shutdown() {
+    controller.abort()
+    clearTimeout(timer)
+  }
+  async function poll() {
+    const signal = AbortSignal.any([
+      controller.signal,
+      AbortSignal.timeout(5500),
+    ])
+    const result = await withLobby(signal, run)
+    if (controller.signal.aborted) return
+    if (result.state !== 'ready' || signal.aborted) {
+      const disconnect = [
+        'changed',
+        'certificate',
+        'denied',
+        'login',
+        'offline',
+      ].includes(result.state)
+      shutdown()
+      publish({
+        stopped: true,
+        disconnect,
+        message: disconnect
+          ? '登录状态或连接已变更，已停止大厅操作，请重新连接。'
+          : '大厅请求失败，已停止自动操作。请在客户端核对结果，未自动重试。',
+      })
+      return
+    }
+    if (result.notice && result.notice.message !== previous) {
+      previous = result.notice.message
+      publish(result.notice)
+    }
+    if (!controller.signal.aborted) timer = setTimeout(() => void check(), 1000)
+  }
+  async function check() {
+    try {
+      await poll()
+    } catch (reason) {
+      if (controller.signal.aborted) return
+      console.warn(
+        '自动操作异常，已停止',
+        reason instanceof Error ? reason.name : '未知错误',
+      )
+      shutdown()
+      publish({
+        stopped: true,
+        message: '自动操作异常，已停止，请手动检查大厅。',
+      })
+    }
+  }
+  void check()
+  return shutdown
+}
