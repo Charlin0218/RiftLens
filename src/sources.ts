@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 
-import type { readLobby } from '../desktop/lobby.cts'
+import type { Board, readLobby, readTeams } from '../desktop/lobby.cts'
 import type { ExportResult } from '../desktop/diagnostics.cts'
 import type { ElevationComparison } from '../desktop/windows-client.cts'
 import { parseSaved } from './review.ts'
@@ -133,6 +133,7 @@ const accessHelp = {
 } satisfies Record<ElevationComparison, string>
 
 type Link = {
+  boards: Record<string, Board>
   viaFolder: boolean
   id: string
   server: string
@@ -223,6 +224,7 @@ export function useLobbySync(
         !link,
       )
       setLink({
+        boards: result.boards,
         viaFolder: result.viaFolder,
         id: result.id,
         server: result.server,
@@ -244,6 +246,22 @@ export function useLobbySync(
       setBusy(false)
     }
   }
+  function receiveTeam(
+    gameId: string,
+    result: Awaited<ReturnType<typeof readTeams>>,
+  ) {
+    if (!link) return
+    if (result.state === 'changed') {
+      stop()
+      setError(errors.changed)
+    } else if (result.state === 'ready') {
+      setLink((current) =>
+        current === link
+          ? { ...link, boards: { ...link.boards, [gameId]: result.board } }
+          : current,
+      )
+    }
+  }
   useEffect(() => {
     if (!link || busy) return
     return window.riftlens?.onLobbyTick(() => void refresh(false))
@@ -252,6 +270,7 @@ export function useLobbySync(
     link,
     pendingSource,
     error,
+    receiveTeam,
     busy,
     stop,
     refresh,
