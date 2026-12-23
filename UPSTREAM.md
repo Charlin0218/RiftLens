@@ -30,7 +30,9 @@ SOFTWARE.
 
 ## 本机大厅
 
-v0.2.5 首次连接优先使用 SDK 进程识别。识别失败时，仅在本机当前 Windows 会话中查询 LeagueClient 和 LeagueClientUx 的程序路径。找到唯一目录时可自动改用 SDK 的目录连接方式。手动选择仅通过主进程原生文件夹对话框，渲染层不接收路径或原始连接信息。同步、详情、提醒和已启用的操作沿用本次连接方式，断开后清除。只读初始连接可重试，自动操作不会因此重放。
+v0.2.7 首次连接优先使用 SDK 进程识别。识别失败时，仅在本机当前 Windows 会话中查询 LeagueClient 和 LeagueClientUx 的程序路径。若 [Get-Process](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.management/get-process?view=powershell-5.1) 没有返回路径，会尝试 [Win32_Process](https://learn.microsoft.com/en-us/windows/win32/cimwin32prov/win32-process) 的 ExecutablePath 和 [QueryFullProcessImageNameW](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-queryfullprocessimagenamew)。后者仅请求 PROCESS_QUERY_LIMITED_INFORMATION，不申请提权。系统策略限制查询时仍可手动选择目录。
+
+找到唯一目录时可自动改用 SDK 的目录连接方式。手动选择仅通过主进程原生文件夹对话框，渲染层不接收路径或原始连接信息。首次连接时允许在根目录文件格式不兼容后检查 LeagueClient 子目录。同步、详情、提醒和已启用的操作沿用已确定的目录，断开后清除。只读初始连接可重试，自动操作不会因此重放。
 
 主进程用 [Hasagi Core](https://github.com/dysolix/hasagi-core) 0.10.2 连接本机已登录的 League Client。只有用户点击连接后才启动。使用回环 HTTPS，关闭代理、重定向和事件订阅，使用 Riot 根证书校验。每轮完成后释放客户端，不记录连接凭据。默认只发送 GET。渲染层不能指定请求地址、动作编号和玩家。
 
