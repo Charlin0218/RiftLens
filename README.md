@@ -1,16 +1,24 @@
 # RiftLens · 灵视
 
-Windows x64 个人战绩与赛后复盘工具。v0.2.1 可直接读取本机已登录的英雄联盟大厅，无需安装 LeagueBuddy 或 Akari。默认离线，只有点击连接后才读取大厅。国服真实返回格式已用公开样本核对，Windows 实机连接仍待验证。
+Windows x64 个人战绩与赛后复盘工具。v0.2.2 可直接读取本机已登录的英雄联盟大厅，无需安装 LeagueBuddy 或 Akari。默认离线，只有点击连接后才读取大厅。国服真实返回格式已用公开样本核对，Windows 实机连接仍待验证。
 
 对局卡片按英雄 ID 切换默认原画。173 张图片打包在本机，无需联网。缺图或未知英雄时显示峡谷插画。
 
 ## 第一次使用
 
-1. 在 Windows 打开便携版 `RiftLens 0.2.1.exe`。该测试包未签名。进入后先显示 12 局演示数据，演示记录不能写入个人档案。
+1. 在 Windows 打开便携版 `RiftLens 0.2.2.exe`。该测试包未签名。进入后先显示 12 局演示数据，演示记录不能写入个人档案。
 2. 在同一 Windows 用户下启动国服，登录目标大区，等大厅加载完成。打开 RiftLens 的「连接与同步」，点击「连接国服大厅」。
 3. 出现大区代码和有效局数后，点击「查看复盘」。默认请求最近 20 局，过滤重开、中止、身份不符和缺少必要字段的记录。若客户端拒绝访问或证书校验失败，不会继续同步。
 4. 可按英雄、胜负、模式筛选。展开「个人结算」查看金币和伤害，展开「查看依据」比较之前最多 20 局同英雄同队列数据。数据缺失显示横线。
 5. 默认只在内存查看。点击「保存到本机」停止同步并合并历史记录，重启后从「本地档案」打开或删除。旧版档案无需迁移。
+
+## 双方战绩
+
+选中对局，在英雄横幅下切换「个人复盘」和「双方战绩」。选择其他场次时会保持当前页签。演示模式使用虚构阵容，页面会标明来源。
+
+连接大厅时，主进程只接受本人近期列表中的对局编号。最新一局复用已取得的完整结算，其他局按需读取。每局成功结果最多复用 60 秒，切号或断开时清空缓存。昵称和其他玩家的结算数据不写入 SQLite，不交给 AI 教练。旧版导入和个人档案仅保留本人记录。
+
+普通对局按队伍分组，竞技场按小队展示，名次取自结算。缺少昵称时显示匿名玩家，缺少统计时显示横线。无法确认本人或双方阵容时可以重试，仍可查看个人复盘。
 
 ## 连接与同步
 
@@ -37,12 +45,12 @@ Node.js 24、npm 11。首次安装、获取 Electron 二进制和构建工具需
 | `npm start` | 构建并启动 Electron |
 | `npm test` | 类型检查、统计、SQLite、对局状态及大厅解析测试 |
 | `npm run test:desktop` | 生产构建及 Electron 集成测试，使用临时目录与本地模拟模型 |
-| `npm run win` | 依次执行以上两组测试，成功后生成 Windows x64 便携版到 `release/v0.2.1` |
+| `npm run win` | 依次执行以上两组测试，成功后生成 Windows x64 便携版到 `release/v0.2.2` |
 
 Windows 工作流见 [.github/workflows/windows.yml](.github/workflows/windows.yml)。实机验收需另按 [UPSTREAM.md](UPSTREAM.md) 核对两个国服大区。请勿在 Issue 中附加真实用户数据。
 
 ## 来源与许可
 
-项目原创代码采用 [MIT](LICENSE)。项目独立实现 Buddy 存档适配，参考 Akari 的数据组织方式，本版未并入两个上游的源码。中文英雄名称来自 [Riot Data Dragon 16.24.1](https://ddragon.leagueoflegends.com/cdn/16.24.1/data/zh_CN/champion.json)，未知英雄按 ID 展示。默认原画来自 [Riot Data Dragon](https://developer.riotgames.com/docs/lol#data-dragon)，版权归 Riot Games 所有，不适用本项目的 MIT 许可。游戏数据及第三方依赖适用各自的权利与条款。
+项目原创代码采用 [MIT](LICENSE)。项目独立实现 Buddy 存档适配，参考 Akari 的数据组织方式，本版未并入两个上游的源码。中文英雄名称来自 [Riot Data Dragon 16.24.1](https://ddragon.leagueoflegends.com/cdn/16.24.1/data/zh_CN/champion.json)，未知英雄按 ID 展示。英雄头像及默认原画来自 [Riot Data Dragon](https://developer.riotgames.com/docs/lol#data-dragon)，版权归 Riot Games 所有，不适用本项目的 MIT 许可。游戏数据及第三方依赖适用各自的权利与条款。
 
 RiftLens is not endorsed by Riot Games and does not reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games and all associated properties are trademarks or registered trademarks of Riot Games, Inc.

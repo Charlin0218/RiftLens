@@ -1,4 +1,4 @@
-# RiftLens v0.2.1 数据来源与验收
+# RiftLens v0.2.2 数据来源与验收
 
 ## 本机大厅
 
@@ -6,7 +6,7 @@
 
 - `/lol-summoner/v1/current-summoner` 用于读取前后核对本人身份。
 - `/lol-match-history/v1/products/lol/current-summoner/matches` 查询索引 0 至 19。该路由返回 404 时仅尝试当前玩家本人对应的战绩路径。
-- `/lol-match-history/v1/games/{gameId}` 仅对最新本人对局尝试补足参团率。未保留其他玩家资料。
+- `/lol-match-history/v1/games/{gameId}` 用于补充最新对局参团率和按需展示本人近期对局的双方结算。仅在内存暂存展示所需字段，未持久化其他玩家资料。
 - 大区取自战绩平台字段，账号摘要与旧档案按相同规则计算。若旧文件的大区代码与大厅不同，会分开保存。单次读取超时、无有效对局或登录状态变化时不覆盖上次可用结果。
 
 [Riot 大厅接口说明](https://developer.riotgames.com/docs/lol#league-client-api) 未承诺第三方兼容性。公开发布前应在开发者门户登记应用及使用的接口，并核对腾讯服当前规则。
@@ -14,6 +14,10 @@
 ## 国服数据核对
 
 [Akari 战绩请求](https://github.com/LeagueAkari/LeagueAkari/blob/47fe03d1d05299901276ca87f0cf0cb9a6819cb6/src/shared/http-api-axios-helper/league-client/match-history.ts) 与[腾讯服样本说明](https://github.com/LeagueAkari/LeagueAkari/blob/47fe03d1d05299901276ca87f0cf0cb9a6819cb6/src/shared/test-fixtures/api/README.md)提供接口和数据格式参考。2026-05-16 的 HN10 快照中，50 局摘要已分批核对英雄、胜负、击杀、死亡、助攻、补刀、视野和金币。用摘要中的本人标识匹配 15 份完整结算，识别出 3 份本人的记录，另外 12 份被排除。该验证使用离线数据，未验证当前服务器连通性。公开样本未打包，仓库的回归测试使用合成数据。
+
+## 赛后记分板
+
+参考 [LeagueBuddy 的全员统计字段](https://github.com/agarena/LeagueBuddy/blob/e31d269fd56c80588ee12e460c76f12c46c37ce2/core/matches/normalize.js#L95-L118)及 [Akari 的队伍和身份映射](https://github.com/LeagueAkari/LeagueAkari/blob/47fe03d1d05299901276ca87f0cf0cb9a6819cb6/src/shared/data-adapter/match-history/participants.ts#L284-L318)。用 HN10 的 15 份完整结算逐份选择其中一名参与者作为测试身份，核对了 164 行数据的总人数、本人唯一性和队伍数。该检查不代表 15 局均来自同一账号。英雄头像来自 [Riot Data Dragon 16.24.1](https://ddragon.leagueoflegends.com/cdn/16.24.1/data/zh_CN/champion.json) 的 6 张图集，版权归 Riot Games 所有。
 
 ## 旧版导入兼容
 
