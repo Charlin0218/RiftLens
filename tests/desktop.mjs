@@ -57,7 +57,7 @@ async function verifyDesktop() {
       await page.locator('.list button').first().click()
       await splash.evaluate((image) => image.decode())
       assert.equal(await splash.getAttribute('src'), './splashes/103.jpg')
-      await verifyConnections(page, app, directory)
+      await verifyConnections(page, app)
       await page.getByText('数据总览', { exact: true }).click()
       await page.getByText('查看对局 →').first().click()
       assert.equal(await page.locator('.list button').count(), 5)

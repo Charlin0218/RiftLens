@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict'
-import { writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { game, profile, history } from './lobby.fixture.mjs'
 
-export async function verifyConnections(page, app, directory) {
+export async function verifyConnections(page, app) {
   await page.getByLabel('模式筛选').selectOption({ label: '极地大乱斗' })
   assert.equal(await page.locator('.list button').count(), 2)
   await page.getByLabel('英雄筛选').selectOption('103')
@@ -10,45 +9,47 @@ export async function verifyConnections(page, app, directory) {
   await page.getByRole('button', { name: '重置筛选' }).click()
   assert.equal(await page.getByLabel('模式筛选').inputValue(), '')
   assert.equal(await page.locator('.list button').count(), 12)
-  const file = join(directory, 'lol-matches-demo.json')
-  const raw = {
-    version: 1,
-    puuid: 'sample-identity',
-    serverId: 'T1',
-    games: {},
-    participants: {},
-  }
-  function addGame(gameId, championId) {
-    raw.games[gameId] = {
-      gameId,
-      queueId: 420,
-      creation: 1700000000000 + gameId * 60000,
-      durationSec: 1250,
-    }
-    raw.participants[gameId] = [
-      {
-        puuid: raw.puuid,
-        championId,
-        kills: 6,
-        deaths: 3,
-        assists: 8,
-        win: true,
-        cs: 180,
+  const raw = history([game(10, 103)])
+  async function respond(data, tick = false) {
+    await app.evaluate(
+      ({ app, BrowserWindow }, { data, profile, tick }) => {
+        const local = process
+          .getBuiltinModule('module')
+          .createRequire(app.getAppPath() + '/package.json')
+        const { HasagiClient } = local('@hasagi/core')
+        HasagiClient.prototype.connect = async () => {
+          if (data === null) throw new Error('offline')
+        }
+        HasagiClient.prototype.request = async ({
+          url,
+          method,
+          proxy,
+          maxRedirects,
+        }) => {
+          if (method !== 'get' || proxy !== false || maxRedirects !== 0)
+            throw new Error('invalid options')
+          if (url === '/lol-summoner/v1/current-summoner') return profile
+          if (url.includes('/current-summoner/matches?')) return data
+          if (url.includes('/games/')) return data.games.games[0]
+          throw new Error('unexpected request')
+        }
+        if (tick)
+          BrowserWindow.getAllWindows()[0].webContents.send('lobby:tick')
       },
-    ]
+      { data, profile, tick },
+    )
   }
-  addGame(10, 103)
-  await writeFile(file, JSON.stringify(raw))
-  await app.evaluate(({ dialog }, path) => {
-    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] })
-  }, file)
   const button = (name) => page.getByRole('button', { name, exact: true })
   await button('连接与同步').click()
   await page.getByText('检测未开启').waitFor()
   await button('开启对局检测').click()
   await page.getByText(/最近检查/).waitFor()
   await button('关闭检测').click()
-  await button('关联汇总档').click()
+  await respond(null)
+  await button('连接国服大厅').click()
+  await page.getByText(/未找到大厅/).waitFor()
+  await respond(raw)
+  await button('连接国服大厅').click()
   await page.getByText(/已读取 1 局/).waitFor()
   await page.setViewportSize({ width: 920, height: 660 })
   assert.ok(await page.evaluate(() => document.body.scrollWidth <= innerWidth))
@@ -62,37 +63,43 @@ export async function verifyConnections(page, app, directory) {
   await app.evaluate(({ BrowserWindow }) =>
     BrowserWindow.getAllWindows()[0].minimize(),
   )
-  addGame(11, 157)
-  await writeFile(file, JSON.stringify(raw))
+  raw.games.games.unshift(game(11, 157))
+  await respond(raw, true)
   await page
-    .getByText(/已读取 2 局/)
+    .getByText(/大厅同步中 · 2 局/)
     .waitFor({ state: 'attached', timeout: 18000 })
   await app.evaluate(({ BrowserWindow }) =>
     BrowserWindow.getAllWindows()[0].restore(),
   )
-  await page.getByText(/已读取 2 局/).waitFor()
+  await page.getByText(/大厅同步中 · 2 局/).waitFor()
   assert.equal(await page.locator('.list button').count(), 2)
   await page.getByLabel('英雄筛选').selectOption('157')
   await button('发育节奏').click()
-  await page.locator('.fact').getByText(/每分钟补刀/).waitFor()
-  delete raw.participants[11][0].cs
-  await writeFile(file, JSON.stringify(raw))
-  await page.locator('.fact').getByText(/本局死亡/).waitFor({ timeout: 18000 })
+  await page
+    .locator('.fact')
+    .getByText(/每分钟补刀/)
+    .waitFor()
+  delete raw.games.games[0].participants[0].stats.totalMinionsKilled
+  await respond(raw, true)
+  await page
+    .locator('.fact')
+    .getByText(/本局死亡/)
+    .waitFor({ timeout: 18000 })
   assert.equal(await button('发育节奏').count(), 0)
   assert.equal(await page.getByLabel('英雄筛选').inputValue(), '157')
   await page.getByLabel('英雄筛选').selectOption('0')
   await button('连接与同步').click()
-  await writeFile(file, '{')
+  await respond({})
   await button('立即刷新').click()
   await page.locator('.connections [role=alert]').waitFor()
-  await writeFile(file, JSON.stringify(raw))
+  await respond(raw)
   await button('立即刷新').click()
   await page.locator('.connections [role=alert]').waitFor({ state: 'hidden' })
-  await writeFile(file, JSON.stringify({ ...raw, serverId: 'T2' }))
+  await respond(history([game(16, 64, 'HN1')], 'HN1'))
   await button('立即刷新').click()
   await page
     .locator('.connections [role=alert]')
-    .filter({ hasText: '大区或账号不匹配' })
+    .filter({ hasText: '账号或大区已改变' })
     .waitFor()
   assert.equal(
     await page.evaluate(() =>
@@ -103,14 +110,27 @@ export async function verifyConnections(page, app, directory) {
   await button('对局复盘').click()
   assert.equal(await page.locator('.list button').count(), 2)
   await button('连接与同步').click()
-  await button('关联汇总档').click()
-  await button('解除关联').click()
-  await button('关联汇总档').waitFor()
-  await assert.rejects(
-    page.evaluate(() => window.riftlens.readArchive()),
-    /未选择汇总档/,
+  await button('连接国服大厅').click()
+  await page.getByText(/HN1 · 已同步/).waitFor()
+  await button('断开连接').click()
+  await button('连接国服大厅').waitFor()
+  assert.equal(
+    await page.evaluate(
+      async () => (await window.riftlens.refreshLobby()).state,
+    ),
+    'unavailable',
   )
+  await button('连接国服大厅').click()
+  await page.getByText(/HN1 · 已同步/).waitFor()
+  await button('保存到本机').click()
+  await page.getByText(/已保存并合并到/).waitFor()
+  await page.getByRole('heading', { name: /李青/ }).waitFor()
   await button('本地档案').click()
-  await button('清除当前视图，返回演示').click()
+  await button('打开').click()
+  await page.getByRole('heading', { name: /李青/ }).waitFor()
+  await button('本地档案').click()
+  await button('删除').click()
+  await button('确认删除').click()
+  await page.getByText(/已删除本地档案/).waitFor()
   await page.locator('.notice button').click()
 }
