@@ -30,6 +30,8 @@ SOFTWARE.
 
 ## 本机大厅
 
+v0.2.5 首次连接优先使用 SDK 进程识别。识别失败时，仅在本机当前 Windows 会话中查询 LeagueClient 和 LeagueClientUx 的程序路径。找到唯一目录时可自动改用 SDK 的目录连接方式。手动选择仅通过主进程原生文件夹对话框，渲染层不接收路径或原始连接信息。同步、详情、提醒和已启用的操作沿用本次连接方式，断开后清除。只读初始连接可重试，自动操作不会因此重放。
+
 主进程用 [Hasagi Core](https://github.com/dysolix/hasagi-core) 0.10.2 连接本机已登录的 League Client。只有用户点击连接后才启动。使用回环 HTTPS，关闭代理、重定向和事件订阅，使用 Riot 根证书校验。每轮完成后释放客户端，不记录连接凭据。默认只发送 GET。渲染层不能指定请求地址、动作编号和玩家。
 
 - `/lol-summoner/v1/current-summoner` 用于读取前后核对本人身份。

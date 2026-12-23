@@ -543,7 +543,7 @@ function App() {
             ))}
           </section>
           <footer>
-            RiftLens v0.2.4 ·
+            RiftLens v0.2.5 ·
             默认离线，可在「连接与同步」开启国服大厅同步和本机对局检测。
             <p>英雄名和默认原画来自 Riot Data Dragon。</p>RiftLens is not
             endorsed by Riot Games and does not reflect the views or opinions of
