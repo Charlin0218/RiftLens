@@ -208,6 +208,73 @@ test('进程发现失败后回退到 SDK 目录模式，本次连接后续请求
   assert.deepEqual(calls, ['process', 'lockfile', 'lockfile'])
 })
 
+async function dualFolder() {
+  const { root, directory } = await fixture()
+  await writeFile(join(root, 'LeagueClientUx.exe'), 'fixture')
+  for (const folder of [root, directory])
+    await writeFile(join(folder, 'lockfile'), 'fixture')
+  return { root, directory }
+}
+
+test('根目录格式不支持时检查同安装的子目录，成功后固定子目录', async () => {
+  const { root, directory } = await dualFolder()
+  const connection = new LobbyConnection(root)
+  const calls = []
+  const client = {
+    async connect({ lockfile }) {
+      calls.push(lockfile)
+      if (lockfile === join(root, 'lockfile'))
+        throw new Error('Lockfile does not have the expected schema.')
+    },
+  }
+  await connection.connect(client, signal)
+  await connection.connect(client, signal)
+  assert.deepEqual(calls, [
+    join(root, 'lockfile'),
+    join(directory, 'lockfile'),
+    join(directory, 'lockfile'),
+  ])
+  assert.ok(connection.viaFolder)
+})
+
+test('拒绝访问、取消以及已绑定目录异常都不能自动改用另一个文件', async () => {
+  const { root } = await dualFolder()
+  for (const mode of ['denied', 'cancelled', 'pinned', 'empty']) {
+    const connection = new LobbyConnection(root)
+    const controller = new AbortController()
+    if (mode === 'pinned' || mode === 'empty')
+      await connection.connect({ connect: async () => {} }, signal)
+    if (mode === 'empty') await writeFile(join(root, 'lockfile'), '')
+    const calls = []
+    await assert.rejects(
+      connection.connect(
+        {
+          async connect({ lockfile }) {
+            calls.push(lockfile)
+            if (mode === 'denied')
+              throw Object.assign(new Error('denied'), { code: 'EACCES' })
+            if (mode === 'cancelled') controller.abort()
+            throw new Error('Lockfile does not have the expected schema.')
+          },
+        },
+        controller.signal,
+      ),
+      (error) => {
+        if (mode === 'cancelled') return error.name === 'AbortError'
+        return (
+          discoveryIssue(error) ===
+          {
+            denied: 'permission',
+            pinned: 'folderFormat',
+            empty: 'folderEmpty',
+          }[mode]
+        )
+      },
+    )
+    assert.deepEqual(calls, mode === 'empty' ? [] : [join(root, 'lockfile')])
+  }
+})
+
 test('权限错误或取消时不会尝试其他方式，正常连接不额外查询', async () => {
   const deny = Object.assign(new Error('denied'), { code: 'EPERM' })
   const connection = new LobbyConnection(undefined, async () =>

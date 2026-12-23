@@ -9,6 +9,9 @@ export async function checkFolder(page, app) {
         .getBuiltinModule('module')
         .createRequire(app.getAppPath() + '/package.json')
       const { HasagiClient } = local('@hasagi/core')
+      const { LobbyConnection, runningFolder } = local(
+        './desktop-build/connection.cjs',
+      )
       const fs = process.getBuiltinModule('fs')
       const { join } = process.getBuiltinModule('path')
       const base = app.getPath('userData')
@@ -17,14 +20,34 @@ export async function checkFolder(page, app) {
       fs.mkdirSync(client, { recursive: true })
       fs.writeFileSync(join(client, 'LeagueClientUx.exe'), 'fixture')
       let times = 0
+      let automatic = 0
+      const connect = LobbyConnection.prototype.connect
+      LobbyConnection.prototype.connect = function (...args) {
+        this.locate = async (_signal, trace) => {
+          const found = runningFolder(
+            '#image\nD:\\英雄联盟\\LeagueClient.exe',
+            trace,
+          )
+          return found ? root : undefined
+        }
+        return connect.apply(this, args)
+      }
       dialog.showOpenDialog = async () => {
         times++
         if (times === 1) return { canceled: true, filePaths: [] }
         if (times === 2) return { canceled: false, filePaths: [base] }
-        if (times === 4) fs.writeFileSync(join(client, 'lockfile'), 'fixture')
+        if (times === 4) {
+          fs.writeFileSync(join(client, 'lockfile'), 'fixture')
+          fs.writeFileSync(join(root, 'LeagueClient.exe'), 'fixture')
+          fs.writeFileSync(join(root, 'lockfile'), 'incompatible fixture')
+        }
         return { canceled: false, filePaths: [root] }
       }
       HasagiClient.prototype.connect = async (options) => {
+        if (options.authenticationStrategy === 'process' && ++automatic >= 3)
+          throw new Error('Process with PID 99999 not found.')
+        if (options.lockfile === join(root, 'lockfile'))
+          throw new Error('Lockfile does not have the expected schema.')
         if (options.authenticationStrategy === 'process')
           throw new Error(
             'Could not connect to the League of Legends client.',
@@ -89,5 +112,12 @@ export async function checkFolder(page, app) {
       scale: 'css',
       fullPage: true,
     })
+  await button('连接国服大厅').click()
+  await page.getByText(/游戏目录连接/).waitFor()
+  assert.equal(
+    (await page.evaluate(() => window.riftlens.refreshLobby())).state,
+    'ready',
+  )
+  await button('断开连接').click()
   console.log('Folder fallback integration OK')
 }

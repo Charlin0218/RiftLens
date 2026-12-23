@@ -76,21 +76,42 @@ async function localFileSize(path: string) {
 }
 
 // Accept a local game root or its LeagueClient directory, never a renderer-provided file.
-export async function clientFolder(root: string, trace?: Trace) {
+export async function clientFolder(
+  root: string,
+  trace?: Trace,
+  sdk?: { isPinned: boolean; connect: (file: string) => Promise<unknown> },
+) {
   if (!isAbsolute(root) || /^[\\/]{2}/.test(root))
     throw new DetectionError('folderInvalid')
   let issue: FolderIssue = 'folderInvalid'
-  for (const folder of [root, join(root, 'LeagueClient')]) {
+  const folders = sdk?.isPinned ? [root] : [root, join(root, 'LeagueClient')]
+  for (const folder of folders) {
     if (
       (await localFileSize(join(folder, 'LeagueClient.exe'))) === null &&
       (await localFileSize(join(folder, 'LeagueClientUx.exe'))) === null
     )
       continue
     trace?.('directory', 'ok')
-    const size = await localFileSize(join(folder, 'lockfile'))
+    const file = join(folder, 'lockfile')
+    const size = await localFileSize(file)
     if (size !== null && size > 0 && size <= 8192) {
       trace?.('file', 'ok')
-      return folder
+      if (!sdk) return folder
+      trace?.('sdkFile', 'begin')
+      try {
+        await sdk.connect(file)
+        trace?.('sdkFile', 'ok')
+        return folder
+      } catch (reason) {
+        const failure = discoveryIssue(reason)
+        trace?.('sdkFile', failure, reason)
+        // Only a schema rejection during initial discovery permits a second
+        // candidate. Never change a bound directory on refresh or a write.
+        if (failure !== 'folderFormat' || sdk.isPinned || folder !== root)
+          throw reason
+        issue = 'folderFormat'
+        continue
+      }
     }
     const current =
       size === null
@@ -99,7 +120,11 @@ export async function clientFolder(root: string, trace?: Trace) {
           ? 'folderEmpty'
           : 'folderLarge'
     trace?.('file', current)
-    if (issue === 'folderInvalid' || size !== null) issue = current
+    if (
+      issue !== 'folderFormat' &&
+      (issue === 'folderInvalid' || size !== null)
+    )
+      issue = current
   }
   throw new DetectionError(issue)
 }
@@ -183,9 +208,7 @@ export class LobbyConnection {
   constructor(
     private directory?: string,
     private readonly locate = runningClient,
-  ) {
-    if (directory !== undefined) this.method = 'folder'
-  }
+  ) {}
   get viaFolder() {
     return this.method === 'folder'
   }
@@ -230,25 +253,21 @@ export class LobbyConnection {
       }
     }
     trace?.('directory', 'begin')
-    const directory = await clientFolder(this.directory, trace).catch(
-      (error: unknown) => {
-        trace?.('directory', discoveryIssue(error), error)
-        throw error
+    const directory = await clientFolder(this.directory, trace, {
+      isPinned: this.method === 'folder',
+      connect: (file) => {
+        signal.throwIfAborted()
+        return client.connect({
+          ...options,
+          authenticationStrategy: 'lockfile',
+          lockfile: file,
+        })
       },
-    )
+    }).catch((error: unknown) => {
+      trace?.('directory', discoveryIssue(error), error)
+      throw error
+    })
     signal.throwIfAborted()
-    trace?.('sdkFile', 'begin')
-    await client
-      .connect({
-        ...options,
-        authenticationStrategy: 'lockfile',
-        lockfile: join(directory, 'lockfile'),
-      })
-      .catch((error: unknown) => {
-        trace?.('sdkFile', discoveryIssue(error), error)
-        throw error
-      })
-    trace?.('sdkFile', 'ok')
     this.directory = directory
     this.method = 'folder'
   }
