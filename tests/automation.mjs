@@ -83,7 +83,11 @@ export async function checkAutomation(page, app) {
         HasagiClient.prototype.request = async ({ method, url }) => {
           if (method !== 'get') throw new Error('只允许 GET')
           if (url.endsWith('/current-summoner')) return current
-          if (url.endsWith('/' + current.puuid + '/matches?begIndex=0&endIndex=19'))
+          if (
+            url.endsWith(
+              '/' + current.puuid + '/matches?begIndex=0&endIndex=19',
+            )
+          )
             return raw
           if (url.includes('/games/')) return raw.games.games[0]
           if (url.endsWith('/gameflow-phase')) return phase
@@ -116,7 +120,17 @@ export async function checkAutomation(page, app) {
   await mock('ChampSelect')
   await click('立即刷新')
   await click('复盘最新一局')
-  await page.getByRole('heading', { name: /亚索/ }).waitFor()
+  await page.locator('.match-row').first().waitFor()
+  assert.match(
+    await page.locator('.match-row[aria-expanded=true]').innerText(),
+    /亚索/,
+  )
+  assert.equal(
+    await page
+      .getByRole('tab', { name: '个人复盘' })
+      .getAttribute('aria-selected'),
+    'true',
+  )
   await mock('ReadyCheck', { ...profile, puuid: 'account-changed' })
   await page.getByText(/登录状态已变更/).waitFor({ timeout: 12000 })
   assert.equal(await page.locator('.flow-notice').count(), 0)

@@ -3,12 +3,12 @@ import { game, profile, history } from './lobby.fixture.mjs'
 
 export async function verifyConnections(page, app) {
   await page.getByLabel('模式筛选').selectOption({ label: '极地大乱斗' })
-  assert.equal(await page.locator('.list button').count(), 2)
+  assert.equal(await page.locator('.match-row').count(), 2)
   await page.getByLabel('英雄筛选').selectOption('103')
   await page.getByLabel('胜负筛选').selectOption({ label: '失败' })
   await page.getByRole('button', { name: '重置筛选' }).click()
   assert.equal(await page.getByLabel('模式筛选').inputValue(), '')
-  assert.equal(await page.locator('.list button').count(), 12)
+  assert.equal(await page.locator('.match-row').count(), 12)
   const raw = history([game(10, 103)])
   async function respond(data, tick = false, historyError = 'none') {
     await app.evaluate(
@@ -125,16 +125,20 @@ export async function verifyConnections(page, app) {
       scale: 'css',
     })
   await button('查看复盘').click()
+  await page.locator('.match-row').first().click()
   assert.equal(
     await page.evaluate(
       async () => (await window.riftlens.teams('999999')).state,
     ),
     'missing',
   )
-  await button('双方战绩').click()
+  await page.locator('.scoreboard').waitFor()
   await page.locator('.allies .self').waitFor()
   assert.equal(await page.locator('.opponents tbody tr').count(), 5)
-  await button('个人复盘').click()
+  await page
+    .locator('.match-detail')
+    .getByRole('tab', { name: '个人复盘', exact: true })
+    .click()
   await app.evaluate(({ BrowserWindow }) =>
     BrowserWindow.getAllWindows()[0].minimize(),
   )
@@ -147,11 +151,14 @@ export async function verifyConnections(page, app) {
     BrowserWindow.getAllWindows()[0].restore(),
   )
   await page.getByText(/大厅同步中 · 2 局/).waitFor()
-  assert.equal(await page.locator('.list button').count(), 2)
+  assert.equal(await page.locator('.match-row').count(), 2)
   await page.getByLabel('英雄筛选').selectOption('157')
-  await button('双方战绩').click()
+  await page.locator('.match-row').first().click()
   await page.getByText(/本局结算不完整/).waitFor()
-  await button('个人复盘').click()
+  await page
+    .locator('.match-detail')
+    .getByRole('tab', { name: '个人复盘', exact: true })
+    .click()
   await button('发育节奏').click()
   await page
     .locator('.fact')
@@ -185,8 +192,8 @@ export async function verifyConnections(page, app) {
     ),
     0,
   )
-  await button('对局复盘').click()
-  assert.equal(await page.locator('.list button').count(), 2)
+  await button('战绩中心').click()
+  assert.equal(await page.locator('.match-row').count(), 2)
   await button('连接与同步').click()
   await button('连接国服大厅').click()
   await page.getByText(/HN1 · 已同步/).waitFor()
@@ -206,10 +213,10 @@ export async function verifyConnections(page, app) {
   await page.getByText(/HN1 · 已同步/).waitFor()
   await button('保存到本机').click()
   await page.getByText(/已保存并合并到/).waitFor()
-  await page.getByRole('heading', { name: /李青/ }).waitFor()
+  await page.locator('.match-row').first().waitFor()
   await button('本地档案').click()
   await button('打开').click()
-  await page.getByRole('heading', { name: /李青/ }).waitFor()
+  await page.locator('.match-row').first().waitFor()
   await button('本地档案').click()
   await button('删除').click()
   await button('确认删除').click()

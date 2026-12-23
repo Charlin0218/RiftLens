@@ -12,6 +12,7 @@ import { checkAutomation } from './automation.mjs'
 import { verifyConnections } from './connections.mjs'
 import { checkDiagnostics } from './diagnostics.mjs'
 import { checkFolder } from './folder.mjs'
+import { verifyMatchCenter } from './match-center.mjs'
 
 async function withWindow(directory, verify) {
   const app = await _electron.launch({
@@ -48,79 +49,13 @@ async function verifyDesktop() {
       server.once('error', reject).listen(0, '127.0.0.1', resolve),
     )
     await withWindow(directory, async (page, app) => {
-      const splash = page.locator('.hero .splash img')
-      await splash.evaluate((image) => image.decode())
-      assert.equal(await splash.getAttribute('src'), './splashes/103.jpg')
-      if (process.env.RIFTLENS_SCREEN)
-        await page.screenshot({ path: process.env.RIFTLENS_SCREEN })
-      await page.locator('.list button').nth(1).click()
-      await splash.evaluate((image) => image.decode())
-      assert.equal(await splash.getAttribute('src'), './splashes/157.jpg')
-      await splash.dispatchEvent('error')
-      await page.locator('.hero .art svg').waitFor()
-      await page.locator('.list button').first().click()
-      await splash.evaluate((image) => image.decode())
-      assert.equal(await splash.getAttribute('src'), './splashes/103.jpg')
-      const toggle = (name) =>
-        page.getByRole('button', { name, exact: true }).click()
-      await toggle('双方战绩')
-      const board = page.locator('.scoreboard')
-      await board.waitFor()
-      if (process.env.RIFTLENS_BOARD)
-        await page.screenshot({
-          path: process.env.RIFTLENS_BOARD,
-          scale: 'css',
-          fullPage: true,
-        })
-      for (let i = 0; i < 12; i++) {
-        await page.locator('.list button').nth(i).click()
-        for (const side of ['allies', 'opponents'])
-          assert.equal(await board.locator('.' + side + ' tbody tr').count(), 5)
-        assert.equal(await board.locator('.self').count(), 1)
-        assert.equal(
-          await board.locator('.self td').nth(1).innerText(),
-          await page
-            .locator('.list button')
-            .nth(i)
-            .locator('b')
-            .last()
-            .innerText(),
-        )
-        const ownKills = await board
-          .locator('.allies tbody td:nth-child(2)')
-          .evaluateAll((cells) =>
-            cells.reduce(
-              (total, cell) => total + parseInt(cell.textContent),
-              0,
-            ),
-          )
-        const [kills, , assists] = (
-          await board.locator('.self td').nth(1).innerText()
-        )
-          .split(' / ')
-          .map(Number)
-        assert.equal(
-          await page.locator('.stats strong').nth(2).textContent(),
-          Math.round((100 * (kills + assists)) / ownKills) + '%',
-        )
-      }
-      await page.locator('.list button').first().click()
-      await page.setViewportSize({ width: 920, height: 660 })
-      assert.ok(
-        await board.evaluate((panel) =>
-          Array.from(panel.querySelectorAll('section')).every(
-            (section) => section.scrollWidth <= section.clientWidth,
-          ),
-        ),
-      )
-      await page.setViewportSize({ width: 1250, height: 830 })
-      await toggle('个人复盘')
+      await verifyMatchCenter(page)
       await verifyConnections(page, app)
       await page.getByText('数据总览', { exact: true }).click()
       await page.getByText('查看对局 →').first().click()
-      assert.equal(await page.locator('.list button').count(), 5)
+      assert.equal(await page.locator('.match-row').count(), 5)
       await page.getByLabel('胜负筛选').selectOption({ label: '失败' })
-      assert.equal(await page.locator('.list button').count(), 1)
+      assert.equal(await page.locator('.match-row').count(), 1)
       const upload = (data) =>
         page.locator('input[type=file]').setInputFiles({
           name: 'lol-matches-test.json',
@@ -158,13 +93,20 @@ async function verifyDesktop() {
         },
       }
       await upload(data)
-      await page.getByRole('heading', { name: /李青/ }).waitFor()
+      await page.getByText(/已载入 1 局/).waitFor()
+      await page.locator('.match-row').first().waitFor()
+      assert.match(await page.locator('.match-row').first().innerText(), /李青/)
       await page.setViewportSize({ width: 920, height: 660 })
       assert.ok(
         await page.evaluate(() => document.body.scrollWidth <= innerWidth),
       )
       await page.getByText('保存到本机').click()
       await page.getByText(/已保存并合并到/).waitFor()
+      await page.locator('.match-row').first().click()
+      await page
+        .locator('.match-detail')
+        .getByRole('tab', { name: '个人复盘', exact: true })
+        .click()
       await page.locator('.model summary').click()
       await page.locator('input[name=model]').fill('test-model')
       const url = page.locator('input[name=url]')
@@ -175,19 +117,33 @@ async function verifyDesktop() {
       await page.locator('form button').click()
       await page.locator('.plan').waitFor()
       assert.match(await page.locator('.plan').innerText(), /1. 发育节奏/)
+      await page.locator('.match-close').click()
+      await page.locator('.match-row').first().click()
+      await page.locator('.match-detail-ai').click()
+      assert.match(await page.locator('.plan').innerText(), /1. 发育节奏/)
+      assert.equal(calls.length, 1)
+      await page.locator('input[name=model]').fill('test-model')
+      await url.fill(
+        'http://127.0.0.1:' + server.address().port + '/v1/chat/completions',
+      )
       assert.ok(!calls[0].includes(puuid) && !calls[0].includes('test-region'))
       await page.locator('form button').click()
       await page.locator('.model [role=alert]').waitFor()
       assert.equal(await page.locator('.plan').count(), 0)
       await upload({})
       await page.locator('.notice[role=alert]').waitFor()
-      assert.match(await page.locator('h1').innerText(), /李青/)
+      assert.equal(await page.locator('.match-player b').innerText(), '李青')
     })
     await withWindow(directory, async (page) => {
       await page.getByText('本地档案', { exact: true }).first().click()
       await page.getByText('打开', { exact: true }).click()
-      await page.getByRole('heading', { name: /李青/ }).waitFor()
-      assert.match(await page.locator('.hero').innerText(), /打野/)
+      await page.locator('.match-row').first().waitFor()
+      assert.match(await page.locator('.match-row').first().innerText(), /打野/)
+      await page.locator('.match-row').first().click()
+      await page
+        .locator('.match-detail')
+        .getByRole('tab', { name: '个人复盘', exact: true })
+        .click()
       await page.locator('.result-details summary').click()
       assert.deepEqual(
         await page.locator('.result-details strong').allTextContents(),

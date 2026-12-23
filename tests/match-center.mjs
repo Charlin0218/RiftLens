@@ -1,0 +1,148 @@
+import assert from 'node:assert/strict'
+
+async function checkBoard(page, row) {
+  const board = page.locator('.scoreboard')
+  assert.equal(await page.locator('.match-detail').count(), 1)
+  assert.equal(await row.getAttribute('aria-expanded'), 'true')
+  for (const side of ['allies', 'opponents'])
+    assert.equal(await board.locator('.' + side + ' tbody tr').count(), 5)
+  const self = board.locator('.self')
+  assert.equal(await self.count(), 1)
+  assert.ok(
+    (await self.locator('.summoner small').innerText()).includes(
+      await row.locator('.match-player b').innerText(),
+    ),
+  )
+  const stats = await self.locator('.score-kda').textContent()
+  assert.equal(stats, await row.locator('.score-kda').textContent())
+  const ownKills = await board
+    .locator('.allies tbody .score-kda')
+    .evaluateAll((cells) =>
+      cells.reduce((total, cell) => total + parseInt(cell.textContent), 0),
+    )
+  const [kills, , assists] = stats.split(' / ').map(Number)
+  const participation = Math.round((100 * (kills + assists)) / ownKills) + '%'
+  assert.equal(await row.locator('.participation').textContent(), participation)
+  assert.equal(
+    await page.locator('.stats strong').nth(2).textContent(),
+    participation,
+  )
+
+  const icons = (root) =>
+    root
+      .locator('.game-icon')
+      .evaluateAll((cells) => cells.map((cell) => cell.title))
+  const build = await icons(self)
+  assert.equal(build.length, 11)
+  assert.deepEqual(build, await icons(row))
+  assert.equal(await board.locator('.mvp-badge').count(), 1)
+  const won = await row.evaluate((button) =>
+    button.classList.contains('match-win'),
+  )
+  const winners = board.locator(won ? '.allies' : '.opponents')
+  assert.equal(await winners.locator('.mvp-badge').innerText(), '★ MVP')
+  assert.equal(await row.locator('.mvp-mini').count(), 0)
+}
+
+async function checkAnimation(page, isNew) {
+  const badge = page.locator('.mvp-badge')
+  const styles = await badge.evaluate((element) => [
+    getComputedStyle(element).animationName,
+    getComputedStyle(element, '::after').animationName,
+    element.offsetWidth,
+    element.offsetHeight,
+  ])
+  assert.deepEqual(styles, [
+    isNew ? 'mvp-enter' : 'none',
+    isNew ? 'mvp-light' : 'none',
+    52,
+    20,
+  ])
+}
+
+async function checkKeys(page, row) {
+  const boardTab = page.getByRole('tab', { name: '计分板' })
+  const reviewTab = page.getByRole('tab', { name: '个人复盘' })
+  await row.press('Enter')
+  await checkAnimation(page, true)
+  await boardTab.press('ArrowRight')
+  assert.equal(await reviewTab.getAttribute('aria-selected'), 'true')
+  assert.ok(await reviewTab.evaluate((el) => document.activeElement === el))
+  await reviewTab.press('Escape')
+  assert.equal(await page.locator('.match-detail').count(), 0)
+  assert.ok(await row.evaluate((el) => document.activeElement === el))
+  await row.press('Space')
+  assert.equal(await reviewTab.getAttribute('aria-selected'), 'true')
+  await reviewTab.press('ArrowLeft')
+  await checkAnimation(page, false)
+  await page.locator('.match-detail-ai').click()
+  assert.ok(await page.locator('.model').evaluate((el) => el.open))
+  await page.locator('.model summary').press('Escape')
+  assert.ok(await row.evaluate((el) => document.activeElement === el))
+  await row.press('Enter')
+  await boardTab.click()
+}
+
+async function checkSize(page, width, height) {
+  await page.setViewportSize({ width, height })
+  const fits = await page.evaluate(
+    () =>
+      document.body.scrollWidth <= innerWidth &&
+      [
+        ...document.querySelectorAll(
+          '.match-row,.scoreboard section,.scoreboard td,.match-metrics,.match-overview,.match-player-info',
+        ),
+      ].every((element) => element.scrollWidth <= element.clientWidth + 1),
+  )
+  assert.ok(fits, 'match center overflows at ' + width)
+  assert.ok(await page.locator('.mvp-badge').isVisible())
+}
+
+export async function verifyMatchCenter(page) {
+  await page.setViewportSize({ width: 1250, height: 830 })
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  const rows = page.locator('.match-row')
+  const splash = page.locator('.match-profile-art img')
+  await splash.evaluate((image) => image.decode())
+  assert.equal(await splash.getAttribute('src'), './splashes/103.jpg')
+  assert.equal(await rows.count(), 12)
+  assert.equal(await page.locator('.mvp-mini').count(), 12)
+  assert.equal(await page.locator('.scoreboard').count(), 0)
+  const visible = await rows.evaluateAll(
+    (items) =>
+      items.filter((item) => item.getBoundingClientRect().bottom <= innerHeight)
+        .length,
+  )
+  assert.ok(visible >= 5)
+  if (process.env.RIFTLENS_SCREEN)
+    await page.screenshot({ path: process.env.RIFTLENS_SCREEN, scale: 'css' })
+
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await rows.nth(1).click()
+  await checkAnimation(page, false)
+  await splash.evaluate((image) => image.decode())
+  assert.equal(await splash.getAttribute('src'), './splashes/157.jpg')
+  await splash.dispatchEvent('error')
+  await page.locator('.match-profile-art .art svg').waitFor()
+  await rows.nth(1).click()
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await checkKeys(page, rows.first())
+  await splash.evaluate((image) => image.decode())
+  assert.equal(await splash.getAttribute('src'), './splashes/103.jpg')
+  if (process.env.RIFTLENS_BOARD)
+    await page.locator('.match-item').first().screenshot({
+      path: process.env.RIFTLENS_BOARD,
+      scale: 'css',
+      animations: 'disabled',
+    })
+  for (let i = 0; i < 12; i++) {
+    const row = rows.nth(i)
+    if (i > 0) await row.click()
+    await checkBoard(page, row)
+  }
+  await rows.first().click()
+  await checkSize(page, 920, 660)
+  await checkSize(page, 1180, 750)
+  await checkSize(page, 1250, 830)
+  await page.getByRole('tab', { name: '个人复盘' }).click()
+}
