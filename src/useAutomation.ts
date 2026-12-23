@@ -67,7 +67,10 @@ export function useAutomation(
   const [{ settings, error }, setPreferences] = useState(initialPreferences)
   const [flow, setFlow] = useState<FlowUpdate | null>(null)
   const [warning, setWarning] = useState('')
-  const [review, setReview] = useState('')
+  const [review, setReview] = useState<{
+    account: string
+    gameId: string
+  } | null>(null)
   const last = useRef<{ account: string; match: Match } | null>(null)
   const { ready, select, reconnect } = settings.reminders
   function save(next: Settings) {
@@ -123,15 +126,15 @@ export function useAutomation(
   useEffect(() => {
     if (!account || !latest || !settings.reminders.review) {
       last.current = null
-      setReview('')
+      setReview(null)
       return
     }
     if (account !== last.current?.account) {
       last.current = { account, match: latest }
-      setReview('')
+      setReview(null)
     } else if (newResult(last.current.match, latest)) {
       last.current = { account, match: latest }
-      setReview(heroes[latest.championId] ?? '新对局')
+      setReview({ account, gameId: String(latest.gameId) })
     }
   }, [account, latest, settings.reminders.review])
   return {
@@ -141,7 +144,14 @@ export function useAutomation(
     warning,
     dismissWarning: () => setWarning(''),
     notice: account ? describeFlow(flow, settings) : '',
-    review: account ? review : '',
-    dismiss: () => setReview(''),
+    review:
+      review &&
+      review.account === account &&
+      latest &&
+      review.gameId === String(latest.gameId) &&
+      settings.reminders.review
+        ? (heroes[latest.championId] ?? '新对局')
+        : '',
+    dismiss: () => setReview(null),
   }
 }
