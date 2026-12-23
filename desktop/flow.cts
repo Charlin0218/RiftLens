@@ -1,5 +1,4 @@
-import type { Selection } from './history.cjs'
-import { readFlow, type FlowPhase } from './lobby.cjs'
+import { readFlow, type FlowPhase, type LobbySelection } from './lobby.cjs'
 
 type Flags = { ready: boolean; select: boolean; reconnect: boolean }
 export type FlowUpdate = Awaited<ReturnType<typeof readFlow>>
@@ -18,7 +17,7 @@ function allowed(phase: FlowPhase, flags: Flags) {
 }
 
 export function observeFlow(
-  selection: Selection,
+  selection: LobbySelection,
   flags: Flags,
   publish: (update: FlowUpdate, flash: boolean) => void,
   read = readFlow,

@@ -1,0 +1,88 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+
+import { HasagiClient } from '@hasagi/core'
+
+import { createHasagiProvider } from '../desktop-build/hasagi.cjs'
+import { LobbyError } from '../desktop-build/lobby-provider.cjs'
+
+test('默认适配器保留只读请求约束及写入不重试策略', async (context) => {
+  const signal = new AbortController().signal
+  const session = createHasagiProvider().createSession(signal)
+  const requests = []
+  const connect = context.mock.method(
+    HasagiClient.prototype,
+    'connect',
+    async () => {},
+  )
+  const disconnect = context.mock.method(
+    HasagiClient.prototype,
+    'disconnect',
+    () => {},
+  )
+  context.mock.method(HasagiClient.prototype, 'request', async (options) => {
+    requests.push(options)
+    return { ok: true }
+  })
+  try {
+    await session.connect()
+    assert.deepEqual(await session.read('/fixture'), { ok: true })
+    await session.submit({ kind: 'accept' })
+  } finally {
+    session.disconnect()
+  }
+  assert.deepEqual(connect.mock.calls[0].arguments[0], {
+    authenticationStrategy: 'process',
+    maxConnectionAttempts: 1,
+    readinessCheck: false,
+    useWebSocket: false,
+  })
+  assert.equal(disconnect.mock.callCount(), 1)
+  assert.deepEqual(
+    requests.map((r) => [r.method, r.timeout, r.maxContentLength]),
+    [
+      ['get', 6000, 8 * 1024 * 1024],
+      ['post', 2200, 1024 * 1024],
+    ],
+  )
+  for (const request of requests) {
+    assert.equal(request.signal, signal)
+    assert.equal(request.proxy, false)
+    assert.equal(request.maxRedirects, 0)
+  }
+  assert.equal(requests[1].retryOptions.maxRetries, 0)
+})
+
+test('适配器将请求异常转换为稳定状态，错误消息不复制 SDK 原文', async (context) => {
+  const session = createHasagiProvider().createSession(
+    new AbortController().signal,
+  )
+  let failure
+  context.mock.method(HasagiClient.prototype, 'request', async () => {
+    throw failure
+  })
+  try {
+    for (const [fields, issue] of [
+      [{ statusCode: 401 }, 'denied'],
+      [{ statusCode: 403 }, 'denied'],
+      [{ statusCode: 404 }, 'missing'],
+      [{ statusCode: 429 }, 'limited'],
+      [{ errorCode: 'ETIMEDOUT' }, 'timeout'],
+      [{ errorCode: 'CERT_HAS_EXPIRED' }, 'certificate'],
+      [{ errorCode: 'ECONNREFUSED' }, 'unreachable'],
+      [{}, 'unavailable'],
+    ]) {
+      failure = Object.assign(new Error('private-fixture'), fields)
+      await assert.rejects(
+        session.read('/fixture'),
+        (error) =>
+          error instanceof LobbyError &&
+          error.issue === issue &&
+          error.cause === failure &&
+          !error.message.includes('private-fixture'),
+      )
+    }
+  } finally {
+    session.disconnect()
+  }
+})

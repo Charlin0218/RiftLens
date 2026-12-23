@@ -1,7 +1,6 @@
 import { execFile } from 'node:child_process'
 import { lstat, open } from 'node:fs/promises'
 import { isAbsolute, join, win32 } from 'node:path'
-import { setTimeout as wait } from 'node:timers/promises'
 import { promisify } from 'node:util'
 
 import type { HasagiClient } from '@hasagi/core'
@@ -307,35 +306,4 @@ export class LobbyConnection {
   }
 }
 
-export async function waitForLobby<Result extends { state: string }>(
-  signal: AbortSignal,
-  read: () => Promise<Result>,
-  pause: (signal: AbortSignal) => Promise<void> = (signal) =>
-    wait(2000, undefined, { signal }),
-): Promise<Result | { state: 'timeout' }> {
-  for (let attempt = 1; attempt <= 3; attempt++) {
-    if (signal.aborted) return { state: 'timeout' }
-    const result = await read()
-    if (signal.aborted) return { state: 'timeout' }
-    if (
-      attempt === 3 ||
-      ![
-        'offline',
-        'clientAccess',
-        'login',
-        'folderInactive',
-        'folderEmpty',
-        'folderBusy',
-        'unreachable',
-      ].includes(result.state)
-    )
-      return result
-    try {
-      await pause(signal)
-    } catch (reason) {
-      if (signal.aborted) return { state: 'timeout' }
-      throw new Error('等待大厅重试失败', { cause: reason })
-    }
-  }
-  return { state: 'timeout' }
-}
+export { waitForLobby } from './lobby-provider.cjs'
