@@ -1,0 +1,13 @@
+node_modules/
+dist/
+desktop-build/
+release/
+*.log
+lol-matches-*.json
+.env*
+
+*.sqlite*
+*.db
+*.db-*
+*.pem
+.DS_Store

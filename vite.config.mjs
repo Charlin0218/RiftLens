@@ -1,0 +1,29 @@
+import { readFileSync } from 'node:fs'
+
+import { unzipSync } from 'fflate'
+import { defineConfig } from 'vite'
+
+function championArt() {
+  const archive = new URL('./assets/splashes.zip', import.meta.url)
+  const images = unzipSync(readFileSync(archive), {
+    filter: ({ name }) => /^\d+\.jpg$/.test(name),
+  })
+  return {
+    name: 'riftlens-champion-art',
+    configureServer(server) {
+      server.middlewares.use('/splashes', (request, response, next) => {
+        const name = request.url?.slice(1)
+        if (!name || !Object.hasOwn(images, name)) return next()
+        response.setHeader('Content-Type', 'image/jpeg')
+        response.end(images[name])
+      })
+    },
+    generateBundle() {
+      for (const [name, source] of Object.entries(images)) {
+        this.emitFile({ type: 'asset', fileName: 'splashes/' + name, source })
+      }
+    },
+  }
+}
+
+export default defineConfig({ plugins: [championArt()] })

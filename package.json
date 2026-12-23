@@ -1,0 +1,52 @@
+{
+  "name": "riftlens",
+  "version": "0.1.1",
+  "private": true,
+  "type": "module",
+  "main": "desktop-build/main.cjs",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "check": "tsc --noEmit && tsc --strict --skipLibCheck --target es2022 --module nodenext --outDir desktop-build desktop/*.cts",
+    "build": "npm run check && vite build --base ./",
+    "start": "npm run build && electron .",
+    "test": "npm run check && node --experimental-strip-types --test src/*.test.ts tests/*.test.mjs",
+    "win": "npm test && npm run test:desktop && electron-builder --win portable --x64",
+    "test:desktop": "npm run build && node tests/desktop.mjs"
+  },
+  "build": {
+    "appId": "app.riftlens.desktop",
+    "productName": "RiftLens",
+    "directories": {
+      "output": "release/v0.1.1"
+    },
+    "files": [
+      "dist/**",
+      "desktop-build/**",
+      "package.json",
+      "LICENSE",
+      "UPSTREAM.md"
+    ],
+    "compression": "normal"
+  },
+  "devDependencies": {
+    "@types/node": "^24",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "electron": "45.8.2",
+    "electron-builder": "^26",
+    "fflate": "^0.8.4",
+    "playwright-core": "1.66.1",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "typescript": "~5.9.3",
+    "vite": "^7.3.0",
+    "zod": "^4.1.0"
+  },
+  "description": "RiftLens · 个人战绩与赛后复盘",
+  "author": "Charlin0218",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Charlin0218/RiftLens.git"
+  }
+}
