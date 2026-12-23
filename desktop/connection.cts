@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { lstat } from 'node:fs/promises'
+import { lstat, open } from 'node:fs/promises'
 import { isAbsolute, join, win32 } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import { promisify } from 'node:util'
@@ -13,6 +13,7 @@ type FolderIssue =
   | 'folderInvalid'
   | 'folderInactive'
   | 'folderEmpty'
+  | 'folderBusy'
   | 'folderLarge'
   | 'folderFormat'
   | 'permission'
@@ -28,7 +29,10 @@ class DetectionError extends Error {
   }
 }
 
-export function discoveryIssue(error: unknown) {
+export function discoveryIssue(
+  error: unknown,
+  source: 'process' | 'file' = 'process',
+) {
   let cause = error
   let issue:
     'offline' | 'discovery' | 'clientAccess' | 'folderFormat' | 'connectError' =
@@ -37,6 +41,7 @@ export function discoveryIssue(error: unknown) {
     if (cause instanceof DetectionError) return cause.issue
     const code = (cause as NodeJS.ErrnoException).code
     if (code === 'EPERM' || code === 'EACCES') return 'permission' as const
+    if (source === 'file' && code === 'EBUSY') return 'folderBusy' as const
     const text = cause.message
     if (text.startsWith("Could not find process 'LeagueClientUx'"))
       issue = 'offline'
@@ -62,13 +67,30 @@ export function discoveryIssue(error: unknown) {
   return issue
 }
 
-async function localFileSize(path: string) {
+async function localFileSize(
+  path: string,
+  kind: 'executable' | 'connection',
+  trace?: Trace,
+) {
   try {
     const file = await lstat(path)
-    return file.isFile() ? file.size : null
+    if (!file.isFile()) return null
+    if (kind !== 'connection' || file.size !== 0) return file.size
+    // A running client may still be creating this file. Check the open file's
+    // metadata before declaring it empty; content is handled only by the SDK.
+    trace?.('file', 'zeroReported')
+    const handle = await open(path, 'r')
+    try {
+      const current = await handle.stat()
+      return current.isFile() ? current.size : null
+    } finally {
+      await handle.close()
+    }
   } catch (reason) {
     const code = (reason as NodeJS.ErrnoException).code
     if (code === 'ENOENT' || code === 'ENOTDIR') return null
+    if (code === 'EBUSY' && kind === 'connection')
+      throw new DetectionError('folderBusy', reason)
     if (code === 'EPERM' || code === 'EACCES')
       throw new DetectionError('permission', reason)
     throw new DetectionError('folderInvalid', reason)
@@ -87,13 +109,17 @@ export async function clientFolder(
   const folders = sdk?.isPinned ? [root] : [root, join(root, 'LeagueClient')]
   for (const folder of folders) {
     if (
-      (await localFileSize(join(folder, 'LeagueClient.exe'))) === null &&
-      (await localFileSize(join(folder, 'LeagueClientUx.exe'))) === null
+      (await localFileSize(join(folder, 'LeagueClient.exe'), 'executable')) ===
+        null &&
+      (await localFileSize(
+        join(folder, 'LeagueClientUx.exe'),
+        'executable',
+      )) === null
     )
       continue
     trace?.('directory', 'ok')
     const file = join(folder, 'lockfile')
-    const size = await localFileSize(file)
+    const size = await localFileSize(file, 'connection', trace)
     if (size !== null && size > 0 && size <= 8192) {
       trace?.('file', 'ok')
       if (!sdk) return folder
@@ -103,8 +129,9 @@ export async function clientFolder(
         trace?.('sdkFile', 'ok')
         return folder
       } catch (reason) {
-        const failure = discoveryIssue(reason)
+        const failure = discoveryIssue(reason, 'file')
         trace?.('sdkFile', failure, reason)
+        if (failure === 'folderBusy') throw new DetectionError(failure, reason)
         // Only a schema rejection during initial discovery permits a second
         // candidate. Never change a bound directory on refresh or a write.
         if (failure !== 'folderFormat' || sdk.isPinned || folder !== root)
@@ -224,7 +251,10 @@ export class LobbyConnection {
       maxConnectionAttempts: 1,
     }
     signal.throwIfAborted()
-    if (this.directory === undefined) {
+    // Only a user-selected directory or a successful SDK connection persists
+    // between attempts. A discovered directory can be stale or not ready yet.
+    let candidate = this.directory
+    if (candidate === undefined) {
       trace?.('process', 'begin')
       try {
         await client.connect({ ...options, authenticationStrategy: 'process' })
@@ -249,11 +279,12 @@ export class LobbyConnection {
         )
         trace?.('locate', found ? 'ok' : 'missingPath')
         if (!found) throw reason
-        this.directory = found
+        candidate = found
       }
     }
+    signal.throwIfAborted()
     trace?.('directory', 'begin')
-    const directory = await clientFolder(this.directory, trace, {
+    const directory = await clientFolder(candidate, trace, {
       isPinned: this.method === 'folder',
       connect: (file) => {
         signal.throwIfAborted()
@@ -291,6 +322,7 @@ export async function waitForLobby<Result extends { state: string }>(
         'login',
         'folderInactive',
         'folderEmpty',
+        'folderBusy',
         'unreachable',
       ].includes(result.state)
     )

@@ -46,7 +46,9 @@ const states = {
   multiple: '多个安装目录',
   folderInvalid: '未找到客户端程序',
   folderInactive: '未找到可用连接文件',
-  folderEmpty: '连接文件为空',
+  zeroReported: '初次检查为 0 字节，正在复核',
+  folderEmpty: '复核后连接文件仍为 0 字节',
+  folderBusy: '连接文件被占用',
   folderLarge: '连接文件过大',
   folderFormat: 'SDK 无法识别文件格式',
   permission: '系统权限不足',
@@ -71,6 +73,7 @@ const states = {
 const knownCodes = new Set([
   'EACCES',
   'EPERM',
+  'EBUSY',
   'ENOENT',
   'ENOTDIR',
   'ECONNRESET',
