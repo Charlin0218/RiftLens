@@ -25,10 +25,10 @@ export async function checkFolder(page, app) {
       LobbyConnection.prototype.connect = function (...args) {
         this.locate = async (_signal, trace) => {
           const found = clientLocation(
-            '#uxOne\n#levelSame\n#image\nD:\\英雄联盟\\LeagueClient.exe',
+            '#uxOne\n#levelSame\n#image\nD:\\英雄联盟\\LeagueClient\\LeagueClientUx.exe',
             trace,
           )
-          return found ? { ...found, directory: root } : undefined
+          return found ? { ...found, directory: client } : undefined
         }
         return connect.apply(this, args)
       }
@@ -142,9 +142,40 @@ export async function checkFolder(page, app) {
   await page.getByText(/进程连接未成功.*0 字节.*提升状态相同/).waitFor({
     timeout: 12000,
   })
+  assert.doesNotMatch(
+    await page.locator('.connections').innerText(),
+    /若自动连接失败|预先绑定文件夹|WeGame 测试|99999/,
+  )
+  if (process.env.RIFTLENS_EMPTY_SCREEN)
+    await page.screenshot({ path: process.env.RIFTLENS_EMPTY_SCREEN, scale: 'css' })
   await button('连接国服大厅').click()
   await page.getByText(/进程连接 · 上次成功/).waitFor({ timeout: 12000 })
   assert.equal(await page.getByText(/0 字节|提升状态相同/).count(), 0)
+  await button('断开连接').click()
+  // Only the verified parent of the running UX now has a usable file.
+  await app.evaluate(({ app }) => {
+    const local = process
+      .getBuiltinModule('module')
+      .createRequire(app.getAppPath() + '/package.json')
+    const { HasagiClient } = local('@hasagi/core')
+    const { join } = process.getBuiltinModule('path')
+    const root = join(app.getPath('userData'), 'WeGame 测试', '英雄联盟')
+    const file = join(root, 'lockfile')
+    process.getBuiltinModule('fs').writeFileSync(file, 'fixture')
+    HasagiClient.prototype.connect = async (options) => {
+      if (options.authenticationStrategy === 'process')
+        throw new Error('Process with PID 99999 not found.')
+      if (options.authenticationStrategy !== 'lockfile' || options.lockfile !== file)
+        throw new Error('Expected the active installation root')
+    }
+  })
+  await button('连接国服大厅').click()
+  await page.getByText(/游戏目录连接/).waitFor()
+  const refreshed = await page.evaluate(() => window.riftlens.refreshLobby())
+  assert.equal(refreshed.state, 'ready')
+  assert.equal(refreshed.viaFolder, true)
+  assert.equal(refreshed.matches.length, 1)
+  assert.equal(await page.locator('.connections [role=alert]').count(), 0)
   await button('断开连接').click()
   console.log('Folder fallback integration OK')
 }

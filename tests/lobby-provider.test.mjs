@@ -129,6 +129,27 @@ test('并发会话独立取消，迟到的数据不能触发提交，断开恰�
   assert.equal(provider.sessions.length, 2)
 })
 
+test('权限对比仅返回给连接文件缺失或为空的请求，不透传异常详情', async () => {
+  const signal = new AbortController().signal
+  for (const state of ['folderEmpty', 'folderInactive', 'folderFormat', 'permission']) {
+    for (const elevation of ['clientHigher', 'appHigher', 'levelSame', 'levelUnknown']) {
+      const provider = memoryProvider(
+        async () => assert.fail('连接失败不应读取战绩'),
+        async () => {
+          throw new LobbyError(state, new Error('private'), elevation)
+        },
+      )
+      const diagnosis = state === 'folderEmpty' || state === 'folderInactive'
+      const expected = diagnosis ? { state, elevation } : { state }
+      assert.deepEqual(await readLobby(signal, provider), {
+        ...expected,
+        disconnect: true,
+      })
+      assert.equal(provider.sessions[0].closes, 1)
+    }
+  }
+})
+
 test('连接失败不继续读取，未登录、被拒绝和限流保留不同处理', async () => {
   const signal = new AbortController().signal
   const unavailable = memoryProvider(

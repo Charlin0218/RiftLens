@@ -133,14 +133,13 @@ export function Connections({
               {clock(link.updated)}，跳过 {link.skipped}{' '}
               局。每分钟自动刷新，切换账号或大区后需重新连接。
             </p>
-          ) : (
+          ) : !sync.error && !sync.busy ? (
             <p>
               进入大区主页后连接，读取当前账号最近 20 局。
-              若自动连接失败，请选择 WeGame 安装的「英雄联盟」游戏目录或其中的
-              LeagueClient 文件夹。
+              自动连接会检查正在运行的大厅和对应的游戏目录，无需预先绑定文件夹。
             </p>
-          )}
-          {sync.error && <p role="alert">{sync.error}</p>}
+          ) : null}
+          {sync.error && !sync.busy && <p role="alert">{sync.error}</p>}
           <small>
             {link
               ? '档案 ' + link.id.slice(0, 8).toUpperCase() + ' · 暂存于内存'
