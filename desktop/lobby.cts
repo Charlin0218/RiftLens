@@ -12,6 +12,7 @@ import {
 
 const CURRENT = '/lol-summoner/v1/current-summoner'
 const HISTORY = '/lol-match-history/v1/products/lol/'
+const CURRENT_HISTORY = HISTORY + 'current-summoner/matches'
 export type Read = (url: string) => Promise<unknown>
 export type Submit = (move: Move) => Promise<void>
 function failure(reason: unknown) {
@@ -20,17 +21,33 @@ function failure(reason: unknown) {
 
 export type Board = NonNullable<ReturnType<typeof scoreboard>>
 type Remember = (gameId: string, board: Board) => void
+
+function sameProfile(
+  before: NonNullable<ReturnType<typeof profile>>,
+  after: ReturnType<typeof profile>,
+) {
+  return (
+    after !== null &&
+    before.puuid === after.puuid &&
+    before.summoner === after.summoner &&
+    before.account === after.account
+  )
+}
+
 export async function loadHistory(read: Read, remember?: Remember) {
   const self = profile(await read(CURRENT))
   if (!self) return { state: 'login' } as const
   let raw: unknown
   try {
-    raw = await read(
-      HISTORY + 'current-summoner/matches?begIndex=0&endIndex=19',
-    )
-  } catch (reason) {
-    if (failure(reason) !== 'missing') throw reason
     raw = await read(HISTORY + self.puuid + '/matches?begIndex=0&endIndex=19')
+  } catch (reason) {
+    const issue = failure(reason)
+    if (issue !== 'badRequest' && issue !== 'missing') throw reason
+    // A slow failed request may span a login change. Recheck before using
+    // the current-summoner alias, which follows the active account.
+    if (!sameProfile(self, profile(await read(CURRENT))))
+      return { state: 'changed' } as const
+    raw = await read(CURRENT_HISTORY)
   }
   const result = historyFor(raw, self)
   let latest: Board | null = null
@@ -53,12 +70,7 @@ export async function loadHistory(read: Read, remember?: Remember) {
     }
   }
   const after = profile(await read(CURRENT))
-  if (
-    !after ||
-    self.puuid !== after.puuid ||
-    self.summoner !== after.summoner ||
-    self.account !== after.account
-  ) {
+  if (!sameProfile(self, after)) {
     return { state: 'changed' } as const
   }
   if (result.state === 'ready' && latest)
@@ -96,6 +108,7 @@ export async function readLobby(
 ) {
   trace?.('attempt', 'begin')
   let seenProfile = false
+  let requestedHistory = false
   const result = await withLobby(
     signal,
     (read) =>
@@ -107,8 +120,12 @@ export async function readLobby(
               : 'profile'
             : url.startsWith('/lol-match-history/v1/games/')
               ? 'detail'
-              : 'history'
+              : url === CURRENT_HISTORY
+                ? 'historyCurrent'
+                : 'historySelf'
         if (url === CURRENT) seenProfile = true
+        if (stage === 'historySelf' || stage === 'historyCurrent')
+          requestedHistory = true
         trace?.(stage, 'begin')
         try {
           const value = await read(url)
@@ -123,9 +140,20 @@ export async function readLobby(
     trace,
   )
   if (!signal.aborted) trace?.('result', result.state)
-  return result.state === 'ready'
-    ? { ...result, viaFolder: connection.viaFolder }
-    : result
+  if (result.state === 'ready')
+    return { ...result, viaFolder: connection.viaFolder }
+  if (
+    requestedHistory &&
+    !signal.aborted &&
+    result.state !== 'changed' &&
+    !('disconnect' in result && result.disconnect)
+  )
+    return {
+      ...result,
+      historyPending: true as const,
+      viaFolder: connection.viaFolder,
+    }
+  return result
 }
 
 export function readTeams(signal: AbortSignal, selection: LobbySelection) {

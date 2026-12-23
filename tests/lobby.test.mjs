@@ -9,7 +9,11 @@ import { game, history, profile as user } from './lobby.fixture.mjs'
 const self = profile(user)
 const current = '/lol-summoner/v1/current-summoner'
 const summary =
-  '/lol-match-history/v1/products/lol/current-summoner/matches?begIndex=0&endIndex=19'
+  '/lol-match-history/v1/products/lol/' +
+  user.puuid +
+  '/matches?begIndex=0&endIndex=19'
+const currentHistory =
+  '/lol-match-history/v1/products/lol/current-summoner/matches'
 
 test('国服摘要按参赛者编号定位本人，补刀包含野怪，缺失时不编造数据', () => {
   const first = game()
@@ -128,27 +132,54 @@ test('读取中切号不返回战绩，未登录时不请求历史', async () =>
     { state: 'login' },
   )
 })
-test('仅当当前玩家接口不存在时尝试本人路径，拒绝访问不重试', async () => {
-  const result = await loadHistory(async (path) => {
-    if (path === current) return user
-    if (path === summary) throw new LobbyError('missing')
-    assert.equal(
-      path,
-      '/lol-match-history/v1/products/lol/' +
-        user.puuid +
-        '/matches?begIndex=0&endIndex=19',
-    )
-    return history([])
-  })
-  assert.equal(result.state, 'empty')
-  let calls = 0
-  await assert.rejects(
-    loadHistory(async (path) => {
-      calls++
+test('本人分页仅在 400 或 404 时改用无分页当前召唤师接口，前后均校验身份', async () => {
+  for (const issue of ['badRequest', 'missing']) {
+    const calls = []
+    const result = await loadHistory(async (path) => {
+      calls.push(path)
       if (path === current) return user
-      throw new LobbyError('denied')
-    }),
-    /denied/,
-  )
-  assert.equal(calls, 2)
+      if (path === summary) throw new LobbyError(issue)
+      assert.equal(path, currentHistory)
+      return history([])
+    })
+    assert.equal(result.state, 'empty')
+    assert.deepEqual(calls, [
+      current,
+      summary,
+      current,
+      currentHistory,
+      current,
+    ])
+  }
+  for (const issue of [
+    'denied',
+    'limited',
+    'timeout',
+    'certificate',
+    'unavailable',
+  ]) {
+    const calls = []
+    await assert.rejects(
+      loadHistory(async (path) => {
+        calls.push(path)
+        if (path === current) return user
+        throw new LobbyError(issue)
+      }),
+      (reason) => reason.issue === issue,
+    )
+    assert.deepEqual(calls, [current, summary])
+  }
+})
+
+test('主请求返回 400 时如果已切号，停止查询，不请求另一个账号的战绩', async () => {
+  const calls = []
+  const result = await loadHistory(async (path) => {
+    calls.push(path)
+    if (path === current)
+      return calls.length === 1 ? user : { ...user, accountId: 88 }
+    if (path === summary) throw new LobbyError('badRequest')
+    assert.fail('切号后不应继续')
+  })
+  assert.deepEqual(result, { state: 'changed' })
+  assert.deepEqual(calls, [current, summary, current])
 })
