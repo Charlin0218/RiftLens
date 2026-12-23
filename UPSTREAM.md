@@ -30,6 +30,16 @@ SOFTWARE.
 
 ## 本机大厅
 
+### v0.2.9 连接适配器
+
+独立版在 `desktop/main.cts` 启动时向 `registerSources` 传入 `createHasagiProvider`。只有 `desktop/hasagi.cts` 在生产代码中直接引用 `@hasagi/core`。现有 SDK 继续随包分发，连接方式不变。
+
+- `desktop/lobby-provider.cts` 定义 `LobbyProviderFactory`、`LobbyProvider`、`LobbySession` 和 `LobbyError`。每次连接选定一个服务实现，每项操作分别创建会话。取消详情请求不会关闭战绩同步的会话。
+- `desktop/lobby.cts` 负责会话释放、读取战绩和校验身份。适配器把外部异常转换为统一状态。写操作只接受已定义的 `Move`，沿用原有的前置检查和禁止写入重试策略。
+- 后续接入替代实现时，按上述接口提供工厂，在主进程切换注入点。先运行 `npm run check` 和 `node --test tests/lobby-provider.test.mjs` 验证与 SDK 无关的流程，再执行 `npm test`、`npm run test:desktop` 和 Windows 实机验收。替代实现通过验证后再移除旧适配器、依赖和对应测试替身。
+
+### 大厅识别与连接方式
+
 v0.2.7 首次连接优先使用 SDK 进程识别。识别失败时，仅在本机当前 Windows 会话中查询 LeagueClient 和 LeagueClientUx 的程序路径。若 [Get-Process](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.management/get-process?view=powershell-5.1) 没有返回路径，会尝试 [Win32_Process](https://learn.microsoft.com/en-us/windows/win32/cimwin32prov/win32-process) 的 ExecutablePath 和 [QueryFullProcessImageNameW](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-queryfullprocessimagenamew)。后者仅请求 PROCESS_QUERY_LIMITED_INFORMATION，不申请提权。系统策略限制查询时仍可手动选择目录。
 
 找到唯一目录时可自动改用 SDK 的目录连接方式。手动选择仅通过主进程原生文件夹对话框，渲染层不接收路径或原始连接信息。首次连接时允许在根目录文件格式不兼容后检查 LeagueClient 子目录。同步、详情、提醒和已启用的操作沿用已确定的目录，断开后清除。只读初始连接可重试，自动操作不会因此重放。
