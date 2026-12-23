@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 
 import {
-  candidates,
   describePreset,
   matchPreset,
   profiles,
@@ -14,6 +13,8 @@ import {
   type Settings,
 } from './automation.ts'
 import { ChampionArt } from './ChampionArt.tsx'
+import { Switch, ChampionSelect, Priority } from './AutomationControls.tsx'
+import { LobbyActions } from './LobbyActions.tsx'
 import { heroes } from './champions.ts'
 import type { useAutomation } from './useAutomation.ts'
 import './automation.css'
@@ -25,62 +26,6 @@ const reminders = [
   ['reconnect', '重新连接', '对局可重新连接时提醒你返回大厅。'],
   ['review', '赛后复盘', '同步到新战绩后，提供本局复盘入口。'],
 ] as const
-
-function Switch({
-  label,
-  checked,
-  change,
-}: {
-  label: string
-  checked: boolean
-  change: () => void
-}) {
-  return (
-    <button
-      type="button"
-      className="toggle"
-      role="switch"
-      aria-label={label}
-      aria-checked={checked}
-      onClick={change}
-    >
-      <span />
-    </button>
-  )
-}
-
-function ChampionSelect({
-  label,
-  value,
-  update,
-  empty,
-  exclude = [],
-}: {
-  label: string
-  value: number
-  update: (id: number) => void
-  empty?: string
-  exclude?: number[]
-}) {
-  const ids = Object.keys(heroes)
-    .map(Number)
-    .filter((id) => !exclude.includes(id))
-    .sort((left, right) => heroes[left].localeCompare(heroes[right], 'zh-CN'))
-  return (
-    <select
-      aria-label={label}
-      value={value}
-      onChange={(event) => update(Number(event.target.value))}
-    >
-      {empty && <option value={0}>{empty}</option>}
-      {ids.map((id) => (
-        <option key={id} value={id}>
-          {heroes[id]}
-        </option>
-      ))}
-    </select>
-  )
-}
 
 function PresetForm({ settings, save, id }: { id: number } & Options) {
   const selected = matchPreset(settings, id)
@@ -177,73 +122,6 @@ function PresetEditor({ settings, save }: Options) {
         save={save}
       />
     </section>
-  )
-}
-
-function Priority({
-  kind,
-  settings,
-  save,
-}: Options & { kind: 'pick' | 'ban' }) {
-  const label = kind === 'pick' ? '选用' : '禁用'
-  const current = candidates(settings)
-  const list = current[kind]
-  function set(ids: number[]) {
-    save({
-      ...settings,
-      choices: {
-        ...settings.choices,
-        [settings.profile]: { ...current, [kind]: ids },
-      },
-    })
-  }
-  return (
-    <div className="priority">
-      <div className="line">
-        <b>{label}优先级</b>
-        {list.length < 5 && (
-          <ChampionSelect
-            label={'添加' + label + '英雄'}
-            value={0}
-            update={(id) => {
-              if (id) set([...list, id])
-            }}
-            exclude={list}
-            empty="＋ 添加英雄"
-          />
-        )}
-      </div>
-      <div className="choices">
-        {list.length === 0 ? (
-          <small>未配置候选，保留手动操作。</small>
-        ) : (
-          list.map((id, index) => (
-            <span key={id}>
-              {index + 1}. {heroes[id]}
-              {index > 0 && (
-                <button
-                  aria-label={'前移' + heroes[id]}
-                  onClick={() => {
-                    const next = list.slice()
-                    next.splice(index, 1)
-                    next.splice(index - 1, 0, id)
-                    set(next)
-                  }}
-                >
-                  ←
-                </button>
-              )}
-              <button
-                aria-label={'移除' + label + heroes[id]}
-                onClick={() => set(list.filter((value) => value !== id))}
-              >
-                ×
-              </button>
-            </span>
-          ))
-        )}
-      </div>
-    </div>
   )
 }
 
@@ -410,7 +288,8 @@ export function Automation({
   connect: () => void
 }) {
   const { settings, save, error } = automation
-  const [practice, setPractice] = useState(false)
+  const [tab, setTab] = useState<'reminders' | 'live' | 'practice'>('reminders')
+  const active = automation.actions.plan
   const count = Object.values(settings.reminders).filter(Boolean).length
   return (
     <div className="wide automation">
@@ -419,6 +298,7 @@ export function Automation({
         <label className="profile-label">
           当前方案
           <select
+            disabled={!!active || automation.actions.pending}
             value={settings.profile}
             onChange={(event) =>
               save({ ...settings, profile: event.target.value as Profile })
@@ -433,22 +313,41 @@ export function Automation({
         </label>
       </div>
       <nav className="review-tabs" aria-label="自动化设置">
-        <button aria-pressed={!practice} onClick={() => setPractice(false)}>
+        <button
+          aria-pressed={tab === 'reminders'}
+          onClick={() => setTab('reminders')}
+        >
           大厅提醒
         </button>
-        <button aria-pressed={practice} onClick={() => setPractice(true)}>
+        <button aria-pressed={tab === 'live'} onClick={() => setTab('live')}>
+          大厅操作
+        </button>
+        <button
+          disabled={!!active || automation.actions.pending}
+          aria-pressed={tab === 'practice'}
+          onClick={() => setTab('practice')}
+        >
           流程演练
         </button>
         <small>
-          {practice
-            ? '本地模拟 · 不会操作游戏客户端'
-            : connected
-              ? '已连接 · 只读大厅'
-              : '未连接大厅'}
+          {active
+            ? '本次连接已启用'
+            : tab === 'practice'
+              ? '本地模拟 · 不会操作游戏客户端'
+              : connected
+                ? '已连接 · 只读大厅'
+                : '未连接大厅'}
         </small>
       </nav>
       {error && <p role="alert">{error}</p>}
-      {practice ? (
+      {tab === 'live' ? (
+        <LobbyActions
+          key={settings.profile + '-' + connected + '-' + !!active}
+          automation={automation}
+          connected={connected}
+          connect={connect}
+        />
+      ) : tab === 'practice' ? (
         <Rehearsal key={settings.profile} settings={settings} save={save} />
       ) : (
         <div className="auto-grid">
@@ -493,7 +392,7 @@ export function Automation({
         </div>
       )}
       <footer>
-        提醒和演练开关、当前方案与候选顺序自动保存到本机，所有账号共用。英雄预设需点保存，模式与位置请手动选择。不会替你确认、选禁或修改符文。
+        提醒和演练开关、当前方案与选禁顺序保存在本机，所有账号共用。英雄预设需点保存。大厅操作单独启用，断开即停，不会改动符文或自动排队。
       </footer>
     </div>
   )

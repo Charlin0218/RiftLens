@@ -166,6 +166,41 @@
 .flow-notice button:last-child {
   margin-left: auto;
 }
+.notice.live-notice {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: #172932;
+  padding-block: 10px;
+  border-block: 1px solid #30504f;
+}
+.live-notice span {
+  flex: 1;
+  color: #e3edf5;
+}
+.live-actions strong {
+  color: var(--mint);
+  white-space: nowrap;
+}
+.live-actions .delay {
+  margin-top: 16px;
+}
+.live-actions .live-risk,
+.live-actions .execution-status {
+  margin: 20px 0 14px;
+  padding: 14px;
+  background: #0c1621;
+  border-radius: 8px;
+  color: var(--mint);
+}
+.live-actions .live-risk b {
+  display: block;
+  color: #ffd28e;
+  margin-bottom: 5px;
+}
+.live-actions .live-risk small {
+  color: #b9ccda;
+}
 @media (max-width: 900px) {
   .automation .auto-grid {
     grid-template-columns: 1fr;

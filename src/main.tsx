@@ -347,6 +347,30 @@ function App() {
           />
         </label>
       </header>
+      {automation.actions.plan && (
+        <div className="notice live-notice" role="status">
+          <b>大厅操作已启用</b>
+          <span>{automation.actions.message}</span>
+          <button
+            className="danger"
+            disabled={automation.actions.pending}
+            onClick={automation.actions.stop}
+          >
+            停止大厅操作
+          </button>
+        </div>
+      )}
+      {automation.actions.error && (
+        <div className="notice" role="alert">
+          {automation.actions.error}
+          <button
+            aria-label="关闭操作提示"
+            onClick={automation.actions.dismiss}
+          >
+            ×
+          </button>
+        </div>
+      )}
       {automation.warning && (
         <div className="notice" role="alert">
           {automation.warning}
