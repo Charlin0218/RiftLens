@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import electron from 'electron'
 import { _electron } from 'playwright-core'
 
+import { checkAutomation } from './automation.mjs'
 import { verifyConnections } from './connections.mjs'
 
 async function withWindow(directory, verify) {
@@ -195,6 +196,7 @@ async function verifyDesktop() {
       await page.getByText(/已删除本地档案/).waitFor()
       assert.equal(await page.locator('.entry').count(), 0)
     })
+    await withWindow(directory, checkAutomation)
     console.log('Electron integration OK')
   } finally {
     server.close()

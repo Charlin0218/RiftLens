@@ -1,0 +1,117 @@
+import assert from 'node:assert/strict'
+
+import { game, history, profile } from './lobby.fixture.mjs'
+
+export async function checkAutomation(page, app) {
+  const click = (label) =>
+    page.getByRole('button', { name: label, exact: true }).click()
+  const toggle = (label) =>
+    page.getByRole('switch', { name: label, exact: true }).click()
+  await click('自动化')
+  assert.equal(await page.getByRole('switch', { checked: true }).count(), 0)
+  assert.equal(
+    await page.evaluate(() => window.riftlens.watchFlow([true, false, false])),
+    false,
+  )
+  await page.getByLabel('召唤师技能 F').selectOption('闪现')
+  await page.getByText('两个召唤师技能不能相同。').waitFor()
+  await page.getByLabel('召唤师技能 F').selectOption('传送')
+  await click('保存预设')
+  await toggle('匹配确认')
+  await toggle('选人和英雄预设')
+  await toggle('赛后复盘')
+  await page.reload()
+  await click('自动化')
+  assert.equal(await page.getByRole('switch', { checked: true }).count(), 3)
+  assert.equal(await page.getByLabel('召唤师技能 F').inputValue(), '传送')
+  await page.locator('.preset img').evaluate((image) => image.decode())
+  if (process.env.RIFTLENS_REMINDERS)
+    await page.screenshot({
+      path: process.env.RIFTLENS_REMINDERS,
+      scale: 'css',
+      fullPage: true,
+    })
+  await click('流程演练')
+  assert.ok(await page.getByRole('button', { name: '开始演练' }).isDisabled())
+  for (const label of [
+    '自动接受对局',
+    '自动禁用英雄',
+    '自动选择英雄',
+    '自动返回房间',
+  ])
+    await toggle(label)
+  await click('开始演练')
+  await click('停止演练')
+  await page.getByText('已停止', { exact: true }).waitFor()
+  await page.getByLabel('模拟接受延迟').selectOption('0')
+  await page.getByLabel('添加选用英雄').selectOption('64')
+  await click('前移李青')
+  await click('移除选用李青')
+  await page.getByLabel('队友预选').selectOption('103')
+  await click('开始演练')
+  await page.getByText('演练完成', { exact: true }).waitFor()
+  const log = await page.locator('.runlog').innerText()
+  assert.match(log, /跳过阿狸 · 队友预选/)
+  assert.match(log, /奥莉安娜/)
+  if (process.env.RIFTLENS_PRACTICE)
+    await page.screenshot({
+      path: process.env.RIFTLENS_PRACTICE,
+      scale: 'css',
+      fullPage: true,
+    })
+  await page.setViewportSize({ width: 920, height: 660 })
+  for (const label of ['流程演练', '大厅提醒']) {
+    await click(label)
+    assert.ok(
+      await page.evaluate(() => document.body.scrollWidth <= innerWidth),
+    )
+  }
+  await page.setViewportSize({ width: 1250, height: 830 })
+  await page.getByLabel('当前方案').selectOption('normal')
+  await page.getByText('未保存预设。', { exact: false }).waitFor()
+  await page.getByLabel('当前方案').selectOption('ranked-middle')
+  await click('前往连接')
+  const raw = history([game()])
+  const mock = async (phase, current = profile) => {
+    await app.evaluate(
+      ({ app }, { raw, phase, current }) => {
+        const local = process
+          .getBuiltinModule('module')
+          .createRequire(app.getAppPath() + '/package.json')
+        const { HasagiClient } = local('@hasagi/core')
+        HasagiClient.prototype.connect = async () => {}
+        HasagiClient.prototype.request = async ({ method, url }) => {
+          if (method !== 'get') throw new Error('只允许 GET')
+          if (url.endsWith('/current-summoner')) return current
+          if (url.includes('/current-summoner/matches?')) return raw
+          if (url.includes('/games/')) return raw.games.games[0]
+          if (url.endsWith('/gameflow-phase')) return phase
+          if (url.endsWith('/current-champion')) return 103
+          throw new Error('未预期的请求')
+        }
+      },
+      { raw, phase, current },
+    )
+  }
+  await mock('ReadyCheck')
+  await click('连接国服大厅')
+  await page.getByText('匹配成功，请回到大厅确认对局。').waitFor()
+  assert.equal(await page.locator('.flow-notice').count(), 1)
+  raw.games.games.unshift(game(12, 157))
+  await mock('ChampSelect')
+  await click('立即刷新')
+  await page
+    .locator('.flow-notice')
+    .filter({ hasText: /阿狸.*排位.*中路.*传送/ })
+    .waitFor({ timeout: 12000 })
+  await click('复盘最新一局')
+  await page.getByRole('heading', { name: /亚索/ }).waitFor()
+  await mock('ReadyCheck', { ...profile, puuid: 'account-changed' })
+  await page.getByText(/登录状态已变更/).waitFor({ timeout: 12000 })
+  assert.equal(await page.locator('.flow-notice').count(), 0)
+  assert.equal(
+    await page.evaluate(() => window.riftlens.watchFlow([true, false, false])),
+    false,
+  )
+  console.log('Automation integration OK')
+}
