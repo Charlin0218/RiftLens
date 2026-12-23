@@ -50,7 +50,9 @@ export function Connections({
           </div>
           <h3 className={link && !sync.error ? 'active' : ''}>
             {sync.busy
-              ? '正在读取大厅…'
+              ? link
+                ? '正在读取大厅…'
+                : '正在识别大厅，未就绪时将自动重试…'
               : link
                 ? sync.error
                   ? '等待重试'

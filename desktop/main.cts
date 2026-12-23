@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { app, BrowserWindow, dialog, ipcMain } from 'electron'
 
-import { LobbyConnection } from './connection.cjs'
+import { LobbyConnection, waitForLobby } from './connection.cjs'
 import {
   readLobby,
   readTeams,
@@ -155,7 +155,7 @@ function registerSources(window: BrowserWindow) {
       }
       const target = connection ?? new LobbyConnection(folder)
       deadline = setTimeout(() => controller.abort(), 16000)
-      const result = await Promise.race([
+      const readHistory = () =>
         readLobby(
           signal,
           (gameId, board) => {
@@ -163,7 +163,9 @@ function registerSources(window: BrowserWindow) {
               remember(gameId, board)
           },
           target,
-        ),
+        )
+      const result = await Promise.race([
+        start ? waitForLobby(signal, readHistory) : readHistory(),
         new Promise<{ state: 'timeout' }>((resolve) => {
           signal.addEventListener(
             'abort',

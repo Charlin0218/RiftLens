@@ -9,7 +9,46 @@ import {
   discoveryIssue,
   LobbyConnection,
   runningFolder,
+  waitForLobby,
 } from '../desktop-build/connection.cjs'
+
+test('初次连接可等待大厅就绪，最多三次，权限及证书错误不重试', async () => {
+  for (const [states, count] of [
+    [['offline', 'login', 'ready'], 3],
+    [['offline', 'offline', 'offline', 'ready'], 3],
+    [['unreachable', 'ready'], 2],
+    [['permission', 'ready'], 1],
+    [['certificate', 'ready'], 1],
+    [['denied', 'ready'], 1],
+    [['folderInvalid', 'ready'], 1],
+  ]) {
+    let calls = 0
+    const result = await waitForLobby(
+      new AbortController().signal,
+      async () => ({ state: states[calls++] }),
+      async () => {},
+    )
+    assert.equal(calls, count)
+    assert.equal(result.state, states[count - 1])
+  }
+})
+test('等待重试时取消后不再发出请求', async () => {
+  const controller = new AbortController()
+  let reads = 0
+  const result = await waitForLobby(
+    controller.signal,
+    async () => {
+      reads++
+      return { state: 'offline' }
+    },
+    async (signal) => {
+      controller.abort()
+      signal.throwIfAborted()
+    },
+  )
+  assert.equal(result.state, 'timeout')
+  assert.equal(reads, 1)
+})
 
 const missing = () =>
   new Error('Could not connect to the League of Legends client.', {
