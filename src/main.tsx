@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 
 import { date, demo, hero, kda, mode } from './matches.ts'
+import { Automation } from './Automation.tsx'
+import { useAutomation, type FlowBridge } from './useAutomation.ts'
 import { Overview } from './Overview.tsx'
 import type { readTeams } from '../desktop/lobby.cts'
 import type { TeamSource } from './Teams.tsx'
@@ -25,14 +27,15 @@ type Source = {
 }
 declare global {
   interface Window {
-    riftlens?: SourceBridge & {
-      teams: (gameId: string) => ReturnType<typeof readTeams>
-      focus: (input: string[]) => Promise<string>
-      list: () => Promise<Entry[]>
-      load: (id: string) => Promise<unknown>
-      save: (id: string, matches: Match[]) => Promise<void>
-      remove: (id: string) => Promise<void>
-    }
+    riftlens?: SourceBridge &
+      FlowBridge & {
+        teams: (gameId: string) => ReturnType<typeof readTeams>
+        focus: (input: string[]) => Promise<string>
+        list: () => Promise<Entry[]>
+        load: (id: string) => Promise<unknown>
+        save: (id: string, matches: Match[]) => Promise<void>
+        remove: (id: string) => Promise<void>
+      }
   }
 }
 
@@ -189,6 +192,7 @@ function App() {
       )
     setProblem('')
   })
+  const automation = useAutomation(sync.link?.id, source.matches[0], sync.stop)
   useEffect(() => {
     bridge
       ?.list()
@@ -298,16 +302,18 @@ function App() {
           RiftLens
         </div>
         <nav>
-          {['对局复盘', '数据总览', '连接与同步', '本地档案'].map((name) => (
-            <button
-              key={name}
-              aria-pressed={page === name}
-              disabled={busy}
-              onClick={() => changePage(name)}
-            >
-              {name}
-            </button>
-          ))}
+          {['对局复盘', '数据总览', '自动化', '连接与同步', '本地档案'].map(
+            (name) => (
+              <button
+                key={name}
+                aria-pressed={page === name}
+                disabled={busy}
+                onClick={() => changePage(name)}
+              >
+                {name}
+              </button>
+            ),
+          )}
         </nav>
         <small>
           {sync.link ? sync.link.server + ' 大厅' : source.kind}
@@ -341,6 +347,37 @@ function App() {
           />
         </label>
       </header>
+      {automation.warning && (
+        <div className="notice" role="alert">
+          {automation.warning}
+          <button aria-label="关闭提醒错误" onClick={automation.dismissWarning}>
+            ×
+          </button>
+        </div>
+      )}
+      {automation.notice && (
+        <div className="notice flow-notice" role="status">
+          {automation.notice}
+        </div>
+      )}
+      {automation.review && (
+        <div className="notice flow-notice" role="status">
+          已同步{automation.review}的新战绩
+          <button
+            disabled={busy}
+            onClick={() => {
+              automation.dismiss()
+              changePage('对局复盘')
+              setRevision((value) => value + 1)
+            }}
+          >
+            复盘最新一局
+          </button>
+          <button aria-label="关闭赛后提醒" onClick={automation.dismiss}>
+            ×
+          </button>
+        </div>
+      )}
       {page !== '连接与同步' && (game.enabled || sync.link || sync.error) && (
         <div className="notice">
           <small className={sync.error ? 'signal problem' : 'signal'}>
@@ -385,6 +422,12 @@ function App() {
           key={revision}
           matches={source.matches}
           initial={initial}
+        />
+      ) : page === '自动化' ? (
+        <Automation
+          automation={automation}
+          connected={!!sync.link}
+          connect={() => changePage('连接与同步')}
         />
       ) : page === '连接与同步' ? (
         <Connections
