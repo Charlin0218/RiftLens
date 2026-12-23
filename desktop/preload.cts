@@ -6,6 +6,16 @@ function exposeReview() {
     teams: (gameId: string) => ipcRenderer.invoke('lobby:teams', gameId),
     connectLobby: () => ipcRenderer.invoke('lobby:start'),
     refreshLobby: () => ipcRenderer.invoke('lobby:refresh'),
+    watchFlow: (options: [boolean, boolean, boolean] | null) =>
+      ipcRenderer.invoke('lobby:watch-flow', options),
+    onFlow: (receive: (update: unknown) => void) => {
+      const listener = (_event: Electron.IpcRendererEvent, update: unknown) =>
+        receive(update)
+      ipcRenderer.on('lobby:flow', listener)
+      return () => {
+        ipcRenderer.removeListener('lobby:flow', listener)
+      }
+    },
     onLobbyTick: (refresh: () => void) => {
       const callback = () => refresh()
       ipcRenderer.on('lobby:tick', callback)

@@ -102,6 +102,57 @@ export function readTeams(signal: AbortSignal, selection: Selection) {
   return withLobby(signal, (read) => loadTeams(read, selection))
 }
 
+export type FlowPhase = 'ReadyCheck' | 'ChampSelect' | 'Reconnect' | 'other'
+
+export async function loadFlow(
+  read: Read,
+  selection: Selection,
+  includeChampion: boolean,
+) {
+  const before = profile(await read(CURRENT))
+  if (!before || !matchesAccount(before, selection))
+    return { state: 'changed' } as const
+  const raw = await read('/lol-gameflow/v1/gameflow-phase')
+  if (typeof raw !== 'string' || !raw) return { state: 'format' } as const
+  let phase: FlowPhase =
+    raw === 'ReadyCheck' || raw === 'ChampSelect' || raw === 'Reconnect'
+      ? raw
+      : 'other'
+  let championId: number | null = null
+  if (phase === 'ChampSelect' && includeChampion) {
+    try {
+      const id = await read('/lol-champ-select/v1/current-champion')
+      if (typeof id === 'number' && Number.isSafeInteger(id) && id > 0)
+        championId = id
+    } catch (reason) {
+      if (failure(reason) !== 'missing') throw reason
+      console.warn('本次选人暂未提供当前英雄')
+    }
+    if ((await read('/lol-gameflow/v1/gameflow-phase')) !== phase) {
+      phase = 'other'
+      championId = null
+    }
+  }
+  if (phase !== 'other') {
+    const after = profile(await read(CURRENT))
+    if (
+      !after ||
+      !matchesAccount(after, selection) ||
+      before.summoner !== after.summoner
+    )
+      return { state: 'changed' } as const
+  }
+  return { state: 'ready' as const, phase, championId }
+}
+
+export function readFlow(
+  signal: AbortSignal,
+  selection: Selection,
+  includeChampion: boolean,
+) {
+  return withLobby(signal, (read) => loadFlow(read, selection, includeChampion))
+}
+
 async function withLobby<Result>(
   signal: AbortSignal,
   load: (read: Read) => Promise<Result>,

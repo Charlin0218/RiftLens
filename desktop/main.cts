@@ -5,6 +5,7 @@ import { app, BrowserWindow, ipcMain } from 'electron'
 import type { Selection } from './history.cjs'
 import { readLobby, readTeams, type Board } from './lobby.cjs'
 import { checkGame, gameReader } from './live.cjs'
+import { observeFlow } from './flow.cjs'
 
 function registerSources(window: BrowserWindow) {
   let active: AbortController | undefined
@@ -17,7 +18,20 @@ function registerSources(window: BrowserWindow) {
   let pendingDetail: { gameId: string; request: Promise<unknown> } | undefined
   let detail: AbortController | undefined
   let interval: NodeJS.Timeout | undefined
+  let stopFlow: (() => void) | undefined
+  let isFlashing = false
+  function clearFlash() {
+    if (isFlashing && !window.isDestroyed()) window.flashFrame(false)
+    isFlashing = false
+  }
+  window.on('focus', clearFlash)
+  function stopReminders() {
+    stopFlow?.()
+    stopFlow = undefined
+    clearFlash()
+  }
   function stop() {
+    stopReminders()
     if (interval) clearInterval(interval)
     interval = undefined
     linkedId = undefined
@@ -42,6 +56,41 @@ function registerSources(window: BrowserWindow) {
       readFileSync(join(app.getAppPath(), 'assets', 'riotgames.crt'), 'utf8'),
     )
     return checkGame(read)
+  })
+  handle('lobby:watch-flow', (input) => {
+    stopReminders()
+    if (input === null) return true
+    const selection = recent.values().next().value
+    if (
+      !selection ||
+      selection.id !== linkedId ||
+      !Array.isArray(input) ||
+      input.length !== 3 ||
+      !input.every((flag) => typeof flag === 'boolean') ||
+      !input.some(Boolean)
+    )
+      return false
+    const [ready, select, reconnect] = input
+    stopFlow = observeFlow(
+      selection,
+      { ready, select, reconnect },
+      (update, flash) => {
+        if (window.isDestroyed() || linkedId !== selection.id) return
+        window.webContents.send('lobby:flow', update)
+        if (update.state !== 'ready' || update.phase === 'other') clearFlash()
+        if (flash && !window.isFocused()) {
+          isFlashing = true
+          window.flashFrame(true)
+        }
+        if (
+          update.state === 'changed' ||
+          update.state === 'denied' ||
+          update.state === 'certificate'
+        )
+          stop()
+      },
+    )
+    return true
   })
   async function sync(start: boolean) {
     if (active || (!start && !linkedId)) return { state: 'unavailable' }
