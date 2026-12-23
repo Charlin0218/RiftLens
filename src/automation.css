@@ -5,9 +5,29 @@
   margin-top: 20px;
 }
 .automation .review-tabs {
+  display: flex;
+  gap: 24px;
+  margin: -4px 0 14px;
   border-bottom: 1px solid var(--stroke);
 }
+.automation .review-tabs button {
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  color: var(--dim);
+  padding: 9px 9px 11px;
+  font-weight: 600;
+}
+.automation .review-tabs button[aria-pressed='true'] {
+  border-color: var(--mint);
+  color: var(--mint);
+}
+.automation .review-tabs button:hover {
+  color: white;
+}
 .automation .review-tabs small {
+  margin-left: auto;
   color: var(--mint);
 }
 .automation section {

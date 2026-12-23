@@ -108,6 +108,9 @@
   font-size: 0.88em;
 }
 .score-kda em {
+  display: inline;
+  font-size: inherit;
+  font-weight: inherit;
   color: #ff8190;
   font-style: normal;
 }
@@ -133,6 +136,7 @@
 }
 .match-metrics .contribution small,
 .match-metrics .participation {
+  margin-top: 0;
   text-align: right;
   font-size: 14px;
   font-weight: 600;
