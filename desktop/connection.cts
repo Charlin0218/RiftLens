@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 import { lstat, open } from 'node:fs/promises'
-import { isAbsolute, join, win32 } from 'node:path'
+import { basename, dirname, isAbsolute, join, win32 } from 'node:path'
 import { promisify } from 'node:util'
 
 import type { Trace } from './diagnostics.cjs'
@@ -94,18 +94,55 @@ async function localFileSize(
   }
 }
 
-// Accept a local game root or its LeagueClient directory, never a renderer-provided file.
+// Only the running executable's LeagueClient directory may lead back to
+// its own game root. A manual choice never grants access to its parent.
+async function isGameRoot(parent: string, child: string) {
+  if (parent === dirname(parent)) return false
+  try {
+    if (!(await lstat(child)).isDirectory() || !(await lstat(parent)).isDirectory())
+      return false
+    const program = join(parent, 'LeagueClient.exe')
+    return (await localFileSize(program, 'executable')) !== null
+  } catch (reason) {
+    if (reason instanceof DetectionError) throw reason
+    const code = (reason as NodeJS.ErrnoException).code
+    if (code === 'ENOENT' || code === 'ENOTDIR') return false
+    throw new DetectionError(
+      code === 'EPERM' || code === 'EACCES' ? 'permission' : 'folderInvalid',
+      reason,
+    )
+  }
+}
+
 export async function clientFolder(
   root: string,
   trace?: Trace,
-  sdk?: { isPinned: boolean; connect: (file: string) => Promise<unknown> },
+  sdk?: {
+    isPinned: boolean
+    isAutomatic?: boolean
+    connect: (file: string) => Promise<unknown>
+  },
 ) {
   if (!isAbsolute(root) || /^[\\/]{2}/.test(root))
     throw new DetectionError('folderInvalid')
   let issue: FolderIssue = 'folderInvalid'
-  const folders = sdk?.isPinned ? [root] : [root, join(root, 'LeagueClient')]
+  const isClientDir = basename(root).toLowerCase() === 'leagueclient'
+  const folders = [root]
+  if (!sdk?.isPinned) {
+    if (!isClientDir) folders.push(join(root, 'LeagueClient'))
+    else if (sdk?.isAutomatic) folders.push(dirname(root))
+  }
+  trace?.('layout', isClientDir ? 'clientDir' : 'installDir')
   for (const folder of folders) {
-    if (
+    const isParent = isClientDir && folder !== root
+    if (isParent) {
+      if (issue !== 'folderEmpty' && issue !== 'folderInactive') break
+      if (!(await isGameRoot(folder, root))) {
+        trace?.('parent', 'unconfirmed')
+        break
+      }
+      trace?.('parent', 'ok')
+    } else if (
       (await localFileSize(join(folder, 'LeagueClient.exe'), 'executable')) ===
         null &&
       (await localFileSize(
@@ -129,10 +166,10 @@ export async function clientFolder(
         const failure = discoveryIssue(reason, 'file')
         trace?.('sdkFile', failure, reason)
         if (failure === 'folderBusy') throw new DetectionError(failure, reason)
-        // Only a schema rejection during initial discovery permits a second
-        // candidate. Never change a bound directory on refresh or a write.
-        if (failure !== 'folderFormat' || sdk.isPinned || folder !== root)
-          throw reason
+        if (failure !== 'folderFormat' || sdk.isPinned) throw reason
+        // A stale parent file must not suppress retries of the running client.
+        if (isParent) break
+        if (folder !== root || isClientDir) throw reason
         issue = 'folderFormat'
         continue
       }
@@ -144,6 +181,7 @@ export async function clientFolder(
           ? 'folderEmpty'
           : 'folderLarge'
     trace?.('file', current)
+    if (isParent) break
     if (
       issue !== 'folderFormat' &&
       (issue === 'folderInvalid' || size !== null)
@@ -156,6 +194,7 @@ export async function clientFolder(
 export function runningFolder(output: string, trace?: Trace) {
   const folders = new Map<string, string>()
   const markers = new Set<string>()
+  const uxFolders = new Set<string>()
   for (const line of output.split(/\r?\n/)) {
     const path = line.trim()
     if (path.startsWith('#')) {
@@ -168,6 +207,8 @@ export function runningFolder(output: string, trace?: Trace) {
     )
       continue
     const folder = win32.dirname(path)
+    if (win32.basename(path).toLowerCase() === 'leagueclientux.exe')
+      uxFolders.add(folder)
     folders.set(folder.toLowerCase(), folder)
   }
   for (const state of ['uxNone', 'uxOne', 'uxMany'] as const) {
@@ -177,8 +218,17 @@ export function runningFolder(output: string, trace?: Trace) {
   if (markers.has('#cimFailed')) trace?.('cimPath', 'failed')
   if (markers.has('#imageFailed')) trace?.('imagePath', 'failed')
   if (markers.has('#noClient')) trace?.('locate', 'noSessionClient')
-  if (folders.size > 1) throw new DetectionError('multiple')
-  const directory = folders.values().next().value
+  // The launcher and its only UX can run from adjacent levels of one install.
+  const uxFolder = uxFolders.values().next().value
+  const isSingleInstall =
+    folders.size === 2 &&
+    markers.has('#uxOne') &&
+    uxFolders.size === 1 &&
+    !!uxFolder &&
+    win32.basename(uxFolder).toLowerCase() === 'leagueclient' &&
+    folders.has(win32.dirname(uxFolder).toLowerCase())
+  if (folders.size > 1 && !isSingleInstall) throw new DetectionError('multiple')
+  const directory = isSingleInstall ? uxFolder : folders.values().next().value
   if (directory) {
     const source = markers.has('#image')
       ? 'imagePath'
@@ -284,6 +334,7 @@ export class LobbyConnection {
     trace?.('directory', 'begin')
     const directory = await clientFolder(candidate, trace, {
       isPinned: this.method === 'folder',
+      isAutomatic: this.directory === undefined,
       connect: (file) => {
         signal.throwIfAborted()
         return client.connect({ kind: 'file', path: file })

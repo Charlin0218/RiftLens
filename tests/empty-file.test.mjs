@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { writeFileSync } from 'node:fs'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
@@ -9,6 +9,7 @@ import {
   clientFolder,
   discoveryIssue,
   LobbyConnection,
+  runningFolder,
 } from '../desktop-build/connection.cjs'
 import { waitForLobby } from '../desktop-build/lobby-provider.cjs'
 import { Diagnostics } from '../desktop-build/diagnostics.cjs'
@@ -44,6 +45,120 @@ async function simulate(connection, connect) {
 function unavailable() {
   return new Error('Process with PID 12345678 not found.')
 }
+
+async function splitInstall(context, content = '') {
+  const parent = await fixture(context, 'fixture')
+  await writeFile(join(parent, 'LeagueClient.exe'), 'fixture')
+  const child = join(parent, 'LeagueClient')
+  await mkdir(child)
+  await writeFile(join(child, 'LeagueClientUx.exe'), 'fixture')
+  if (content !== null) await writeFile(join(child, 'lockfile'), content)
+  return { parent, child }
+}
+
+test('大厅在子目录，空文件或缺失时自动检查同安装根目录，成功后固定', async (context) => {
+  for (const value of ['', null]) {
+    const { parent, child } = await splitInstall(context, value)
+    const connection = new LobbyConnection(undefined, async () => child)
+    const calls = []
+    const connect = async ({ kind, path }) => {
+      calls.push(kind)
+      if (kind === 'process') throw unavailable()
+      assert.equal(path, join(parent, 'lockfile'))
+    }
+    const { result, report } = await simulate(connection, connect)
+    assert.equal(result.state, 'ready')
+    assert.equal(connection.viaFolder, true)
+    assert.match(report, /clientDir[\s\S]*同安装根目录检查  ok[\s\S]*SDK 目录识别  ok/)
+    assert.doesNotMatch(report, /riftlens-empty-|12345678|fixture/)
+    await writeFile(join(child, 'lockfile'), 'new fixture')
+    assert.equal((await simulate(connection, connect)).result.state, 'ready')
+    assert.deepEqual(calls, ['process', 'file', 'file'])
+  }
+})
+
+test('手选子目录、已绑定子目录和无客户端主程序的父目录都不会向上连接', async (context) => {
+  const { parent, child } = await splitInstall(context, 'fixture')
+  const pinned = new LobbyConnection(undefined, async () => child)
+  let fileCalls = 0
+  const connect = async ({ kind, path }) => {
+    if (kind === 'process') throw unavailable()
+    fileCalls++
+    assert.equal(path, join(child, 'lockfile'))
+  }
+  assert.equal((await simulate(pinned, connect)).result.state, 'ready')
+  await writeFile(join(child, 'lockfile'), '')
+  for (const source of [pinned, new LobbyConnection(child)]) {
+    const { result, report } = await simulate(source, connect)
+    assert.equal(result.state, 'folderEmpty')
+    assert.doesNotMatch(report, /同安装根目录检查/)
+  }
+  await rm(join(parent, 'LeagueClient.exe'))
+  const automatic = new LobbyConnection(undefined, async () => child)
+  const { result, report } = await simulate(automatic, connect)
+  assert.equal(result.state, 'folderEmpty')
+  assert.match(report, /同安装根目录检查  unconfirmed/)
+  assert.equal(fileCalls, 1)
+})
+
+test('拒绝跨目录链接回退，取消连接时不调用父目录的 SDK', async (context) => {
+  const { child } = await splitInstall(context)
+  const controller = new AbortController()
+  const automatic = new LobbyConnection(undefined, async () => child)
+  let calls = 0
+  const connect = async ({ kind }) => {
+    if (kind === 'process') throw unavailable()
+    calls++
+  }
+  await assert.rejects(
+    automatic.connect({ connect }, controller.signal, (stage, state) => {
+      if (stage === 'file' && state === 'folderEmpty') controller.abort()
+    }),
+    { name: 'AbortError' },
+  )
+  const unrelated = await fixture(context)
+  await rm(child, { recursive: true })
+  await symlink(unrelated, child, 'junction')
+  assert.equal((await simulate(automatic, connect)).result.state, 'folderEmpty')
+  assert.equal(calls, 0)
+})
+
+test('根目录文件过大或格式不兼容不阻断下一次进程重试', async (context) => {
+  for (const isLarge of [false, true]) {
+    const { parent, child } = await splitInstall(context)
+    if (isLarge) await writeFile(join(parent, 'lockfile'), Buffer.alloc(8193))
+    const automatic = new LobbyConnection(undefined, async () => child)
+    const calls = []
+    const { result } = await simulate(automatic, async ({ kind }) => {
+      calls.push(kind)
+      if (calls.length === 1) throw unavailable()
+      if (kind === 'file')
+        throw new Error('Lockfile does not have the expected schema.')
+    })
+    assert.equal(result.state, 'ready')
+    assert.deepEqual(
+      calls,
+      isLarge ? ['process', 'process'] : ['process', 'file', 'process'],
+    )
+  }
+})
+
+test('只合并同一安装下的单个界面和主程序目录', () => {
+  const game = 'D:\\腾讯游戏\\英雄联盟'
+  const client = game + '\\LeagueClient'
+  const listing = game + '\\LeagueClient.exe\n' + client + '\\LeagueClientUx.exe'
+  assert.equal(runningFolder('#uxOne\n' + listing), client)
+  for (const output of [
+    '#uxMany\n' + listing,
+    '#uxOne\n' + listing.replace('Client.exe', 'ClientUx.exe'),
+    '#uxOne\n' + listing.replace('腾讯游戏', '其他'),
+    '#uxOne\n' + listing + '\nE:\\other\\LeagueClient.exe',
+  ])
+    assert.throws(
+      () => runningFolder(output),
+      (error) => discoveryIssue(error) === 'multiple',
+    )
+})
 
 test('文件占用可以重试，相同的系统错误在进程阶段不误报为文件问题', async (context) => {
   const directory = await fixture(context, 'fixture')
