@@ -8,6 +8,7 @@ import {
 } from './connection.cjs'
 import type { Move } from './decisions.cjs'
 import {
+  LOBBY_READ_TIMEOUT_MS,
   LobbyError,
   type LobbyProviderFactory,
   type LobbySession,
@@ -91,7 +92,7 @@ function createSession(
           signal,
           proxy: false,
           maxRedirects: 0,
-          timeout: 6000,
+          timeout: LOBBY_READ_TIMEOUT_MS,
           maxContentLength: 8 * 1024 * 1024,
         })
       } catch (reason) {

@@ -4,6 +4,8 @@ import type { Move } from './decisions.cjs'
 import type { Trace } from './diagnostics.cjs'
 import type { ElevationComparison } from './windows-client.cjs'
 
+export const LOBBY_READ_TIMEOUT_MS = 6000
+
 // A provider belongs to a single user-selected connection. Sessions are
 // per operation: cancelling a detail request must not stop a concurrent sync.
 export interface LobbyProvider {

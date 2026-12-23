@@ -1,5 +1,9 @@
 import type { Move } from './decisions.cjs'
-import { LobbyError, type LobbyProvider } from './lobby-provider.cjs'
+import {
+  LOBBY_READ_TIMEOUT_MS,
+  LobbyError,
+  type LobbyProvider,
+} from './lobby-provider.cjs'
 import type { Trace } from './diagnostics.cjs'
 import {
   addParticipation,
@@ -34,7 +38,11 @@ function sameProfile(
   )
 }
 
-export async function loadHistory(read: Read, remember?: Remember) {
+export async function loadHistory(
+  read: Read,
+  remember?: Remember,
+  syncDeadline = Number.POSITIVE_INFINITY,
+) {
   const self = profile(await read(CURRENT))
   if (!self) return { state: 'login' } as const
   let raw: unknown
@@ -51,9 +59,12 @@ export async function loadHistory(read: Read, remember?: Remember) {
   }
   const result = historyFor(raw, self)
   let latest: Board | null = null
+  // Only prefetch if there is time for both the optional detail and the
+  // required identity check. The scoreboard remains available on demand.
   if (
     result.state === 'ready' &&
-    result.matches[0].killParticipation === null
+    result.matches[0].killParticipation === null &&
+    syncDeadline - performance.now() > 2 * LOBBY_READ_TIMEOUT_MS
   ) {
     try {
       const detail = await read(
@@ -105,6 +116,7 @@ export async function readLobby(
   connection: LobbyProvider,
   remember?: Remember,
   trace?: Trace,
+  syncDeadline?: number,
 ) {
   trace?.('attempt', 'begin')
   let seenProfile = false
@@ -112,31 +124,35 @@ export async function readLobby(
   const result = await withLobby(
     signal,
     (read) =>
-      loadHistory(async (url) => {
-        const stage =
-          url === CURRENT
-            ? seenProfile
-              ? 'verify'
-              : 'profile'
-            : url.startsWith('/lol-match-history/v1/games/')
-              ? 'detail'
-              : url === CURRENT_HISTORY
-                ? 'historyCurrent'
-                : 'historySelf'
-        if (url === CURRENT) seenProfile = true
-        if (stage === 'historySelf' || stage === 'historyCurrent')
-          canRetryHistory = true
-        trace?.(stage, 'begin')
-        try {
-          const value = await read(url)
-          trace?.(stage, 'ok')
-          return value
-        } catch (reason) {
-          if (stage === 'verify') canRetryHistory = false
-          trace?.(stage, failure(reason), reason)
-          throw reason
-        }
-      }, remember),
+      loadHistory(
+        async (url) => {
+          const stage =
+            url === CURRENT
+              ? seenProfile
+                ? 'verify'
+                : 'profile'
+              : url.startsWith('/lol-match-history/v1/games/')
+                ? 'detail'
+                : url === CURRENT_HISTORY
+                  ? 'historyCurrent'
+                  : 'historySelf'
+          if (url === CURRENT) seenProfile = true
+          if (stage === 'historySelf' || stage === 'historyCurrent')
+            canRetryHistory = true
+          trace?.(stage, 'begin')
+          try {
+            const value = await read(url)
+            trace?.(stage, 'ok')
+            return value
+          } catch (reason) {
+            if (stage === 'verify') canRetryHistory = false
+            trace?.(stage, failure(reason), reason)
+            throw reason
+          }
+        },
+        remember,
+        syncDeadline,
+      ),
     connection,
     trace,
   )

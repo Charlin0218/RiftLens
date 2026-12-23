@@ -193,7 +193,9 @@ function registerSources(
         folder = result.filePaths[0]
       }
       const target = connection ?? createProvider(folder)
-      deadline = setTimeout(() => controller.abort(), 16000)
+      const syncTimeoutMs = 16000
+      const syncDeadline = performance.now() + syncTimeoutMs
+      deadline = setTimeout(() => controller.abort(), syncTimeoutMs)
       const readHistory = () =>
         readLobby(
           signal,
@@ -203,6 +205,7 @@ function registerSources(
               remember(gameId, board)
           },
           trace,
+          syncDeadline,
         )
       const result = await Promise.race([
         start ? waitForLobby(signal, readHistory) : readHistory(),

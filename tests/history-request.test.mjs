@@ -26,6 +26,7 @@ async function synchronize(
   context,
   respond,
   controller = new AbortController(),
+  syncDeadline,
 ) {
   const calls = []
   const connect = context.mock.method(
@@ -50,7 +51,8 @@ async function synchronize(
   const provider = createHasagiProvider()
   const result = await waitForLobby(
     controller.signal,
-    () => readLobby(controller.signal, provider, undefined, trace),
+    () =>
+      readLobby(controller.signal, provider, undefined, trace, syncDeadline),
     async () => assert.fail('不应盲目重连大厅'),
   )
   assert.equal(connect.mock.callCount(), 1)
@@ -84,6 +86,23 @@ test('实测错误形态 HTTP 400 ERR_BAD_REQUEST 在第二条战绩路径恢复
   assert.match(report, /本人编号分页.*badRequest.*HTTP_400.*ERR_BAD_REQUEST/)
   assert.match(report, /当前召唤师，无分页.*ok[\s\S]*本轮结果  ready/)
   assert.doesNotMatch(report, /定位安装目录|检查游戏目录/)
+})
+
+test('慢请求占用同步时间后跳过可选详情，仍复核本人并返回已有战绩', async (context) => {
+  const { result, calls } = await synchronize(
+    context,
+    (path) => {
+      if (path === current) return profile
+      if (path === selfPage) throw responseError(400)
+      if (path === currentPage) return history([game()])
+      assert.fail('时间不足时不应继续补充双方详情')
+    },
+    new AbortController(),
+    performance.now() + 5200,
+  )
+  assert.deepEqual(calls, [current, selfPage, current, currentPage, current])
+  assert.equal(result.state, 'ready')
+  assert.equal(result.matches[0].killParticipation, null)
 })
 
 test('两个战绩接口都返回 400 时保留识别状态，严格限制请求次数', async (context) => {
