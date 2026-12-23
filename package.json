@@ -1,6 +1,6 @@
 {
   "name": "riftlens",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "type": "module",
   "main": "desktop-build/main.cjs",
@@ -17,7 +17,7 @@
     "appId": "app.riftlens.desktop",
     "productName": "RiftLens",
     "directories": {
-      "output": "release/v0.2.0"
+      "output": "release/v0.2.1"
     },
     "files": [
       "dist/**",
@@ -49,5 +49,8 @@
   "repository": {
     "type": "git",
     "url": "https://github.com/Charlin0218/RiftLens.git"
+  },
+  "dependencies": {
+    "@hasagi/core": "0.10.2"
   }
 }
