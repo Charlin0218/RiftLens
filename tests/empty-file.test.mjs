@@ -52,27 +52,42 @@ test('复现自动、手选、再自动三次失败，提升状态按轮隔离�
   const directory = await fixture(context)
   const log = new Diagnostics()
   const signal = new AbortController().signal
-  const client = { connect: async () => { throw unavailable() } }
+  const client = {
+    connect: async () => {
+      throw unavailable()
+    },
+  }
   const groups = ['clientHigher', undefined, 'levelSame']
   for (const level of groups) {
     const trace = log.start(level ? 'auto' : 'folder')
     let lookups = 0
-    const connection = new LobbyConnection(level ? undefined : directory, async () => {
-      lookups++
-      const output = '#uxOne\n#' + level + '\n#image\nD:\\private\\LeagueClientUx.exe'
-      const location = clientLocation(output, trace)
-      return { ...location, directory }
-    })
-    const result = await waitForLobby(signal, async () => {
-      trace('attempt', 'begin')
-      await assert.rejects(connection.connect(client, signal, trace), (error) => {
-        assert.ok(error instanceof DetectionError)
-        assert.equal(error.elevation, level)
-        assert.equal(error.issue, 'folderEmpty')
-        return true
-      })
-      return { state: 'folderEmpty' }
-    }, async () => {})
+    const connection = new LobbyConnection(
+      level ? undefined : directory,
+      async () => {
+        lookups++
+        const output =
+          '#uxOne\n#' + level + '\n#image\nD:\\private\\LeagueClientUx.exe'
+        const location = clientLocation(output, trace)
+        return { ...location, directory }
+      },
+    )
+    const result = await waitForLobby(
+      signal,
+      async () => {
+        trace('attempt', 'begin')
+        await assert.rejects(
+          connection.connect(client, signal, trace),
+          (error) => {
+            assert.ok(error instanceof DetectionError)
+            assert.equal(error.elevation, level)
+            assert.equal(error.issue, 'folderEmpty')
+            return true
+          },
+        )
+        return { state: 'folderEmpty' }
+      },
+      async () => {},
+    )
     assert.equal(result.state, 'folderEmpty')
     assert.equal(lookups, level ? 3 : 0)
   }
@@ -81,7 +96,10 @@ test('复现自动、手选、再自动三次失败，提升状态按轮隔离�
   assert.equal(report.match(/zeroReported/g)?.length, 9)
   assert.equal(report.match(/#1 .*clientHigher/g)?.length, 3)
   assert.equal(report.match(/#3 .*levelSame/g)?.length, 3)
-  assert.doesNotMatch(report, /#2 .*提升状态|SDK 目录识别|12345678|private|riftlens-empty-/)
+  assert.doesNotMatch(
+    report,
+    /#2 .*提升状态|SDK 目录识别|12345678|private|riftlens-empty-/,
+  )
 })
 
 async function splitInstall(context, content = '') {
@@ -97,7 +115,9 @@ async function splitInstall(context, content = '') {
 test('大厅在子目录，空文件或缺失时自动检查同安装根目录，成功后固定', async (context) => {
   for (const value of ['', null]) {
     const { parent, child } = await splitInstall(context, value)
-    const connection = new LobbyConnection(undefined, async () => ({ directory: child }))
+    const connection = new LobbyConnection(undefined, async () => ({
+      directory: child,
+    }))
     const calls = []
     const connect = async ({ kind, path }) => {
       calls.push(kind)
@@ -107,7 +127,10 @@ test('大厅在子目录，空文件或缺失时自动检查同安装根目录�
     const { result, report } = await simulate(connection, connect)
     assert.equal(result.state, 'ready')
     assert.equal(connection.viaFolder, true)
-    assert.match(report, /clientDir[\s\S]*同安装根目录检查  ok[\s\S]*SDK 目录识别  ok/)
+    assert.match(
+      report,
+      /clientDir[\s\S]*同安装根目录检查  ok[\s\S]*SDK 目录识别  ok/,
+    )
     assert.doesNotMatch(report, /riftlens-empty-|12345678|fixture/)
     await writeFile(join(child, 'lockfile'), 'new fixture')
     assert.equal((await simulate(connection, connect)).result.state, 'ready')
@@ -117,7 +140,9 @@ test('大厅在子目录，空文件或缺失时自动检查同安装根目录�
 
 test('手选子目录、已绑定子目录和无客户端主程序的父目录都不会向上连接', async (context) => {
   const { parent, child } = await splitInstall(context, 'fixture')
-  const pinned = new LobbyConnection(undefined, async () => ({ directory: child }))
+  const pinned = new LobbyConnection(undefined, async () => ({
+    directory: child,
+  }))
   let fileCalls = 0
   const connect = async ({ kind, path }) => {
     if (kind === 'process') throw unavailable()
@@ -132,7 +157,9 @@ test('手选子目录、已绑定子目录和无客户端主程序的父目录�
     assert.doesNotMatch(report, /同安装根目录检查/)
   }
   await rm(join(parent, 'LeagueClient.exe'))
-  const automatic = new LobbyConnection(undefined, async () => ({ directory: child }))
+  const automatic = new LobbyConnection(undefined, async () => ({
+    directory: child,
+  }))
   const { result, report } = await simulate(automatic, connect)
   assert.equal(result.state, 'folderEmpty')
   assert.match(report, /同安装根目录检查  unconfirmed/)
@@ -142,7 +169,9 @@ test('手选子目录、已绑定子目录和无客户端主程序的父目录�
 test('拒绝跨目录链接回退，取消连接时不调用父目录的 SDK', async (context) => {
   const { child } = await splitInstall(context)
   const controller = new AbortController()
-  const automatic = new LobbyConnection(undefined, async () => ({ directory: child }))
+  const automatic = new LobbyConnection(undefined, async () => ({
+    directory: child,
+  }))
   let calls = 0
   const connect = async ({ kind }) => {
     if (kind === 'process') throw unavailable()
@@ -165,7 +194,9 @@ test('根目录文件过大或格式不兼容不阻断下一次进程重试', as
   for (const isLarge of [false, true]) {
     const { parent, child } = await splitInstall(context)
     if (isLarge) await writeFile(join(parent, 'lockfile'), Buffer.alloc(8193))
-    const automatic = new LobbyConnection(undefined, async () => ({ directory: child }))
+    const automatic = new LobbyConnection(undefined, async () => ({
+      directory: child,
+    }))
     const calls = []
     const { result } = await simulate(automatic, async ({ kind }) => {
       calls.push(kind)
@@ -184,8 +215,30 @@ test('根目录文件过大或格式不兼容不阻断下一次进程重试', as
 test('只合并同一安装下的单个界面和主程序目录', () => {
   const game = 'D:\\腾讯游戏\\英雄联盟'
   const client = game + '\\LeagueClient'
-  const listing = game + '\\LeagueClient.exe\n' + client + '\\LeagueClientUx.exe'
+  const listing =
+    game + '\\LeagueClient.exe\n' + client + '\\LeagueClientUx.exe'
   assert.equal(runningFolder('#uxOne\n' + listing), client)
+  const log = new Diagnostics()
+  const trace = log.start('auto')
+  assert.equal(
+    runningFolder('#uxOne\n#modulePartial\n#cim\n' + listing, trace),
+    client,
+  )
+  assert.match(
+    log.report('0.2.10'),
+    /进程路径查询  partial[\s\S]*CIM 路径查询  ok/,
+  )
+  assert.equal(
+    runningFolder(
+      '#uxOne\n#cimPartial\n#imageFailed\n' + game + '\\LeagueClient.exe',
+      trace,
+    ),
+    game,
+  )
+  assert.match(
+    log.report('0.2.10'),
+    /CIM 路径查询  partial[\s\S]*映像路径查询  failed/,
+  )
   for (const output of [
     '#uxMany\n' + listing,
     '#uxOne\n' + listing.replace('Client.exe', 'ClientUx.exe'),
@@ -196,6 +249,20 @@ test('只合并同一安装下的单个界面和主程序目录', () => {
       () => runningFolder(output),
       (error) => discoveryIssue(error) === 'multiple',
     )
+})
+
+test('手选名为 LeagueClient 的安装根仍然能连接其下的同名子目录', async (context) => {
+  const { child } = await splitInstall(context)
+  const nested = join(child, 'LeagueClient')
+  await mkdir(nested)
+  await writeFile(join(nested, 'LeagueClient.exe'), 'fixture')
+  await writeFile(join(nested, 'lockfile'), 'fixture')
+  assert.equal(await clientFolder(child), nested)
+  const connection = new LobbyConnection(child)
+  const { result } = await simulate(connection, async ({ path }) => {
+    assert.equal(path, join(nested, 'lockfile'))
+  })
+  assert.equal(result.state, 'ready')
 })
 
 test('文件占用可以重试，相同的系统错误在进程阶段不误报为文件问题', async (context) => {
@@ -218,7 +285,9 @@ test('文件占用可以重试，相同的系统错误在进程阶段不误报�
 
 test('目录空文件不锁定自动连接，第二次可由进程连接恢复', async (context) => {
   const empty = await fixture(context)
-  const connection = new LobbyConnection(undefined, async () => ({ directory: empty }))
+  const connection = new LobbyConnection(undefined, async () => ({
+    directory: empty,
+  }))
   const calls = []
   const { result } = await simulate(connection, async ({ kind }) => {
     calls.push(kind)

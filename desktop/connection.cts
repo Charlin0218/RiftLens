@@ -104,7 +104,10 @@ async function localFileSize(
 async function isGameRoot(parent: string, child: string) {
   if (parent === dirname(parent)) return false
   try {
-    if (!(await lstat(child)).isDirectory() || !(await lstat(parent)).isDirectory())
+    if (
+      !(await lstat(child)).isDirectory() ||
+      !(await lstat(parent)).isDirectory()
+    )
       return false
     const program = join(parent, 'LeagueClient.exe')
     return (await localFileSize(program, 'executable')) !== null
@@ -132,14 +135,13 @@ export async function clientFolder(
     throw new DetectionError('folderInvalid')
   let issue: FolderIssue = 'folderInvalid'
   const isClientDir = basename(root).toLowerCase() === 'leagueclient'
+  const checkParent = isClientDir && sdk?.isAutomatic
   const folders = [root]
-  if (!sdk?.isPinned) {
-    if (!isClientDir) folders.push(join(root, 'LeagueClient'))
-    else if (sdk?.isAutomatic) folders.push(dirname(root))
-  }
+  if (!sdk?.isPinned)
+    folders.push(checkParent ? dirname(root) : join(root, 'LeagueClient'))
   trace?.('layout', isClientDir ? 'clientDir' : 'installDir')
   for (const folder of folders) {
-    const isParent = isClientDir && folder !== root
+    const isParent = checkParent && folder !== root
     if (isParent) {
       if (issue !== 'folderEmpty' && issue !== 'folderInactive') break
       if (!(await isGameRoot(folder, root))) {
@@ -174,7 +176,7 @@ export async function clientFolder(
         if (failure !== 'folderFormat' || sdk.isPinned) throw reason
         // A stale parent file must not suppress retries of the running client.
         if (isParent) break
-        if (folder !== root || isClientDir) throw reason
+        if (folder !== root || checkParent) throw reason
         issue = 'folderFormat'
         continue
       }
@@ -220,7 +222,9 @@ export function runningFolder(output: string, trace?: Trace) {
     if (markers.has('#' + state)) trace?.('ux', state)
   }
   if (markers.has('#moduleFailed')) trace?.('modulePath', 'failed')
+  if (markers.has('#modulePartial')) trace?.('modulePath', 'partial')
   if (markers.has('#cimFailed')) trace?.('cimPath', 'failed')
+  if (markers.has('#cimPartial')) trace?.('cimPath', 'partial')
   if (markers.has('#imageFailed')) trace?.('imagePath', 'failed')
   if (markers.has('#noClient')) trace?.('locate', 'noSessionClient')
   // The launcher and its only UX can run from adjacent levels of one install.
@@ -240,7 +244,12 @@ export function runningFolder(output: string, trace?: Trace) {
       : markers.has('#cim')
         ? 'cimPath'
         : 'modulePath'
-    trace?.(source, 'ok')
+    if (
+      source === 'imagePath' ||
+      (source === 'cimPath' && !markers.has('#cimPartial')) ||
+      (source === 'modulePath' && !markers.has('#modulePartial'))
+    )
+      trace?.(source, 'ok')
     return directory
   }
   if (markers.has('#denied')) throw new DetectionError('permission')

@@ -1,14 +1,22 @@
 export type ElevationComparison =
-  | 'levelSame'
-  | 'clientHigher'
-  | 'appHigher'
-  | 'levelUnknown'
+  'levelSame' | 'clientHigher' | 'appHigher' | 'levelUnknown'
 
-export function compareElevation(output: string): ElevationComparison | undefined {
+export function compareElevation(
+  output: string,
+): ElevationComparison | undefined {
   const markers = new Set(output.trim().split(/\r?\n/))
-  if (!markers.has('#uxOne') || markers.has('#uxNone') || markers.has('#uxMany'))
+  if (
+    !markers.has('#uxOne') ||
+    markers.has('#uxNone') ||
+    markers.has('#uxMany')
+  )
     return undefined
-  const allowed = ['levelSame', 'clientHigher', 'appHigher', 'levelUnknown'] as const
+  const allowed = [
+    'levelSame',
+    'clientHigher',
+    'appHigher',
+    'levelUnknown',
+  ] as const
   const found = allowed.filter((state) => markers.has('#' + state))
   return found.length === 1 ? found[0] : 'levelUnknown'
 }
@@ -112,7 +120,8 @@ try {
   $paths = @($clients | ForEach-Object { $_.Path } | Where-Object { $_ })
   if ($paths.Count) {
     $paths
-    exit 0
+    if ($paths.Count -eq $clients.Count) { exit 0 }
+    '#modulePartial'
   }
 } catch {
   '#moduleFailed'
@@ -127,7 +136,8 @@ try {
   if ($paths.Count) {
     '#cim'
     $paths
-    exit 0
+    if ($paths.Count -ge $clients.Count -and $paths.Count -eq $instances.Count) { exit 0 }
+    '#cimPartial'
   }
 } catch {
   '#cimFailed'
@@ -140,10 +150,9 @@ if (!$clients.Count) {
 # Query the image name without needing to read process modules.
 try {
   Initialize-RiftLensImage
-  '#image'
-  foreach ($client in $clients) {
-    [RiftLensImage]::Read($client.Id)
-  }
+  $images = @($clients | ForEach-Object { [RiftLensImage]::Read($_.Id) })
+  if (@($images | Where-Object { $_ -notlike '#*' }).Count) { '#image' }
+  $images
 } catch {
   '#imageFailed'
 }

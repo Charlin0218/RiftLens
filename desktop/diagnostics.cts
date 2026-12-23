@@ -40,6 +40,7 @@ const states = {
   ready: '已就绪',
   cancelled: '已取消',
   failed: '失败',
+  partial: '只取得部分路径，继续核对',
   unknown: '未分类',
   offline: '未发现大厅进程',
   discovery: '系统进程查询失败',
