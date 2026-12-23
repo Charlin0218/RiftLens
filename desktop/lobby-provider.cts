@@ -2,6 +2,7 @@ import { setTimeout as wait } from 'node:timers/promises'
 
 import type { Move } from './decisions.cjs'
 import type { Trace } from './diagnostics.cjs'
+import type { ElevationComparison } from './windows-client.cjs'
 
 // A provider belongs to a single user-selected connection. Sessions are
 // per operation: cancelling a detail request must not stop a concurrent sync.
@@ -45,6 +46,7 @@ export class LobbyError extends Error {
   constructor(
     readonly issue: LobbyIssue,
     cause?: unknown,
+    readonly elevation?: ElevationComparison,
   ) {
     super('大厅连接或请求失败 ' + issue, { cause })
   }

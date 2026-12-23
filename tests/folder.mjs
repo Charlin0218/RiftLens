@@ -25,7 +25,7 @@ export async function checkFolder(page, app) {
       LobbyConnection.prototype.connect = function (...args) {
         this.locate = async (_signal, trace) => {
           const found = clientLocation(
-            '#uxOne\n#image\nD:\\英雄联盟\\LeagueClient.exe',
+            '#uxOne\n#levelSame\n#image\nD:\\英雄联盟\\LeagueClient.exe',
             trace,
           )
           return found ? { ...found, directory: root } : undefined
@@ -139,10 +139,12 @@ export async function checkFolder(page, app) {
     }
   })
   await button('连接国服大厅').click()
-  await page.getByText(/进程连接未成功.*0 字节/).waitFor({ timeout: 12000 })
+  await page.getByText(/进程连接未成功.*0 字节.*提升状态相同/).waitFor({
+    timeout: 12000,
+  })
   await button('连接国服大厅').click()
   await page.getByText(/进程连接 · 上次成功/).waitFor({ timeout: 12000 })
-  assert.equal(await page.getByText(/0 字节/).count(), 0)
+  assert.equal(await page.getByText(/0 字节|提升状态相同/).count(), 0)
   await button('断开连接').click()
   console.log('Folder fallback integration OK')
 }

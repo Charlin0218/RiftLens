@@ -1,6 +1,7 @@
 import { HasagiClient } from '@hasagi/core'
 
 import {
+  DetectionError,
   discoveryIssue,
   LobbyConnection,
   type ConnectionTarget,
@@ -45,7 +46,9 @@ function translate(reason: unknown, isConnecting = false): LobbyError {
   else if (errorCode === 'ECONNREFUSED' || errorCode === 'ECONNRESET')
     issue = 'unreachable'
   else issue = 'unavailable'
-  return new LobbyError(issue, reason)
+  const elevation =
+    isConnecting && reason instanceof DetectionError ? reason.elevation : undefined
+  return new LobbyError(issue, reason, elevation)
 }
 
 function connectTarget(client: HasagiClient, target: ConnectionTarget) {

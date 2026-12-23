@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 
 import type { readLobby } from '../desktop/lobby.cts'
 import type { ExportResult } from '../desktop/diagnostics.cts'
+import type { ElevationComparison } from '../desktop/windows-client.cts'
 import { parseSaved } from './review.ts'
 import type { checkGame } from '../desktop/live.cts'
 import type { ImportResult } from './import.worker.ts'
@@ -94,7 +95,7 @@ const errors = {
   folderInactive:
     '已找到客户端，但目录中没有可用的大厅连接文件。请确认是当前运行的安装目录，并在大区主页重试。',
   folderEmpty:
-    '已找到大厅目录，但连接文件仍为 0 字节。请完全退出大厅和 WeGame，重新登录大区后再连接。若仍失败，请导出错误日志，无需修改文件。',
+    '已找到客户端，但连接文件仍为 0 字节。无需修改文件或重复选择此目录。可用「连接国服大厅」检查进程状态。',
   folderBusy:
     '大厅连接文件正在被占用。请等待大厅加载完成后再连接，无需修改或删除文件。',
   folderLarge:
@@ -118,6 +119,18 @@ const errors = {
   certificate: '本机大厅证书校验失败，已停止同步。',
   unavailable: '大厅暂不可用，请检查客户端状态。',
 }
+
+const accessHelp = {
+  clientHigher:
+    '大厅以管理员权限运行，RiftLens 为普通权限。请在游戏结束后退出大厅和 WeGame，尝试用普通方式启动 WeGame 后再连接。',
+  appHigher:
+    '仅 RiftLens 以管理员权限运行。请退出 RiftLens，使用普通方式重新打开后再连接。',
+  levelSame:
+    '大厅与 RiftLens 的提升状态相同。当前连接方式未能取得大厅数据，无需反复选目录或更改权限。',
+  levelUnknown:
+    'Windows 未返回权限对比结果。无需修改文件或重复选择目录，可导出错误日志。',
+} satisfies Record<ElevationComparison, string>
+
 type Link = {
   viaFolder: boolean
   id: string
@@ -162,10 +175,13 @@ export function useLobbySync(
           ('disconnect' in result && result.disconnect)
         )
           stop()
-        if (result.state === 'folderEmpty' && !link && !pickFolder)
-          setError(
-            '进程连接未成功。已定位大厅目录，但连接文件复核后仍为 0 字节。请先重新登录大厅再试，无需反复选择同一目录。仍失败时请导出错误日志。',
-          )
+        if (!link && !pickFolder && 'elevation' in result && result.elevation) {
+          const status = result.state === 'folderEmpty'
+            ? '连接文件仍为 0 字节。'
+            : '没有可用的连接文件。'
+          setError('已检测到大厅，但进程连接未成功。' + status + accessHelp[result.elevation])
+        } else if (result.state === 'folderEmpty' && !link && !pickFolder)
+          setError('进程连接未成功，连接文件复核后仍为 0 字节。无需重复选择目录，可导出错误日志。')
         else setError(errors[result.state])
         return
       }

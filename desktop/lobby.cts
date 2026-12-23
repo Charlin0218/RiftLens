@@ -235,6 +235,13 @@ export async function withLobby<Result>(
       return { state: 'unavailable' } as const
     }
     if (state === 'unavailable') return { state } as const
+    if (
+      phase === 'connect' &&
+      (state === 'folderEmpty' || state === 'folderInactive') &&
+      reason instanceof LobbyError &&
+      reason.elevation
+    )
+      return { state, disconnect: true, elevation: reason.elevation } as const
     return {
       state,
       disconnect:
