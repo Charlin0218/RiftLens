@@ -46,6 +46,7 @@ async function checkBoard(page, row) {
 
 async function checkAnimation(page, isNew) {
   const badge = page.locator('.mvp-badge')
+  if (isNew) await page.locator('.mvp-badge.is-new').waitFor()
   const styles = await badge.evaluate((element) => [
     getComputedStyle(element).animationName,
     getComputedStyle(element, '::after').animationName,
@@ -154,6 +155,17 @@ export async function verifyMatchCenter(page) {
     const row = rows.nth(i)
     if (i > 0) await row.click()
     await checkBoard(page, row)
+    if (i === 3) {
+      const badge = page.locator('.opponents .mvp-badge')
+      assert.ok(
+        await badge.evaluate(
+          (element) => element.getBoundingClientRect().top > innerHeight,
+        ),
+      )
+      await checkAnimation(page, false)
+      await badge.scrollIntoViewIfNeeded()
+      await checkAnimation(page, true)
+    }
   }
   await rows.first().click()
   await checkSize(page, 920, 660)

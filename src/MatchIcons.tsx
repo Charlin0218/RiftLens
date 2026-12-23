@@ -123,10 +123,25 @@ export type AwardAnimation = {
 export function MvpBadge({ gameId, played }: AwardAnimation) {
   const badge = useRef<HTMLSpanElement>(null)
   useLayoutEffect(() => {
-    if (!played.current.has(gameId)) {
+    const element = badge.current
+    if (!element || played.current.has(gameId)) return
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       played.current.add(gameId)
-      badge.current?.classList.add('is-new')
+      return
     }
+    // Opponents can start below the fold. Save the one-shot reveal until
+    // the award is actually visible, even after switching tabs.
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.intersectionRatio < 0.5 || !element.isConnected) return
+        observer.disconnect()
+        played.current.add(gameId)
+        element.classList.add('is-new')
+      },
+      { threshold: 0.5 },
+    )
+    observer.observe(element)
+    return () => observer.disconnect()
   }, [gameId, played])
   return (
     <span
