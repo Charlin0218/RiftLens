@@ -162,7 +162,11 @@ export function useLobbySync(
           ('disconnect' in result && result.disconnect)
         )
           stop()
-        setError(errors[result.state])
+        if (result.state === 'folderEmpty' && !link && !pickFolder)
+          setError(
+            '进程连接未成功。已定位大厅目录，但连接文件复核后仍为 0 字节。请先重新登录大厅再试，无需反复选择同一目录。仍失败时请导出错误日志。',
+          )
+        else setError(errors[result.state])
         return
       }
       if (link && result.id !== link.id) {

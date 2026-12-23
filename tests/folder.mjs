@@ -25,7 +25,7 @@ export async function checkFolder(page, app) {
       LobbyConnection.prototype.connect = function (...args) {
         this.locate = async (_signal, trace) => {
           const found = runningFolder(
-            '#image\nD:\\英雄联盟\\LeagueClient.exe',
+            '#uxOne\n#image\nD:\\英雄联盟\\LeagueClient.exe',
             trace,
           )
           return found ? root : undefined
@@ -118,6 +118,31 @@ export async function checkFolder(page, app) {
     (await page.evaluate(() => window.riftlens.refreshLobby())).state,
     'ready',
   )
+  await button('断开连接').click()
+  // Reproduce the exported v0.2.7 log, then make only the process strategy
+  // available during the next connection's second attempt.
+  await app.evaluate(({ app }) => {
+    const local = process
+      .getBuiltinModule('module')
+      .createRequire(app.getAppPath() + '/package.json')
+    const { HasagiClient } = local('@hasagi/core')
+    const fs = process.getBuiltinModule('fs')
+    const { join } = process.getBuiltinModule('path')
+    const root = join(app.getPath('userData'), 'WeGame 测试', '英雄联盟')
+    for (const directory of [root, join(root, 'LeagueClient')])
+      fs.writeFileSync(join(directory, 'lockfile'), '')
+    let attempts = 0
+    HasagiClient.prototype.connect = async ({ authenticationStrategy }) => {
+      if (authenticationStrategy !== 'process')
+        throw new Error('Unexpected empty file connection')
+      if (++attempts <= 4) throw new Error('Process with PID 99999 not found.')
+    }
+  })
+  await button('连接国服大厅').click()
+  await page.getByText(/进程连接未成功.*0 字节/).waitFor({ timeout: 12000 })
+  await button('连接国服大厅').click()
+  await page.getByText(/进程连接 · 上次成功/).waitFor({ timeout: 12000 })
+  assert.equal(await page.getByText(/0 字节/).count(), 0)
   await button('断开连接').click()
   console.log('Folder fallback integration OK')
 }
