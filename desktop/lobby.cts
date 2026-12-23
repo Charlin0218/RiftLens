@@ -1,6 +1,13 @@
 import { HasagiClient } from '@hasagi/core'
 
-import { addParticipation, historyFor, profile } from './history.cjs'
+import {
+  addParticipation,
+  historyFor,
+  profile,
+  matchesAccount,
+  scoreboard,
+  type Selection,
+} from './history.cjs'
 
 const CURRENT = '/lol-summoner/v1/current-summoner'
 const HISTORY = '/lol-match-history/v1/products/lol/'
@@ -18,7 +25,9 @@ function failure(reason: unknown) {
   return 'unavailable'
 }
 
-export async function loadHistory(read: Read) {
+export type Board = NonNullable<ReturnType<typeof scoreboard>>
+type Remember = (gameId: string, board: Board) => void
+export async function loadHistory(read: Read, remember?: Remember) {
   const self = profile(await read(CURRENT))
   if (!self) return { state: 'login' } as const
   let raw: unknown
@@ -31,6 +40,7 @@ export async function loadHistory(read: Read) {
     raw = await read(HISTORY + self.puuid + '/matches?begIndex=0&endIndex=19')
   }
   const result = historyFor(raw, self)
+  let latest: Board | null = null
   if (
     result.state === 'ready' &&
     result.matches[0].killParticipation === null
@@ -40,6 +50,11 @@ export async function loadHistory(read: Read) {
         '/lol-match-history/v1/games/' + result.matches[0].gameId,
       )
       addParticipation(result, detail, self)
+      latest = scoreboard(detail, self, {
+        id: result.id,
+        server: result.server,
+        match: result.matches[0],
+      })
     } catch (reason) {
       console.warn('单局详情不可用，保留战绩摘要', failure(reason))
     }
@@ -53,10 +68,44 @@ export async function loadHistory(read: Read) {
   ) {
     return { state: 'changed' } as const
   }
+  if (result.state === 'ready' && latest)
+    remember?.(result.matches[0].gameId, latest)
   return result
 }
 
-export async function readLobby(signal: AbortSignal) {
+export async function loadTeams(read: Read, selection: Selection) {
+  const before = profile(await read(CURRENT))
+  if (!before || !matchesAccount(before, selection))
+    return { state: 'changed' } as const
+  const raw = await read(
+    '/lol-match-history/v1/games/' + selection.match.gameId,
+  )
+  const after = profile(await read(CURRENT))
+  if (
+    !after ||
+    !matchesAccount(after, selection) ||
+    before.summoner !== after.summoner ||
+    before.account !== after.account
+  )
+    return { state: 'changed' } as const
+  const board = scoreboard(raw, before, selection)
+  return board
+    ? ({ state: 'ready', board } as const)
+    : ({ state: 'incomplete' } as const)
+}
+
+export function readLobby(signal: AbortSignal, remember?: Remember) {
+  return withLobby(signal, (read) => loadHistory(read, remember))
+}
+
+export function readTeams(signal: AbortSignal, selection: Selection) {
+  return withLobby(signal, (read) => loadTeams(read, selection))
+}
+
+async function withLobby<Result>(
+  signal: AbortSignal,
+  load: (read: Read) => Promise<Result>,
+) {
   const client = new HasagiClient()
   const disconnect = () => client.disconnect()
   signal.throwIfAborted()
@@ -70,7 +119,7 @@ export async function readLobby(signal: AbortSignal) {
       maxConnectionAttempts: 1,
     })
     phase = 'profile'
-    return await loadHistory(async (url) => {
+    return await load(async (url) => {
       signal.throwIfAborted()
       if (url !== CURRENT) phase = 'history'
       return client.request({

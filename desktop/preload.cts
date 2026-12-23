@@ -3,6 +3,7 @@ import { contextBridge, ipcRenderer } from 'electron'
 function exposeReview() {
   contextBridge.exposeInMainWorld('riftlens', {
     status: () => ipcRenderer.invoke('game:status'),
+    teams: (gameId: string) => ipcRenderer.invoke('lobby:teams', gameId),
     connectLobby: () => ipcRenderer.invoke('lobby:start'),
     refreshLobby: () => ipcRenderer.invoke('lobby:refresh'),
     onLobbyTick: (refresh: () => void) => {

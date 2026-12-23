@@ -145,6 +145,12 @@ function matchFrom(game: Row, self: Self, server: string) {
   }
 }
 
+function accountDigest(server: string, puuid: string) {
+  return createHash('sha256')
+    .update(JSON.stringify([server, puuid]))
+    .digest('hex')
+}
+
 export function historyFor(raw: unknown, self: Self) {
   const history = object(raw)
   const games = object(history.games).games
@@ -171,9 +177,7 @@ export function historyFor(raw: unknown, self: Self) {
   const matches = valid
     .sort((left, right) => right.creation - left.creation)
     .slice(0, 20)
-  const digest = createHash('sha256')
-    .update(JSON.stringify([server, self.puuid]))
-    .digest('hex')
+  const digest = accountDigest(server, self.puuid)
   return {
     state: 'ready' as const,
     server,
@@ -202,4 +206,86 @@ export function addParticipation(
   ) {
     latest.killParticipation = detail.killParticipation
   }
+}
+
+type History = Extract<ReturnType<typeof historyFor>, { state: 'ready' }>
+export type Selection = Pick<History, 'id' | 'server'> & {
+  match: History['matches'][number]
+}
+
+export function matchesAccount(self: Self, selection: Selection) {
+  return accountDigest(selection.server, self.puuid) === selection.id
+}
+
+function displayName(player: Row) {
+  for (const value of [player.gameName, player.summonerName]) {
+    if (
+      typeof value === 'string' &&
+      value.trim() &&
+      value.length <= 80 &&
+      value !== player.puuid
+    )
+      return value.trim()
+  }
+  return null
+}
+
+export function scoreboard(raw: unknown, self: Self, selection: Selection) {
+  const game = object(raw)
+  const selected = selection.match
+  const owned = matchFrom(game, self, selection.server)
+  if (
+    !matchesAccount(self, selection) ||
+    !owned ||
+    region(game.platformId) !== selection.server ||
+    owned.gameId !== selected.gameId ||
+    owned.championId !== selected.championId ||
+    owned.creation !== selected.creation ||
+    owned.win !== selected.win
+  )
+    return null
+  const players = rows(game.participants)
+  if (players.length < 2 || players.length > 24) return null
+  const identities = new Map<number, Row>()
+  for (const identity of rows(game.participantIdentities)) {
+    const slot = count(identity.participantId)
+    if (slot === null || identities.has(slot)) return null
+    identities.set(slot, object(identity.player))
+  }
+  const slots = new Set<number>()
+  const arena =
+    game.gameMode === 'CHERRY' || game.queueId === 1700 || game.queueId === 1750
+  const members = []
+  for (const participant of players) {
+    const slot = count(participant.participantId)
+    const stats = object(participant.stats)
+    const team = count(arena ? stats.playerSubteamId : participant.teamId)
+    if (slot === null || slots.has(slot) || !team) return null
+    slots.add(slot)
+    const identity = identities.get(slot) ?? {}
+    const minions = count(stats.totalMinionsKilled)
+    const monsters = count(stats.neutralMinionsKilled)
+    members.push({
+      team,
+      isSelf: identity.puuid === self.puuid,
+      placement: arena ? count(stats.subteamPlacement) || null : null,
+      name: displayName(identity),
+      championId: count(participant.championId),
+      level: count(stats.champLevel),
+      kills: count(stats.kills),
+      deaths: count(stats.deaths),
+      assists: count(stats.assists),
+      cs:
+        minions === null || monsters === null
+          ? null
+          : count(minions + monsters),
+      damage: count(stats.totalDamageDealtToChampions),
+      gold: count(stats.goldEarned),
+      vision: count(stats.visionScore),
+    })
+  }
+  if (members.filter((member) => member.isSelf).length !== 1) return null
+  const teams = new Set(members.map((member) => member.team))
+  if (teams.size < 2 || (!arena && teams.size !== 2)) return null
+  return { arena, members }
 }

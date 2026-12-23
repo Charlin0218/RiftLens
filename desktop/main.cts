@@ -2,26 +2,39 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { app, BrowserWindow, ipcMain } from 'electron'
 
-import { readLobby } from './lobby.cjs'
+import type { Selection } from './history.cjs'
+import { readLobby, readTeams, type Board } from './lobby.cjs'
 import { checkGame, gameReader } from './live.cjs'
 
 function registerSources(window: BrowserWindow) {
   let active: AbortController | undefined
   let linkedId: string | undefined
+  let recent = new Map<string, Selection>()
+  const boards = new Map<string, { board: Board; until: number }>()
+  function remember(gameId: string, board: Board) {
+    boards.set(gameId, { board, until: Date.now() + 60000 })
+  }
+  let pendingDetail: { gameId: string; request: Promise<unknown> } | undefined
+  let detail: AbortController | undefined
   let interval: NodeJS.Timeout | undefined
   function stop() {
     if (interval) clearInterval(interval)
     interval = undefined
     linkedId = undefined
+    recent.clear()
+    boards.clear()
+    pendingDetail = undefined
+    detail?.abort()
+    detail = undefined
     active?.abort()
     active = undefined
   }
   let read: ReturnType<typeof gameReader> | undefined
-  function handle(channel: string, action: () => unknown) {
-    ipcMain.handle(channel, (event) => {
+  function handle(channel: string, action: (input: unknown) => unknown) {
+    ipcMain.handle(channel, (event, input) => {
       if (event.senderFrame !== window.webContents.mainFrame)
         throw new Error('非法窗口')
-      return action()
+      return action(input)
     })
   }
   handle('game:status', () => {
@@ -38,7 +51,9 @@ function registerSources(window: BrowserWindow) {
     try {
       const signal = controller.signal
       const result = await Promise.race([
-        readLobby(signal),
+        readLobby(signal, (gameId, board) => {
+          if (active === controller && !signal.aborted) remember(gameId, board)
+        }),
         new Promise<{ state: 'timeout' }>((resolve) => {
           signal.addEventListener(
             'abort',
@@ -55,6 +70,17 @@ function registerSources(window: BrowserWindow) {
         stop()
         return { state: 'changed' }
       }
+      if (result.state === 'ready') {
+        recent = new Map(
+          result.matches.map((match) => [
+            match.gameId,
+            { match, id: result.id, server: result.server },
+          ]),
+        )
+      }
+      for (const [key, entry] of boards) {
+        if (!recent.has(key) || entry.until <= Date.now()) boards.delete(key)
+      }
       if (result.state === 'ready' && !linkedId) {
         linkedId = result.id
         interval = setInterval(() => {
@@ -65,6 +91,56 @@ function registerSources(window: BrowserWindow) {
     } finally {
       clearTimeout(deadline)
       if (active === controller) active = undefined
+    }
+  }
+  handle('lobby:teams', async (gameId) => {
+    const selection =
+      typeof gameId === 'string' ? recent.get(gameId) : undefined
+    if (!selection || selection.id !== linkedId) return { state: 'missing' }
+    const key = selection.match.gameId
+    if (pendingDetail?.gameId === key) return pendingDetail.request
+    const cached = boards.get(key)
+    if (cached && cached.until > Date.now())
+      return { state: 'ready', board: cached.board }
+    const request = fetchTeams(selection)
+    pendingDetail = { gameId: key, request }
+    try {
+      return await request
+    } finally {
+      if (pendingDetail?.request === request) pendingDetail = undefined
+    }
+  })
+  async function fetchTeams(selection: Selection) {
+    detail?.abort()
+    const controller = new AbortController()
+    detail = controller
+    const signal = AbortSignal.any([
+      controller.signal,
+      AbortSignal.timeout(15000),
+    ])
+    try {
+      const result = await Promise.race([
+        readTeams(signal, selection),
+        new Promise<{ state: 'timeout' }>((resolve) =>
+          signal.addEventListener(
+            'abort',
+            () => resolve({ state: 'timeout' }),
+            { once: true },
+          ),
+        ),
+      ])
+      if (
+        signal.aborted ||
+        selection.id !== linkedId ||
+        !recent.has(selection.match.gameId)
+      )
+        return { state: 'timeout' }
+      if (result.state === 'ready')
+        remember(selection.match.gameId, result.board)
+      if (result.state === 'changed') boards.clear()
+      return result
+    } finally {
+      if (detail === controller) detail = undefined
     }
   }
   handle('lobby:start', () => sync(true))
