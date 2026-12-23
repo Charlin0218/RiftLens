@@ -1,6 +1,23 @@
-# RiftLens v0.2.0 上游技术决策
+# RiftLens v0.2.1 数据来源与验收
 
-首版采用独立工程，只读导入用户选择的 LeagueBuddy 战绩副本。先验证国服数据能否支撑赛后复盘，再按格式变动频率和维护成本评估长期 Fork。暂不合并两套桌面应用。
+## 本机大厅
+
+主进程用 [Hasagi Core](https://github.com/dysolix/hasagi-core) 0.10.2 连接本机已登录的 League Client。只有用户点击连接后才启动。仅发送回环 HTTPS GET，关闭代理、重定向和事件订阅，使用 Riot 根证书校验。每轮完成后释放客户端，不记录连接凭据。渲染层只能发起连接、刷新或断开，不能指定请求地址和玩家。
+
+- `/lol-summoner/v1/current-summoner` 用于读取前后核对本人身份。
+- `/lol-match-history/v1/products/lol/current-summoner/matches` 查询索引 0 至 19。该路由返回 404 时仅尝试当前玩家本人对应的战绩路径。
+- `/lol-match-history/v1/games/{gameId}` 仅对最新本人对局尝试补足参团率。未保留其他玩家资料。
+- 大区取自战绩平台字段，账号摘要与旧档案按相同规则计算。若旧文件的大区代码与大厅不同，会分开保存。单次读取超时、无有效对局或登录状态变化时不覆盖上次可用结果。
+
+[Riot 大厅接口说明](https://developer.riotgames.com/docs/lol#league-client-api) 未承诺第三方兼容性。公开发布前应在开发者门户登记应用及使用的接口，并核对腾讯服当前规则。
+
+## 国服数据核对
+
+[Akari 战绩请求](https://github.com/LeagueAkari/LeagueAkari/blob/47fe03d1d05299901276ca87f0cf0cb9a6819cb6/src/shared/http-api-axios-helper/league-client/match-history.ts) 与[腾讯服样本说明](https://github.com/LeagueAkari/LeagueAkari/blob/47fe03d1d05299901276ca87f0cf0cb9a6819cb6/src/shared/test-fixtures/api/README.md)提供接口和数据格式参考。2026-05-16 的 HN10 快照中，50 局摘要已分批核对英雄、胜负、击杀、死亡、助攻、补刀、视野和金币。用摘要中的本人标识匹配 15 份完整结算，识别出 3 份本人的记录，另外 12 份被排除。该验证使用离线数据，未验证当前服务器连通性。公开样本未打包，仓库的回归测试使用合成数据。
+
+## 旧版导入兼容
+
+v0.2.1 已移除自动文件跟踪，旧文件仍可手动导入。以下仅供核对旧格式。
 
 ## 存档与依赖
 
@@ -10,21 +27,18 @@
 
 ## 复用与许可
 
-[Buddy 的第三方声明](https://github.com/agarena/LeagueBuddy/blob/main/THIRD_PARTY_NOTICES.md#L13-L24) 记录了 Akari 固定提交 `def10653d4`。本次另核对 LeagueAkari `dev` 的[参赛者转换](https://github.com/LeagueAkari/LeagueAkari/blob/dev/src/shared/data-adapter/match-history/participants.ts)、[胜负判定](https://github.com/LeagueAkari/LeagueAkari/blob/dev/src/shared/data-adapter/match-history/win-result.ts)和[玩家分析](https://github.com/LeagueAkari/LeagueAkari/blob/dev/src/shared/data-adapter/analysis/player/index.ts)。这些模块可供字段映射和指标计算参考，直接复用前需适配输入。[Akari 说明](https://github.com/LeagueAkari/LeagueAkari/blob/dev/README.md) 明确不支持腾讯服。
+[Buddy 的第三方声明](https://github.com/agarena/LeagueBuddy/blob/main/THIRD_PARTY_NOTICES.md#L13-L24) 记录了 Akari 固定提交 `def10653d4`。本次另核对 LeagueAkari `dev` 的[参赛者转换](https://github.com/LeagueAkari/LeagueAkari/blob/dev/src/shared/data-adapter/match-history/participants.ts)、[胜负判定](https://github.com/LeagueAkari/LeagueAkari/blob/dev/src/shared/data-adapter/match-history/win-result.ts)和[玩家分析](https://github.com/LeagueAkari/LeagueAkari/blob/dev/src/shared/data-adapter/analysis/player/index.ts)。这些模块可供字段映射和指标计算参考，直接复用前需适配输入。Akari 的支持声明与具体版本实际能访问的接口应分别核对。
 
 [Buddy 自有代码](https://github.com/agarena/LeagueBuddy/blob/main/LICENSE)与 [Akari 代码](https://github.com/LeagueAkari/LeagueAkari/blob/dev/LICENSE) 均采用 MIT。复制代码或实质性部分时保留对应版权声明和许可全文。静态数据、游戏素材及模型按各自条款另审，未从上述两个项目复制原画。v0.1.1 内置的 173 张默认原画来自 [Riot Data Dragon](https://developer.riotgames.com/docs/lol#data-dragon)，版权归 Riot Games 所有，不适用本项目的 MIT 许可。
 
 ## v0.2.0 本机接口
 
-开启检测后，仅向 [Riot Live Client Data API](https://developer.riotgames.com/docs/lol#live-client-data-api) 的本机地址 `https://127.0.0.1:2999/liveclientdata/` 请求 `gamestats` 和 `activeplayer`。仅对这两种请求使用 [Riot 公共根证书](https://static.developer.riotgames.com/docs/lol/riotgames.pem)（随包存放于 `assets/riotgames.crt`）。证书验证失败时展示错误，不关闭 TLS 校验。未接入大厅账号和历史对局服务。
+开启检测后，仅向 [Riot Live Client Data API](https://developer.riotgames.com/docs/lol#live-client-data-api) 的本机地址 `https://127.0.0.1:2999/liveclientdata/` 请求 `gamestats` 和 `activeplayer`。仅对这两种请求使用 [Riot 公共根证书](https://static.developer.riotgames.com/docs/lol/riotgames.pem)（随包存放于 `assets/riotgames.crt`）。证书验证失败时展示错误，不关闭 TLS 校验。此功能与大厅同步相互独立。
 
 ## Windows 国服实测清单（待执行）
 
-1. 记录 Windows、国服客户端及 Buddy 版本。在两个大区各选 10 局有结算记录的对局，完成同步后复制汇总档，记录原件哈希。
-2. 分别导入副本，按对局核对英雄、胜负及击杀、死亡、助攻。建议至少 19 局可读取，已读字段全部与结算页一致，复盘中的数字能回溯到原始记录。
-3. 重复导入、切换账号，再尝试损坏的副本。确认无重复、无串号、错误有提示，原件哈希不变。
-4. 在大厅开启对局检测，进入训练模式，核对模式、时间、本人名称和等级。结束对局后确认状态恢复等待，关闭检测后不再请求本机接口。
-5. 关联 Buddy 正在更新的汇总档，最小化 RiftLens，完成一局并等待 Buddy 写入。核对最新战绩、队列筛选和个人结算。解除关联后再次更新文件，确认列表不变。
-6. 用测试副本模拟暂时不可读、恢复及换号。检查保留结果、自动恢复和解除关联。保存快照并重启，检查档案能打开且文件跟踪已停止。
-
-本次仅核对公开分支源码，未锁定分支头。真实国服存档、跨版本兼容性、客户端直连及 AI 建议质量均未实测。
+1. 在未安装其他战绩助手的 Windows x64 电脑启动程序。大厅未启动时尝试连接，应提示未找到大厅。登录后重试。
+2. 两个大区各找 10 局可对账的正常结算，核对大区、英雄、胜负和 KDA。记录客户端版本、读取成功率与失败状态。检查最新一局的参团率依据。
+3. 最小化应用，打完一局，检查大厅战绩更新后下一次刷新能看到新对局。手动刷新无重复。断开后不再刷新。
+4. 测试切号、切区、客户端重启、请求中断开、保存及重启回读，确认不同账号互不覆盖。
+5. 单独测试训练模式的本机对局检测。请勿在问题反馈中上传登录凭据、真实玩家标识和原始战绩。
