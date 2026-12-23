@@ -2,7 +2,7 @@
 
 ## 自动化模块
 
-`src/akari.ts` 移植自 LeagueAkari 的固定提交 `47fe03d1d05299901276ca87f0cf0cb9a6819cb6`。保留[英雄预设匹配](https://github.com/LeagueAkari/LeagueAkari/blob/47fe03d1d05299901276ca87f0cf0cb9a6819cb6/src/shared/shards/auto-champ-config/preset.ts)和[阶段延时、候选判断](https://github.com/LeagueAkari/LeagueAkari/blob/47fe03d1d05299901276ca87f0cf0cb9a6819cb6/src/main/shards/auto-select/computed-state.ts)中的纯计算逻辑，按 RiftLens 的输入类型精简。选禁仅使用本地演练数据。未引入其执行器、消息发送、登录或远程服务模块。
+`src/akari.ts` 移植自 LeagueAkari 的固定提交 `47fe03d1d05299901276ca87f0cf0cb9a6819cb6`。保留[英雄预设匹配](https://github.com/LeagueAkari/LeagueAkari/blob/47fe03d1d05299901276ca87f0cf0cb9a6819cb6/src/shared/shards/auto-champ-config/preset.ts)和[阶段延时、候选判断](https://github.com/LeagueAkari/LeagueAkari/blob/47fe03d1d05299901276ca87f0cf0cb9a6819cb6/src/main/shards/auto-select/computed-state.ts)中的纯计算逻辑，按 RiftLens 的输入类型精简。真实大厅操作参考 [Akari 流程控制](https://github.com/LeagueAkari/LeagueAkari/blob/47fe03d1d05299901276ca87f0cf0cb9a6819cb6/src/main/shards/auto-gameflow/lobby-flow-controller.ts)与[选禁动作](https://github.com/LeagueAkari/LeagueAkari/blob/47fe03d1d05299901276ca87f0cf0cb9a6819cb6/src/main/shards/auto-select/action-executor.ts)，由 RiftLens 主进程独立校验并提交。未引入消息发送、登录或远程服务模块。
 
 ```text
 MIT License
@@ -30,7 +30,7 @@ SOFTWARE.
 
 ## 本机大厅
 
-主进程用 [Hasagi Core](https://github.com/dysolix/hasagi-core) 0.10.2 连接本机已登录的 League Client。只有用户点击连接后才启动。仅发送回环 HTTPS GET，关闭代理、重定向和事件订阅，使用 Riot 根证书校验。每轮完成后释放客户端，不记录连接凭据。渲染层可发起连接、刷新、断开、查看本人近期对局和开关阶段提醒，不能指定请求地址和玩家。
+主进程用 [Hasagi Core](https://github.com/dysolix/hasagi-core) 0.10.2 连接本机已登录的 League Client。只有用户点击连接后才启动。使用回环 HTTPS，关闭代理、重定向和事件订阅，使用 Riot 根证书校验。每轮完成后释放客户端，不记录连接凭据。默认只发送 GET。渲染层不能指定请求地址、动作编号和玩家。
 
 - `/lol-summoner/v1/current-summoner` 用于读取前后核对本人身份。
 - `/lol-match-history/v1/products/lol/current-summoner/matches` 查询索引 0 至 19。该路由返回 404 时仅尝试当前玩家本人对应的战绩路径。
@@ -38,6 +38,16 @@ SOFTWARE.
 - `/lol-gameflow/v1/gameflow-phase` 仅在已连接并开启匹配确认、选人或重连提醒时读取。正常返回后间隔 3 秒，临时失败后间隔 15 秒，限流后间隔 60 秒。断开或关闭这些提醒后停止。单开赛后复盘只观察已有战绩同步结果。
 - `/lol-champ-select/v1/current-champion` 仅在选人阶段且开启对应提醒时读取。再次核对阶段和身份后只返回当前英雄编号。没有编号时只提示选人。演练数据仅在渲染进程中使用。
 - 大区取自战绩平台字段，账号摘要与旧档案按相同规则计算。若旧文件的大区代码与大厅不同，会分开保存。单次读取超时、无有效对局或登录状态变化时不覆盖上次可用结果。
+
+### 仅在本次连接启用大厅操作后
+
+主进程按当前账号和用户提交的开关、候选顺序及方案运行。每轮结束后通常间隔 1 秒，游戏中为 8 秒。选人阶段只在内存检查当前回合和英雄可用性，不传出原始会话。操作前再次核实状态和身份，写入不重试。
+
+| 操作 | 额外读取 | 固定提交路径 |
+| --- | --- | --- |
+| 接受 | `/lol-matchmaking/v1/ready-check` | `POST /lol-matchmaking/v1/ready-check/accept` |
+| 选禁 | `/lol-champ-select/v1/session`、同前缀的 `pickable-champion-ids` 或 `bannable-champion-ids`，缺队列时检查同局的流程会话 | `PATCH /lol-champ-select/v1/session/actions/{id}` |
+| 回房 | `/lol-gameflow/v1/session`，仅在 EndOfGame 阶段 | `POST /lol-lobby/v2/play-again` |
 
 [Riot 大厅接口说明](https://developer.riotgames.com/docs/lol#league-client-api) 未承诺第三方兼容性。公开发布前应在开发者门户登记应用及使用的接口，并核对腾讯服当前规则。
 
@@ -76,5 +86,6 @@ v0.2.1 已移除自动文件跟踪，旧文件仍可手动导入。以下仅供�
 3. 最小化应用，打完一局，检查大厅战绩更新后下一次刷新能看到新对局。手动刷新无重复。断开后不再刷新。
 4. 测试切号、切区、客户端重启、请求中断开、保存及重启回读，确认不同账号互不覆盖。
 5. 单独测试训练模式的本机对局检测。请勿在问题反馈中上传登录凭据、真实玩家标识和原始战绩。
-6. 分别打开匹配、选人和重连提醒，验证收到对应阶段提示且不抢焦点。确认选人后显示保存的预设，切换英雄时更新。检查关闭提醒、断开和切号后提示消失，未对大厅发起写入。
+6. 保持大厅操作关闭，分别打开匹配、选人和重连提醒，验证收到对应阶段提示且不抢焦点。确认选人后显示保存的预设，切换英雄时更新。检查关闭提醒、断开和切号后提示消失，未对大厅发起写入。
 7. 开启赛后提醒并连续完成两局，确认首次同步不提示，之后的复盘入口与实际最新一局一致。核对自动化设置在重启后保留。
+8. 在允许测试的环境中分项验证真实操作。核对接受前停止、补位不选禁、手动操作优先、队友预选跳过、非本人回合不提交、正常结算回房且不排队。断开再连接和重启均应恢复到只读状态。
