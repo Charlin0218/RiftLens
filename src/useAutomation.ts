@@ -12,8 +12,9 @@ import {
 } from './automation.ts'
 import { heroes } from './champions.ts'
 import type { Match } from './review.ts'
+import { useActions, type ActionBridge } from './useActions.ts'
 
-export type FlowBridge = {
+export type FlowBridge = ActionBridge & {
   watchFlow: (options: [boolean, boolean, boolean] | null) => Promise<boolean>
   onFlow: (listener: (update: FlowUpdate) => void) => () => void
 }
@@ -65,6 +66,7 @@ export function useAutomation(
   stop: () => void,
 ) {
   const [{ settings, error }, setPreferences] = useState(initialPreferences)
+  const actions = useActions(account, stop)
   const [flow, setFlow] = useState<FlowUpdate | null>(null)
   const [warning, setWarning] = useState('')
   const [review, setReview] = useState<{
@@ -138,6 +140,7 @@ export function useAutomation(
     }
   }, [account, latest, settings.reminders.review])
   return {
+    actions,
     settings,
     save,
     error,

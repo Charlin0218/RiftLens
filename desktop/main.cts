@@ -6,6 +6,8 @@ import type { Selection } from './history.cjs'
 import { readLobby, readTeams, type Board } from './lobby.cjs'
 import { checkGame, gameReader } from './live.cjs'
 import { observeFlow } from './flow.cjs'
+import { parsePlan } from './decisions.cjs'
+import { startActions } from './execute.cjs'
 
 function registerSources(window: BrowserWindow) {
   let active: AbortController | undefined
@@ -19,6 +21,11 @@ function registerSources(window: BrowserWindow) {
   let detail: AbortController | undefined
   let interval: NodeJS.Timeout | undefined
   let stopFlow: (() => void) | undefined
+  let cancelActions: (() => void) | undefined
+  function stopActions() {
+    cancelActions?.()
+    cancelActions = undefined
+  }
   let isFlashing = false
   function clearFlash() {
     if (isFlashing && !window.isDestroyed()) window.flashFrame(false)
@@ -31,6 +38,7 @@ function registerSources(window: BrowserWindow) {
     clearFlash()
   }
   function stop() {
+    stopActions()
     stopReminders()
     if (interval) clearInterval(interval)
     interval = undefined
@@ -56,6 +64,28 @@ function registerSources(window: BrowserWindow) {
       readFileSync(join(app.getAppPath(), 'assets', 'riotgames.crt'), 'utf8'),
     )
     return checkGame(read)
+  })
+  handle('lobby:actions', (input) => {
+    if (input === null) {
+      stopActions()
+      return true
+    }
+    const selection = recent.values().next().value
+    if (cancelActions || !selection || selection.id !== linkedId) return false
+    const plan = parsePlan(input, linkedId)
+    if (!plan) return false
+    cancelActions = startActions(selection, plan, (notice) => {
+      if (
+        window.isDestroyed() ||
+        window.webContents.isDestroyed() ||
+        linkedId !== selection.id
+      )
+        return
+      if (notice.stopped) stopActions()
+      if (notice.disconnect) stop()
+      window.webContents.send('lobby:action-notice', notice)
+    })
+    return true
   })
   handle('lobby:watch-flow', (input) => {
     stopReminders()
@@ -119,6 +149,7 @@ function registerSources(window: BrowserWindow) {
         stop()
         return { state: 'changed' }
       }
+      if (result.state === 'denied' || result.state === 'certificate') stop()
       if (result.state === 'ready') {
         recent = new Map(
           result.matches.map((match) => [
@@ -196,6 +227,8 @@ function registerSources(window: BrowserWindow) {
   handle('lobby:refresh', () => sync(false))
   handle('lobby:stop', stop)
   window.on('closed', stop)
+  window.webContents.on('render-process-gone', stop)
+  window.webContents.on('did-start-loading', stopActions)
   window.webContents.on('did-navigate', stop)
 }
 
