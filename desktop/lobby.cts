@@ -108,7 +108,7 @@ export async function readLobby(
 ) {
   trace?.('attempt', 'begin')
   let seenProfile = false
-  let requestedHistory = false
+  let canRetryHistory = false
   const result = await withLobby(
     signal,
     (read) =>
@@ -125,13 +125,14 @@ export async function readLobby(
                 : 'historySelf'
         if (url === CURRENT) seenProfile = true
         if (stage === 'historySelf' || stage === 'historyCurrent')
-          requestedHistory = true
+          canRetryHistory = true
         trace?.(stage, 'begin')
         try {
           const value = await read(url)
           trace?.(stage, 'ok')
           return value
         } catch (reason) {
+          if (stage === 'verify') canRetryHistory = false
           trace?.(stage, failure(reason), reason)
           throw reason
         }
@@ -143,7 +144,7 @@ export async function readLobby(
   if (result.state === 'ready')
     return { ...result, viaFolder: connection.viaFolder }
   if (
-    requestedHistory &&
+    canRetryHistory &&
     !signal.aborted &&
     result.state !== 'changed' &&
     !('disconnect' in result && result.disconnect)
@@ -241,7 +242,7 @@ export async function withLobby<Result>(
     phase = 'profile'
     const read: Read = async (url) => {
       signal.throwIfAborted()
-      if (url !== CURRENT) phase = 'history'
+      phase = url === CURRENT ? 'profile' : 'history'
       return session.read(url)
     }
     const submit: Submit = async (move) => {

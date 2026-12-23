@@ -107,6 +107,22 @@ test('本人资料返回 400 时不发送战绩请求，也不声称已识别本
   assert.equal(result.historyPending, undefined)
 })
 
+test('再次核对身份失败时，停止备用请求，不误报战绩仍可重试', async (context) => {
+  let isFirstProfile = true
+  const { result, calls, report } = await synchronize(context, (path) => {
+    if (path === current && isFirstProfile) {
+      isFirstProfile = false
+      return profile
+    }
+    throw responseError(400)
+  })
+  assert.deepEqual(calls, [current, selfPage, current])
+  assert.equal(result.state, 'badRequest')
+  assert.equal(result.historyPending, undefined)
+  assert.match(report, /再次核对身份  badRequest.*HTTP_400/)
+  assert.doesNotMatch(report, /当前召唤师，无分页/)
+})
+
 test('战绩接口拒绝访问时不更换接口且停止同步', async (context) => {
   const { result, calls } = await synchronize(context, (path) => {
     if (path === current) return profile
