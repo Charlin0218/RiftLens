@@ -1,4 +1,32 @@
-# RiftLens v0.2.2 数据来源与验收
+# RiftLens 数据来源与验收
+
+## 自动化模块
+
+`src/akari.ts` 移植自 LeagueAkari 的固定提交 `47fe03d1d05299901276ca87f0cf0cb9a6819cb6`。保留[英雄预设匹配](https://github.com/LeagueAkari/LeagueAkari/blob/47fe03d1d05299901276ca87f0cf0cb9a6819cb6/src/shared/shards/auto-champ-config/preset.ts)和[阶段延时、候选判断](https://github.com/LeagueAkari/LeagueAkari/blob/47fe03d1d05299901276ca87f0cf0cb9a6819cb6/src/main/shards/auto-select/computed-state.ts)中的纯计算逻辑，按 RiftLens 的输入类型精简。选禁仅使用本地演练数据。未引入其执行器、消息发送、登录或远程服务模块。
+
+```text
+MIT License
+
+Copyright (c) 2026 Hanxven
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
 
 ## 本机大厅
 
