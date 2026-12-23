@@ -1,7 +1,7 @@
-import type { useArchiveSync, useGame } from './sources.ts'
+import type { useLobbySync, useGame } from './sources.ts'
 
 type Game = ReturnType<typeof useGame>
-type Sync = ReturnType<typeof useArchiveSync>
+type Sync = ReturnType<typeof useLobbySync>
 const labels = {
   idle: '等待对局开始',
   live: '游戏进行中',
@@ -36,13 +36,62 @@ export function Connections({
   return (
     <div className="wide sources">
       <h1>连接与同步</h1>
-      <p>本机游戏和历史战绩分别读取。游戏中的昵称不会用于匹配档案。</p>
+      <p>先在本机登录英雄联盟国服。大厅战绩和对局检测可分别开启。</p>
       {!window.riftlens && (
         <p role="alert">
           浏览器预览仅支持手动导入，请使用 RiftLens 桌面版连接本机。
         </p>
       )}
       <div className="connections">
+        <section>
+          <div className="line">
+            <h2>国服大厅</h2>
+            <small>LEAGUE CLIENT</small>
+          </div>
+          <h3 className={link && !sync.error ? 'active' : ''}>
+            {sync.busy
+              ? '正在读取大厅…'
+              : link
+                ? sync.error
+                  ? '等待重试'
+                  : link.server + ' · 已同步 ' + link.count + ' 局'
+                : '未连接大厅'}
+          </h3>
+          {link ? (
+            <p>
+              上次成功 {clock(link.updated)}，跳过 {link.skipped}{' '}
+              局。每分钟自动刷新，切换账号或大区后需重新连接。
+            </p>
+          ) : (
+            <p>
+              直接读取当前账号最近 20
+              局。请先进入游戏大厅，再点击连接。无需其他战绩助手或导出文件。
+            </p>
+          )}
+          {sync.error && <p role="alert">{sync.error}</p>}
+          <small>
+            {link
+              ? '档案 ' + link.id.slice(0, 8).toUpperCase() + ' · 暂存于内存'
+              : '仅访问本机大厅 · 不保存登录凭据'}
+          </small>
+          <div className="actions">
+            {link && (
+              <button onClick={open} className="primary">
+                查看复盘
+              </button>
+            )}
+            <button
+              disabled={sync.busy || !window.riftlens}
+              className={link ? '' : 'primary'}
+              onClick={() => void sync.refresh()}
+            >
+              {link ? '立即刷新' : '连接国服大厅'}
+            </button>
+            {(link || sync.busy) && (
+              <button onClick={sync.stop}>断开连接</button>
+            )}
+          </div>
+        </section>
         <section>
           <div className="line">
             <h2>本机对局</h2>
@@ -75,63 +124,9 @@ export function Connections({
             {game.enabled ? '关闭检测' : '开启对局检测'}
           </button>
         </section>
-        <section>
-          <div className="line">
-            <h2>战绩同步</h2>
-            <small>LEAGUEBUDDY</small>
-          </div>
-          <h3 className={link && !sync.error ? 'active' : ''}>
-            {link
-              ? sync.error
-                ? '等待重试'
-                : '已关联 · ' + link.id.slice(0, 8).toUpperCase()
-              : '未关联汇总档'}
-          </h3>
-          {link ? (
-            <p>
-              最近读取 {clock(link.updated)}，跳过 {link.skipped} 局。每 10
-              秒检查一次文件变化，自动载入最新 100 局。
-            </p>
-          ) : (
-            <p>
-              选择 LeagueBuddy 正在更新的 db 目录下的 lol-matches-*.json
-              汇总档。本次运行只读跟踪该文件，不会自动写入本地档案。
-            </p>
-          )}
-          {sync.error && <p role="alert">{sync.error}</p>}
-          <small>
-            {link
-              ? '最近检查 ' + clock(link.checked)
-              : '需先在 LeagueBuddy 中完成战绩同步'}
-          </small>
-          <div className="actions">
-            {link ? (
-              <>
-                <button onClick={open} className="primary">
-                  查看复盘
-                </button>
-                <button
-                  disabled={sync.busy}
-                  onClick={() => void sync.refresh(false, true)}
-                >
-                  立即刷新
-                </button>
-                <button onClick={sync.stop}>解除关联</button>
-              </>
-            ) : (
-              <button
-                disabled={sync.busy || !window.riftlens}
-                className="primary"
-                onClick={() => void sync.refresh(true)}
-              >
-                关联汇总档
-              </button>
-            )}
-          </div>
-        </section>
       </div>
       <footer>
-        退出应用后自动停止。切换数据来源、打开已保存档案或保存当前快照时，将停止跟踪原文件。单次导入仍可使用右上角「导入战绩」。
+        关闭应用、切换数据源或保存当前快照后停止大厅同步。断开连接会保留已读取的列表，可在「本地档案」清除。
       </footer>
     </div>
   )

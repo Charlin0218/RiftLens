@@ -8,7 +8,7 @@ import { Connections, stateText } from './Connections.tsx'
 import {
   readFileInBackground,
   useGame,
-  useArchiveSync,
+  useLobbySync,
   type SourceBridge,
 } from './sources.ts'
 import { parseSaved, type Match } from './review.ts'
@@ -19,7 +19,7 @@ type Entry = { id: string; count: number }
 type Source = {
   matches: Match[]
   id: string | null
-  kind: '演示数据' | '临时导入' | '本地档案'
+  kind: '演示数据' | '临时导入' | '本地档案' | '大厅快照'
 }
 declare global {
   interface Window {
@@ -134,7 +134,7 @@ function Workspace({
           <button
             onClick={() => {
               setChampion(0)
-                setQueue('')
+              setQueue('')
               setResult('全部')
             }}
           >
@@ -158,21 +158,22 @@ function App() {
   const [problem, setProblem] = useState('')
   const bridge = window.riftlens
   const game = useGame()
-  const sync = useArchiveSync((data, first) => {
-    setSource({ matches: data.matches, id: data.id, kind: '临时导入' })
+  const sync = useLobbySync((data, first) => {
+    setSource({ matches: data.matches, id: data.id, kind: '大厅快照' })
     if (first) {
       setRevision((value) => value + 1)
       setInitial(0)
     }
-    setMessage(
-      '已读取 ' +
-        data.matches.length +
-        ' 局，最新一局 ' +
-        hero(data.matches[0]) +
-        ' · ' +
-        date(data.matches[0]) +
-        '。本次仅在内存中查看。',
-    )
+    if (first)
+      setMessage(
+        '已读取 ' +
+          data.matches.length +
+          ' 局，最新一局 ' +
+          hero(data.matches[0]) +
+          ' · ' +
+          date(data.matches[0]) +
+          '。本次仅在内存中查看。',
+      )
     setProblem('')
   })
   useEffect(() => {
@@ -213,7 +214,7 @@ function App() {
   }
   function importFile(file: File) {
     return execute(
-      '导入失败。请选择含本人有效战绩的 Buddy v1 汇总档，原列表已保留。',
+      '导入失败。请选择含本人有效战绩的 v1 JSON 文件，原列表已保留。',
       async () => {
         if (file.size > 50 * 1024 * 1024)
           throw new RangeError('文件超过 50 MB。')
@@ -296,14 +297,16 @@ function App() {
           ))}
         </nav>
         <small>
-          {sync.link ? '跟踪中' : source.kind}
+          {sync.link ? sync.link.server + ' 大厅' : source.kind}
           {source.id ? ' · ' + shortId(source.id) : ''}
         </small>
-        {source.kind === '临时导入' && source.id && bridge && (
-          <button disabled={busy} onClick={() => access(source.id!, true)}>
-            保存到本机
-          </button>
-        )}
+        {['临时导入', '大厅快照'].includes(source.kind) &&
+          source.id &&
+          bridge && (
+            <button disabled={busy} onClick={() => access(source.id!, true)}>
+              保存到本机
+            </button>
+          )}
         <label
           className="primary"
           tabIndex={0}
@@ -335,7 +338,7 @@ function App() {
             {game.enabled && (sync.link || sync.error) ? '　/　' : ''}
             {sync.error ||
               (sync.link
-                ? '战绩跟踪中 · ' + source.matches.length + ' 局'
+                ? '大厅同步中 · ' + source.matches.length + ' 局'
                 : '')}
           </small>
           <button disabled={busy} onClick={() => changePage('连接与同步')}>
@@ -376,8 +379,8 @@ function App() {
           <section>
             <h2>战绩来源</h2>
             <p>
-              在 LeagueBuddy 用户目录的 db 文件夹中，选择 lol-matches-*.json
-              汇总档。仅解析本人对局，不保存其他玩家信息。每次导入默认只在内存中查看。
+              进入「连接与同步」连接国服大厅，或用右上角的「导入战绩」打开旧版
+              JSON 文件。仅解析本人对局，默认只在内存中查看。
             </p>
             <p>
               {bridge
@@ -448,8 +451,8 @@ function App() {
             ))}
           </section>
           <footer>
-            RiftLens v0.2.0 ·
-            默认离线，可在「连接与同步」开启本机对局检测和汇总档跟踪。
+            RiftLens v0.2.1 ·
+            默认离线，可在「连接与同步」开启国服大厅同步和本机对局检测。
             <p>英雄名和默认原画来自 Riot Data Dragon。</p>RiftLens is not
             endorsed by Riot Games and does not reflect the views or opinions of
             Riot Games or anyone officially involved in producing or managing

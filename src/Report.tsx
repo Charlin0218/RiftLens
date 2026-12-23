@@ -106,7 +106,7 @@ function ReportContent({
             </div>
           ))}
         </div>
-        <small>横线表示汇总档未提供该项数据。</small>
+        <small>横线表示本局未提供该项数据。</small>
       </details>
       <section className="coach">
         <div className="line">
@@ -137,7 +137,7 @@ function ReportContent({
           <summary>查看依据</summary>
           <p>
             按开局时间取本局之前最多 20
-            场同英雄、同队列的对局，缺失值不参与对应均值。参团率来自存档，每分钟补刀按补刀数除以游戏分钟数计算。仅有结算数据，无法判断具体团战经过或胜负原因。
+            场同英雄、同队列的对局，缺失值不参与对应均值。参团率按完整队伍数据计算或取自导入记录，每分钟补刀按补刀数除以游戏分钟数计算。仅有结算数据，无法判断具体团战经过或胜负原因。
           </p>
           {history.map((row) => (
             <div className="history" key={row.gameId}>

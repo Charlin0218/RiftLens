@@ -1,16 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 
+import type { readLobby } from '../desktop/lobby.cts'
+import { parseSaved } from './review.ts'
 import type { checkGame } from '../desktop/live.cts'
 import type { ImportResult } from './import.worker.ts'
 
 type Check = Awaited<ReturnType<typeof checkGame>>
-type Snapshot = { version: string; text: string }
+type LobbyResult = Awaited<ReturnType<typeof readLobby>>
 export type SourceBridge = {
   status: () => Promise<Check>
-  chooseArchive: () => Promise<Snapshot | null>
-  readArchive: (version?: string) => Promise<Snapshot | null>
-  onArchiveTick: (refresh: () => void) => () => void
-  stopArchive: () => Promise<void>
+  connectLobby: () => Promise<LobbyResult>
+  refreshLobby: () => Promise<LobbyResult>
+  onLobbyTick: (refresh: () => void) => () => void
+  stopLobby: () => Promise<void>
 }
 
 export async function readFileInBackground(file: File) {
@@ -75,15 +77,30 @@ export function useGame() {
   }
 }
 
+const errors = {
+  offline:
+    '未找到大厅。请先启动英雄联盟并登录大区，确认两个程序使用相同的 Windows 用户。',
+  login: '请登录国服并等待大厅加载完成。',
+  empty: '大厅暂未返回战绩，结算可能尚未同步。',
+  invalid: '没有可核实的本人对局，请在客户端检查战绩是否已加载。',
+  region: '无法确认大区，未载入战绩。',
+  format: '大厅返回的数据格式不兼容，未载入战绩。',
+  denied: '客户端拒绝访问，已停止同步。请检查大厅登录状态。',
+  changed: '账号或大区已改变，已停止同步。原战绩保留，请确认后重新连接。',
+  limited: '请求较频繁，请稍后重试。',
+  missing: '当前客户端未提供近期战绩，请检查版本。',
+  timeout: '大厅响应超时，请稍后重试。',
+  certificate: '本机大厅证书校验失败，已停止同步。',
+  unavailable: '大厅暂不可用，请检查客户端状态。',
+}
 type Link = {
   id: string
-  version: string
+  server: string
   updated: number
-  checked: number
   skipped: number
+  count: number
 }
-
-export function useArchiveSync(
+export function useLobbySync(
   apply: (data: ImportResult, first: boolean) => void,
 ) {
   const [link, setLink] = useState<Link | null>(null)
@@ -95,59 +112,53 @@ export function useArchiveSync(
     generation.current++
     setLink(null)
     setError('')
-    void window.riftlens
-      ?.stopArchive()
-      .catch((reason) => console.warn('解除文件关联失败', reason.name))
+    void window.riftlens?.stopLobby().catch((reason) => {
+      console.warn('断开大厅失败', reason.name)
+      setError('断开失败，请退出应用后重试。')
+    })
   }
-  async function refresh(first = false, force = false) {
+  async function refresh(manual = true) {
     const bridge = window.riftlens
-    if (!bridge || pending.current || (!first && !link)) return
+    if (!bridge || pending.current || (!link && !manual)) return
     pending.current = true
     setBusy(true)
     const request = generation.current
     try {
-      const file = first
-        ? await bridge.chooseArchive()
-        : await bridge.readArchive(force ? undefined : link?.version)
+      const result = await (link
+        ? bridge.refreshLobby()
+        : bridge.connectLobby())
       if (request !== generation.current) return
-      if (!file) {
-        if (!first && link) {
-          setLink({ ...link, checked: Date.now() })
-          setError('')
-        }
+      if (result.state !== 'ready') {
+        if (['changed', 'denied', 'certificate'].includes(result.state)) stop()
+        setError(errors[result.state])
         return
       }
-      const data = await readFileInBackground(
-        new File([file.text], 'archive.json'),
-      )
-      if (request !== generation.current) return
-      if (!data.id || (link && link.id !== data.id)) {
+      if (link && result.id !== link.id) {
         stop()
-        setError('大区或账号不匹配，已解除关联。请核对汇总档，原战绩保留。')
+        setError(errors.changed)
         return
       }
-      const now = Date.now()
-      apply(data, first)
+      const matches = parseSaved(result.matches)
+      apply(
+        { matches, id: result.id, skipped: result.skipped, truncated: false },
+        !link,
+      )
       setLink({
-        id: data.id,
-        version: file.version,
-        updated: now,
-        checked: now,
-        skipped: data.skipped,
+        id: result.id,
+        server: result.server,
+        updated: Date.now(),
+        skipped: result.skipped,
+        count: matches.length,
       })
       setError('')
     } catch (reason) {
       if (request !== generation.current) return
       console.warn(
-        '战绩同步失败',
+        '大厅同步失败',
         reason instanceof Error ? reason.name : '未知错误',
       )
-      if (first) stop()
-      setError(
-        first
-          ? '无法载入。请选择 50 MB 内、包含大区和本人战绩的 Buddy v1 汇总档。'
-          : '文件暂不可用或数据不完整，已保留上次结果。稍后自动重试。',
-      )
+      stop()
+      setError('战绩校验或通信失败，已停止同步。原战绩保留。')
     } finally {
       pending.current = false
       setBusy(false)
@@ -155,7 +166,7 @@ export function useArchiveSync(
   }
   useEffect(() => {
     if (!link || busy) return
-    return window.riftlens?.onArchiveTick(() => void refresh())
+    return window.riftlens?.onLobbyTick(() => void refresh(false))
   }, [link, busy])
   return { link, error, busy, stop, refresh }
 }
