@@ -1,0 +1,138 @@
+import assert from 'node:assert/strict'
+import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import test from 'node:test'
+
+import {
+  clientFolder,
+  discoveryIssue,
+  LobbyConnection,
+  runningFolder,
+} from '../desktop-build/connection.cjs'
+
+const missing = () =>
+  new Error('Could not connect to the League of Legends client.', {
+    cause: new Error("Could not find process 'LeagueClientUx'."),
+  })
+const signal = new AbortController().signal
+
+async function fixture() {
+  const root = await mkdtemp(join(tmpdir(), 'riftlens-连接测试-'))
+  const directory = join(root, 'LeagueClient')
+  await mkdir(directory)
+  await writeFile(join(directory, 'LeagueClient.exe'), 'fake')
+  return { root, directory }
+}
+
+test('区分未启动、系统查询失败、权限不够、进程已存在和未知初始化异常', () => {
+  assert.equal(discoveryIssue(missing()), 'offline')
+  for (const [source, expected] of [
+    [new Error('Could not retrieve LeagueClientUx process ids.'), 'discovery'],
+    [
+      new Error('Could not retrieve command line of process with PID 111.'),
+      'clientAccess',
+    ],
+    [Object.assign(new Error('hidden'), { code: 'EACCES' }), 'permission'],
+    [new Error('Lockfile does not have the expected schema.'), 'folderFormat'],
+    [new Error('other'), 'connectError'],
+  ])
+    assert.equal(
+      discoveryIssue(new Error('wrapper', { cause: source })),
+      expected,
+    )
+})
+
+test('仅接受两个客户端程序，支持中文路径与空格，多目录不猜测', () => {
+  const root = 'D:\\腾讯游戏\\League of Legends\\LeagueClient'
+  assert.equal(
+    runningFolder(
+      root + '\\LeagueClientUx.exe\r\n' + root + '\\LeagueClient.exe',
+    ),
+    root,
+  )
+  assert.equal(runningFolder(root + '\\Launcher.exe'), undefined)
+  assert.throws(
+    () =>
+      runningFolder(root + '\\LeagueClient.exe\nC:\\other\\LeagueClientUx.exe'),
+    (error) => discoveryIssue(error) === 'multiple',
+  )
+})
+
+test('游戏根目录和客户端子目录均可选，空文件夹、未启动及超大文件不连接', async () => {
+  const { root, directory } = await fixture()
+  await assert.rejects(
+    clientFolder(join(root, 'unknown')),
+    (error) => discoveryIssue(error) === 'folderInvalid',
+  )
+  await assert.rejects(
+    clientFolder(root),
+    (error) => discoveryIssue(error) === 'folderInactive',
+  )
+  await writeFile(join(directory, 'lockfile'), Buffer.alloc(9000))
+  await assert.rejects(
+    clientFolder(root),
+    (error) => discoveryIssue(error) === 'folderInactive',
+  )
+  await writeFile(join(directory, 'lockfile'), 'fixture')
+  assert.equal(await clientFolder(root), directory)
+  assert.equal(await clientFolder(directory), directory)
+})
+
+test('进程发现失败后回退到 SDK 目录模式，本次连接后续请求固定使用同一目录', async () => {
+  const { root, directory } = await fixture()
+  await writeFile(join(directory, 'lockfile'), 'fixture')
+  const calls = []
+  const client = {
+    connect: async (options) => {
+      calls.push(options.authenticationStrategy)
+      if (options.authenticationStrategy === 'process') throw missing()
+      assert.equal(options.lockfile, join(directory, 'lockfile'))
+      assert.equal(options.useWebSocket, false)
+      assert.ok(!('certificate' in options))
+    },
+  }
+  const connection = new LobbyConnection(undefined, async () => root)
+  await connection.connect(client, signal)
+  await connection.connect(client, signal)
+  assert.ok(connection.viaFolder)
+  assert.deepEqual(calls, ['process', 'lockfile', 'lockfile'])
+})
+
+test('权限错误或取消时不会尝试其他方式，正常连接不额外查询', async () => {
+  const deny = Object.assign(new Error('denied'), { code: 'EPERM' })
+  const connection = new LobbyConnection(undefined, async () =>
+    assert.fail('不应尝试目录定位'),
+  )
+  await assert.rejects(
+    connection.connect(
+      {
+        connect: async () => {
+          throw deny
+        },
+      },
+      signal,
+    ),
+    { code: 'EPERM' },
+  )
+  await assert.rejects(
+    connection.connect(
+      { connect: async () => assert.fail('已取消') },
+      AbortSignal.abort(),
+    ),
+    { name: 'AbortError' },
+  )
+  await connection.connect({ connect: async () => {} }, signal)
+  assert.equal(connection.viaFolder, false)
+  await assert.rejects(
+    connection.connect(
+      {
+        connect: async () => {
+          throw missing()
+        },
+      },
+      signal,
+    ),
+    (error) => discoveryIssue(error) === 'offline',
+  )
+})

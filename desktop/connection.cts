@@ -1,0 +1,190 @@
+import { execFile } from 'node:child_process'
+import { lstat } from 'node:fs/promises'
+import { isAbsolute, join, win32 } from 'node:path'
+import { promisify } from 'node:util'
+
+import type { HasagiClient } from '@hasagi/core'
+
+type FolderIssue =
+  | 'folderInvalid'
+  | 'folderInactive'
+  | 'folderFormat'
+  | 'permission'
+  | 'discovery'
+  | 'multiple'
+class DetectionError extends Error {
+  constructor(
+    readonly issue: FolderIssue,
+    cause?: unknown,
+  ) {
+    super('大厅定位失败 ' + issue, { cause })
+  }
+}
+
+export function discoveryIssue(error: unknown) {
+  let cause = error
+  let issue:
+    'offline' | 'discovery' | 'clientAccess' | 'folderFormat' | 'connectError' =
+    'connectError'
+  for (let depth = 0; depth < 6 && cause instanceof Error; depth++) {
+    if (cause instanceof DetectionError) return cause.issue
+    const code = (cause as NodeJS.ErrnoException).code
+    if (code === 'EPERM' || code === 'EACCES') return 'permission' as const
+    const text = cause.message
+    if (
+      text.startsWith("Could not find process 'LeagueClientUx'") ||
+      text === 'offline'
+    )
+      issue = 'offline'
+    if (
+      text.startsWith('Could not retrieve LeagueClientUx process ids') ||
+      code === 'ENOENT'
+    )
+      issue = 'discovery'
+    if (
+      /^(Could not retrieve command line|Process with PID |Found process with PID )/.test(
+        text,
+      )
+    )
+      issue = 'clientAccess'
+    if (
+      /^(Lockfile does not have|Could not retrieve port and password from lockfile)/.test(
+        text,
+      )
+    )
+      issue = 'folderFormat'
+    cause = cause.cause
+  }
+  return issue
+}
+
+async function isRegular(path: string, limit = Infinity) {
+  try {
+    const file = await lstat(path)
+    return file.isFile() && file.size <= limit
+  } catch (reason) {
+    const code = (reason as NodeJS.ErrnoException).code
+    if (code === 'ENOENT' || code === 'ENOTDIR') return false
+    if (code === 'EPERM' || code === 'EACCES')
+      throw new DetectionError('permission', reason)
+    throw new DetectionError('folderInvalid', reason)
+  }
+}
+
+// Accept a local game root or its LeagueClient directory, never a renderer-provided file.
+export async function clientFolder(root: string) {
+  if (!isAbsolute(root) || /^[\\/]{2}/.test(root))
+    throw new DetectionError('folderInvalid')
+  let installed = false
+  for (const folder of [root, join(root, 'LeagueClient')]) {
+    if (
+      !(await isRegular(join(folder, 'LeagueClient.exe'))) &&
+      !(await isRegular(join(folder, 'LeagueClientUx.exe')))
+    )
+      continue
+    installed = true
+    if (await isRegular(join(folder, 'lockfile'), 8192)) return folder
+  }
+  throw new DetectionError(installed ? 'folderInactive' : 'folderInvalid')
+}
+
+export function runningFolder(output: string) {
+  const folders = new Map<string, string>()
+  for (const line of output.split(/\r?\n/)) {
+    const path = line.trim()
+    if (
+      !win32.isAbsolute(path) ||
+      !/^LeagueClient(Ux)?\.exe$/i.test(win32.basename(path))
+    )
+      continue
+    const folder = win32.dirname(path)
+    folders.set(folder.toLowerCase(), folder)
+  }
+  if (folders.size > 1) throw new DetectionError('multiple')
+  return folders.values().next().value
+}
+
+// Only inspect the two known executable paths in this Windows desktop session.
+async function runningClient(signal: AbortSignal) {
+  if (process.platform !== 'win32') return
+  const ps = win32.join(
+    process.env.SystemRoot ?? 'C:\\Windows',
+    'System32',
+    'WindowsPowerShell',
+    'v1.0',
+    'powershell.exe',
+  )
+  const script = [
+    '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8',
+    '$currentSession = (Get-Process -Id $PID).SessionId',
+    'Get-Process -Name LeagueClient,LeagueClientUx -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $currentSession } | ForEach-Object { $_.Path }',
+    'exit 0',
+  ].join('; ')
+  try {
+    const { stdout } = await promisify(execFile)(
+      ps,
+      ['-NoProfile', '-NonInteractive', '-Command', script],
+      {
+        encoding: 'utf8',
+        windowsHide: true,
+        signal,
+        timeout: 3000,
+        maxBuffer: 16384,
+      },
+    )
+    return runningFolder(stdout)
+  } catch (reason) {
+    signal.throwIfAborted()
+    if (reason instanceof DetectionError) throw reason
+    throw new DetectionError('discovery', reason)
+  }
+}
+
+export class LobbyConnection {
+  private method: 'auto' | 'process' | 'folder' = 'auto'
+  constructor(
+    private directory?: string,
+    private readonly locate = runningClient,
+  ) {
+    if (directory !== undefined) this.method = 'folder'
+  }
+  get viaFolder() {
+    return this.method === 'folder'
+  }
+
+  async connect(client: Pick<HasagiClient, 'connect'>, signal: AbortSignal) {
+    const options = {
+      useWebSocket: false,
+      readinessCheck: false as const,
+      maxConnectionAttempts: 1,
+    }
+    signal.throwIfAborted()
+    if (this.directory === undefined) {
+      try {
+        await client.connect({ ...options, authenticationStrategy: 'process' })
+        this.method = 'process'
+        return
+      } catch (reason) {
+        signal.throwIfAborted()
+        const issue = discoveryIssue(reason)
+        if (
+          this.method !== 'auto' ||
+          !['offline', 'clientAccess', 'discovery'].includes(issue)
+        )
+          throw reason
+        const found = await this.locate(signal)
+        if (!found) throw reason
+        this.directory = found
+      }
+    }
+    const directory = await clientFolder(this.directory)
+    signal.throwIfAborted()
+    await client.connect({
+      ...options,
+      authenticationStrategy: 'lockfile',
+      lockfile: join(directory, 'lockfile'),
+    })
+    this.directory = directory
+    this.method = 'folder'
+  }
+}
