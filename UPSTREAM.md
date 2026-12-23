@@ -34,6 +34,8 @@ v0.2.7 首次连接优先使用 SDK 进程识别。识别失败时，仅在本�
 
 找到唯一目录时可自动改用 SDK 的目录连接方式。手动选择仅通过主进程原生文件夹对话框，渲染层不接收路径或原始连接信息。首次连接时允许在根目录文件格式不兼容后检查 LeagueClient 子目录。同步、详情、提醒和已启用的操作沿用已确定的目录，断开后清除。只读初始连接可重试，自动操作不会因此重放。
 
+v0.2.8 参考 Akari [更新候选列表](https://github.com/LeagueAkari/LeagueAkari/blob/47fe03d1d05299901276ca87f0cf0cb9a6819cb6/src/main/shards/league-client-ux/index.ts#L101-L118)和[自动连接时判断唯一候选](https://github.com/LeagueAkari/LeagueAkari/blob/47fe03d1d05299901276ca87f0cf0cb9a6819cb6/src/main/shards/league-client/connection-controller.ts#L202-L237)的设计。RiftLens 仍由 Hasagi 负责连接，不引用 Akari 原生模块或其会话。自动连接遇到空文件会复核大小，若仍为空，下一轮重新发现进程和目录。目录定位时记录当前 Windows 会话中大厅界面进程的数量分组，不能据此推断可连接的实例数量。若进程识别一直失败且连接文件始终为空，仍无法读取战绩。
+
 主进程用 [Hasagi Core](https://github.com/dysolix/hasagi-core) 0.10.2 连接本机已登录的 League Client。只有用户点击连接后才启动。使用回环 HTTPS，关闭代理、重定向和事件订阅，使用 Riot 根证书校验。每轮完成后释放客户端，不记录连接凭据。默认只发送 GET。渲染层不能指定请求地址、动作编号和玩家。
 
 - `/lol-summoner/v1/current-summoner` 用于读取前后核对本人身份。
