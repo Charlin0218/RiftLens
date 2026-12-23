@@ -1,7 +1,5 @@
-import { HasagiClient } from '@hasagi/core'
-
 import type { Move } from './decisions.cjs'
-import { discoveryIssue, LobbyConnection } from './connection.cjs'
+import { LobbyError, type LobbyProvider } from './lobby-provider.cjs'
 import type { Trace } from './diagnostics.cjs'
 import {
   addParticipation,
@@ -17,16 +15,7 @@ const HISTORY = '/lol-match-history/v1/products/lol/'
 export type Read = (url: string) => Promise<unknown>
 export type Submit = (move: Move) => Promise<void>
 function failure(reason: unknown) {
-  const { errorCode, statusCode } = (reason ?? {}) as {
-    errorCode?: string
-    statusCode?: number
-  }
-  if (/TIMEOUT|TIMEDOUT|ECONNABORTED/.test(errorCode ?? '')) return 'timeout'
-  if (/CERT|TLS|SSL|ISSUER|VERIFY/.test(errorCode ?? '')) return 'certificate'
-  if (statusCode === 401 || statusCode === 403) return 'denied'
-  if (statusCode === 429) return 'limited'
-  if (statusCode === 404) return 'missing'
-  return 'unavailable'
+  return reason instanceof LobbyError ? reason.issue : 'unavailable'
 }
 
 export type Board = NonNullable<ReturnType<typeof scoreboard>>
@@ -98,11 +87,11 @@ export async function loadTeams(read: Read, selection: Selection) {
     : ({ state: 'incomplete' } as const)
 }
 
-export type LobbySelection = Selection & { connection?: LobbyConnection }
+export type LobbySelection = Selection & { connection: LobbyProvider }
 export async function readLobby(
   signal: AbortSignal,
+  connection: LobbyProvider,
   remember?: Remember,
-  connection = new LobbyConnection(),
   trace?: Trace,
 ) {
   trace?.('attempt', 'begin')
@@ -202,81 +191,49 @@ export function readFlow(
   )
 }
 
-function command(move: Move) {
-  switch (move.kind) {
-    case 'accept':
-      return { method: 'post', url: '/lol-matchmaking/v1/ready-check/accept' }
-    case 'playAgain':
-      return { method: 'post', url: '/lol-lobby/v2/play-again' }
-    case 'pick':
-    case 'ban':
-      return {
-        method: 'patch',
-        url: '/lol-champ-select/v1/session/actions/' + move.id,
-        data: { type: move.kind, championId: move.championId, completed: true },
-      }
-  }
-}
-
 export async function withLobby<Result>(
   signal: AbortSignal,
   load: (read: Read, submit: Submit) => Promise<Result>,
-  connection = new LobbyConnection(),
+  provider: LobbyProvider,
   trace?: Trace,
 ) {
-  const client = new HasagiClient()
-  const disconnect = () => client.disconnect()
   signal.throwIfAborted()
+  const session = provider.createSession(signal)
+  let isClosed = false
+  function disconnect() {
+    if (isClosed) return
+    isClosed = true
+    session.disconnect()
+  }
   signal.addEventListener('abort', disconnect, { once: true })
   let phase: 'connect' | 'profile' | 'history' | 'submit' = 'connect'
   try {
-    await connection.connect(client, signal, trace)
+    await session.connect(trace)
     signal.throwIfAborted()
     phase = 'profile'
+    const read: Read = async (url) => {
+      signal.throwIfAborted()
+      if (url !== CURRENT) phase = 'history'
+      return session.read(url)
+    }
     const submit: Submit = async (move) => {
       signal.throwIfAborted()
       phase = 'submit'
-      await client.request({
-        ...command(move),
-        signal,
-        timeout: 2200,
-        proxy: false,
-        maxRedirects: 0,
-        maxContentLength: 1024 * 1024,
-        retryOptions: { maxRetries: 0 },
-      })
+      await session.submit(move)
     }
-    return await load(async (url) => {
-      signal.throwIfAborted()
-      if (url !== CURRENT) phase = 'history'
-      return client.request({
-        method: 'get',
-        url,
-        signal,
-        proxy: false,
-        maxRedirects: 0,
-        timeout: 6000,
-        maxContentLength: 8 * 1024 * 1024,
-      })
-    }, submit)
+    const result = await load(read, submit)
+    signal.throwIfAborted()
+    return result
   } catch (reason) {
-    const failureState = failure(reason)
-    const state =
-      phase === 'connect' && failureState === 'unavailable'
-        ? discoveryIssue(reason)
-        : failureState
-    console.warn('大厅请求失败', phase, state)
     if (signal.aborted) return { state: 'timeout' } as const
-    if (
-      phase === 'profile' &&
-      state === 'unavailable' &&
-      ['ECONNREFUSED', 'ECONNRESET'].includes(
-        (reason as { errorCode?: string })?.errorCode ?? '',
-      )
-    )
-      return { state: 'unreachable', disconnect: true } as const
+    const state = failure(reason)
+    console.warn('大厅请求失败', phase, state)
     if (phase === 'profile' && state === 'missing')
       return { state: 'login' } as const
+    if (state === 'unreachable') {
+      if (phase === 'profile') return { state, disconnect: true } as const
+      return { state: 'unavailable' } as const
+    }
     if (state === 'unavailable') return { state } as const
     return {
       state,

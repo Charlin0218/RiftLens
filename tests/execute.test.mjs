@@ -6,6 +6,7 @@ import { HasagiClient } from '@hasagi/core'
 
 import { actionCycle, startActions } from '../desktop-build/execute.cjs'
 import { historyFor, profile } from '../desktop-build/history.cjs'
+import { createHasagiProvider } from '../desktop-build/hasagi.cjs'
 import { withLobby } from '../desktop-build/lobby.cjs'
 import { game, history, profile as user } from './lobby.fixture.mjs'
 
@@ -82,8 +83,13 @@ test('真实请求路径和参数，延时接受、禁用、选用、赛后回�
     (options) => actions.push(options),
   )
   const cycle = actionCycle(selection, plan, () => time)
+  const provider = createHasagiProvider()
   const tick = async () => {
-    const result = await withLobby(new AbortController().signal, cycle)
+    const result = await withLobby(
+      new AbortController().signal,
+      cycle,
+      provider,
+    )
     assert.equal(result.state, 'ready')
   }
   await tick()
@@ -211,8 +217,10 @@ test('停止会中断在途读取，写入结果不明时停止且不重试', as
     },
   )
   const launch = () =>
-    startActions(selection, { ...plan, delay: 0 }, (value) =>
-      messages.push(value),
+    startActions(
+      { ...selection, connection: createHasagiProvider() },
+      { ...plan, delay: 0 },
+      (value) => messages.push(value),
     )
   stop = launch()
   await setImmediate()

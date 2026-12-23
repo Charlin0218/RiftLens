@@ -5,6 +5,7 @@ import test from 'node:test'
 
 import { RIOT_GAMES_CERTIFICATE } from '@hasagi/core'
 
+import { LobbyError } from '../desktop-build/lobby-provider.cjs'
 import { historyFor, profile } from '../desktop-build/history.cjs'
 import { loadHistory } from '../desktop-build/lobby.cjs'
 import { game, history, profile as user } from './lobby.fixture.mjs'
@@ -144,8 +145,7 @@ test('读取中切号不返回战绩，未登录时不请求历史', async () =>
 test('仅当当前玩家接口不存在时尝试本人路径，拒绝访问不重试', async () => {
   const result = await loadHistory(async (path) => {
     if (path === current) return user
-    if (path === summary)
-      throw Object.assign(new Error('missing'), { statusCode: 404 })
+    if (path === summary) throw new LobbyError('missing')
     assert.equal(
       path,
       '/lol-match-history/v1/products/lol/' +
@@ -160,7 +160,7 @@ test('仅当当前玩家接口不存在时尝试本人路径，拒绝访问不�
     loadHistory(async (path) => {
       calls++
       if (path === current) return user
-      throw Object.assign(new Error('denied'), { statusCode: 403 })
+      throw new LobbyError('denied')
     }),
     /denied/,
   )

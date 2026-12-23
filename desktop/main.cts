@@ -2,7 +2,12 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { app, BrowserWindow, dialog, ipcMain } from 'electron'
 
-import { LobbyConnection, waitForLobby } from './connection.cjs'
+import { createHasagiProvider } from './hasagi.cjs'
+import {
+  waitForLobby,
+  type LobbyProvider,
+  type LobbyProviderFactory,
+} from './lobby-provider.cjs'
 import {
   readLobby,
   readTeams,
@@ -15,10 +20,14 @@ import { parsePlan } from './decisions.cjs'
 import { startActions } from './execute.cjs'
 import { Diagnostics, saveReport } from './diagnostics.cjs'
 
-function registerSources(window: BrowserWindow, log: Diagnostics) {
+function registerSources(
+  window: BrowserWindow,
+  log: Diagnostics,
+  createProvider: LobbyProviderFactory,
+) {
   let active: AbortController | undefined
   let linkedId: string | undefined
-  let connection: LobbyConnection | undefined
+  let connection: LobbyProvider | undefined
   let recent = new Map<string, LobbySelection>()
   const boards = new Map<string, { board: Board; until: number }>()
   function remember(gameId: string, board: Board) {
@@ -183,16 +192,16 @@ function registerSources(window: BrowserWindow, log: Diagnostics) {
         trace('picker', 'ok')
         folder = result.filePaths[0]
       }
-      const target = connection ?? new LobbyConnection(folder)
+      const target = connection ?? createProvider(folder)
       deadline = setTimeout(() => controller.abort(), 16000)
       const readHistory = () =>
         readLobby(
           signal,
+          target,
           (gameId, board) => {
             if (active === controller && !signal.aborted)
               remember(gameId, board)
           },
-          target,
           trace,
         )
       const result = await Promise.race([
@@ -416,7 +425,7 @@ function launch() {
       )
       const diagnostics = new Diagnostics()
       registerLibrary(mainWindow, diagnostics)
-      registerSources(mainWindow, diagnostics)
+      registerSources(mainWindow, diagnostics, createHasagiProvider)
       ipcMain.handle('review:focus', (event, input) => {
         if (event.senderFrame !== mainWindow.webContents.mainFrame)
           throw new Error('非法窗口')

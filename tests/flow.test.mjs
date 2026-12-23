@@ -3,6 +3,7 @@ import { setImmediate } from 'node:timers/promises'
 import test from 'node:test'
 
 import { observeFlow } from '../desktop-build/flow.cjs'
+import { LobbyError } from '../desktop-build/lobby-provider.cjs'
 import { historyFor, profile } from '../desktop-build/history.cjs'
 import { loadFlow } from '../desktop-build/lobby.cjs'
 import { game, history, profile as user } from './lobby.fixture.mjs'
@@ -62,7 +63,7 @@ test('只传递允许的阶段和当前英雄，未启用预设不读取英雄',
 })
 test('切号或过期不再展示预设，缺少英雄接口仍保留阶段', async () => {
   const changed = { ...user, puuid: 'other' }
-  const missing = Object.assign(new Error('missing'), { statusCode: 404 })
+  const missing = new LobbyError('missing')
   assert.equal(
     (await loadFlow(scripted([current, changed]), selection, true)).state,
     'changed',
