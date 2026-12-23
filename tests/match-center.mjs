@@ -85,6 +85,11 @@ async function checkKeys(page, row) {
 
 async function checkSize(page, width, height) {
   await page.setViewportSize({ width, height })
+  assert.equal(await page.locator('.match-profile').isVisible(), width >= 1180)
+  assert.equal(
+    await page.locator('.roster-name').first().isVisible(),
+    width >= 1000,
+  )
   const fits = await page.evaluate(
     () =>
       document.body.scrollWidth <= innerWidth &&
@@ -114,6 +119,16 @@ export async function verifyMatchCenter(page) {
         .length,
   )
   assert.ok(visible >= 5)
+  await page.setViewportSize({ width: 1234, height: 790 })
+  assert.ok(
+    await rows
+      .nth(4)
+      .evaluate(
+        (row) =>
+          row.parentElement.getBoundingClientRect().bottom <= innerHeight,
+      ),
+  )
+  await page.setViewportSize({ width: 1250, height: 830 })
   if (process.env.RIFTLENS_SCREEN)
     await page.screenshot({ path: process.env.RIFTLENS_SCREEN, scale: 'css' })
 
@@ -142,7 +157,62 @@ export async function verifyMatchCenter(page) {
   }
   await rows.first().click()
   await checkSize(page, 920, 660)
+  await checkSize(page, 980, 680)
+  await checkSize(page, 1000, 720)
   await checkSize(page, 1180, 750)
+  await checkSize(page, 1440, 900)
   await checkSize(page, 1250, 830)
   await page.getByRole('tab', { name: '个人复盘' }).click()
+}
+
+export async function verifyLongList(page) {
+  const data = { version: 1, puuid: 'mock-player', games: {}, participants: {} }
+  for (let i = 1; i <= 100; i++) {
+    data.games[i] = {
+      gameId: i,
+      creation: 1700000000000 + i * 60000,
+      durationSec: 1500,
+      queueId: 420,
+    }
+    data.participants[i] = [
+      {
+        puuid: data.puuid,
+        championId: i % 2 ? 64 : 103,
+        kills: i % 10,
+        deaths: 0,
+        assists: 10,
+        cs: 0,
+        win: !!(i % 2),
+      },
+    ]
+  }
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'archive.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(data)),
+  })
+  await page.getByText(/已载入 100 局/).waitFor()
+  const rows = page.locator('.match-row')
+  assert.equal(await rows.count(), 100)
+  await rows.nth(58).click()
+  await page.getByRole('tab', { name: '个人复盘' }).click()
+  const target = rows.nth(59)
+  await target.evaluate((element) =>
+    element.scrollIntoView({ block: 'center' }),
+  )
+  const before = await target.boundingBox()
+  await target.click()
+  const after = await target.boundingBox()
+  const shift = Math.abs(before.y - after.y)
+  assert.ok(shift < 1, 'target row moved by ' + shift + 'px')
+  assert.equal(await page.locator('.match-detail').count(), 1)
+  assert.equal(await target.getAttribute('aria-expanded'), 'true')
+  assert.equal(await target.locator('.participation').innerText(), '—')
+  await page.getByLabel('英雄筛选').selectOption('64')
+  assert.equal(await rows.count(), 50)
+  assert.equal(await page.locator('.match-detail').count(), 1)
+  await page.getByLabel('英雄筛选').selectOption('103')
+  assert.equal(await page.locator('.match-detail').count(), 0)
+  assert.equal(await page.locator('.mvp-mini').count(), 0)
+  console.log('100 games, row 59 → 60 moved ' + shift + 'px')
 }

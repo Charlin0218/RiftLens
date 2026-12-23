@@ -237,6 +237,20 @@ main.match-center {
 .match-center .empty {
   text-align: center;
 }
+@media (max-height: 819px) {
+  main.match-center {
+    margin-top: 9px;
+  }
+  .match-overview {
+    height: 80px;
+  }
+  .match-list-heading {
+    margin: 8px 0 7px;
+  }
+  .match-list {
+    gap: 7px;
+  }
+}
 @media (max-width: 1179px) {
   main.match-center {
     grid-template-columns: minmax(0, 1fr);

@@ -12,7 +12,7 @@ import { checkAutomation } from './automation.mjs'
 import { verifyConnections } from './connections.mjs'
 import { checkDiagnostics } from './diagnostics.mjs'
 import { checkFolder } from './folder.mjs'
-import { verifyMatchCenter } from './match-center.mjs'
+import { verifyLongList, verifyMatchCenter } from './match-center.mjs'
 import { verifyRosters } from './rosters.mjs'
 
 async function withWindow(directory, verify) {
@@ -156,6 +156,7 @@ async function verifyDesktop() {
       await page.getByText(/已删除本地档案/).waitFor()
       assert.equal(await page.locator('.entry').count(), 0)
     })
+    await withWindow(directory, verifyLongList)
     await withWindow(directory, verifyRosters)
     await withWindow(directory, checkAutomation)
     await withWindow(directory, checkActions)

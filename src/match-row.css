@@ -191,7 +191,7 @@
   transform: translateY(2px) rotate(225deg);
   color: var(--mint);
 }
-@container results (max-width:930px) {
+@media (max-width: 999px) {
   .match-row {
     grid-template-columns: 100px 226px 160px minmax(0, 1fr) 12px;
     gap: 12px;
