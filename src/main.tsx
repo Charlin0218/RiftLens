@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 
+import { version } from '../package.json'
 import { date, demo, hero } from './matches.ts'
 import { Automation } from './Automation.tsx'
 import { useAutomation, type FlowBridge } from './useAutomation.ts'
@@ -452,13 +453,16 @@ function App() {
             ))}
           </section>
           <footer>
-            RiftLens v0.2.11 ·
+            RiftLens v{version} ·
             默认离线，可在「连接与同步」开启国服大厅同步和本机对局检测。
-            <p>英雄名和默认原画来自 Riot Data Dragon。</p>RiftLens is not
-            endorsed by Riot Games and does not reflect the views or opinions of
-            Riot Games or anyone officially involved in producing or managing
-            Riot Games properties. Riot Games and all associated properties are
-            trademarks or registered trademarks of Riot Games, Inc.
+            <p>
+              英雄名、原画、头像、装备、技能与符文图标来自 Riot Data Dragon。
+            </p>
+            RiftLens is not endorsed by Riot Games and does not reflect the
+            views or opinions of Riot Games or anyone officially involved in
+            producing or managing Riot Games properties. Riot Games and all
+            associated properties are trademarks or registered trademarks of
+            Riot Games, Inc.
           </footer>
         </div>
       )}
