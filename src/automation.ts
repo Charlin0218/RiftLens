@@ -5,6 +5,7 @@ import {
   getPhaseCalibratedDelayMs,
   resolveChampionPresetKey,
 } from './akari.ts'
+import { browserSchemas } from './browserSchemas.ts'
 import { heroes } from './champions.ts'
 import type { Match } from './review.ts'
 
@@ -51,49 +52,60 @@ export const runes = [
   '先攻',
 ] as const
 export const preferencesKey = 'riftlens.automation.v1'
-const heroId = z
-  .number()
-  .int()
-  .positive()
-  .refine((id) => Object.hasOwn(heroes, id))
-const choices = z
-  .array(heroId)
-  .max(5)
-  .refine((ids) => new Set(ids).size === ids.length)
-const preset = z
-  .object({
-    first: z.enum(spells),
-    second: z.enum(spells),
-    rune: z.enum(runes),
+
+const getSettingsSchemas = browserSchemas(() => {
+  const heroId = z
+    .number()
+    .int()
+    .positive()
+    .refine((id) => Object.hasOwn(heroes, id))
+  const choices = z
+    .array(heroId)
+    .max(5)
+    .refine((ids) => new Set(ids).size === ids.length)
+  const preset = z
+    .object({
+      first: z.enum(spells),
+      second: z.enum(spells),
+      rune: z.enum(runes),
+    })
+    .refine((row) => row.first !== row.second)
+  const profile = z.enum(Object.keys(profiles) as Profile[])
+  const settingsSchema = z.object({
+    profile,
+    reminders: z.object({
+      ready: z.boolean(),
+      select: z.boolean(),
+      reconnect: z.boolean(),
+      review: z.boolean(),
+    }),
+    delay: z.number().int().min(0).max(10),
+    accept: z.boolean(),
+    pick: z.boolean(),
+    ban: z.boolean(),
+    playAgain: z.boolean(),
+    choices: z.partialRecord(
+      profile,
+      z.object({ pick: choices, ban: choices }),
+    ),
+    presets: z.record(
+      z
+        .string()
+        .regex(/^[1-9]\d*$/)
+        .refine((id) => Object.hasOwn(heroes, id)),
+      z.partialRecord(profile, preset),
+    ),
   })
-  .refine((row) => row.first !== row.second)
-const profile = z.enum(Object.keys(profiles) as Profile[])
-const settingsSchema = z.object({
-  profile,
-  reminders: z.object({
-    ready: z.boolean(),
-    select: z.boolean(),
-    reconnect: z.boolean(),
-    review: z.boolean(),
-  }),
-  delay: z.number().int().min(0).max(10),
-  accept: z.boolean(),
-  pick: z.boolean(),
-  ban: z.boolean(),
-  playAgain: z.boolean(),
-  choices: z.partialRecord(profile, z.object({ pick: choices, ban: choices })),
-  presets: z.record(
-    z
-      .string()
-      .regex(/^[1-9]\d*$/)
-      .refine((id) => Object.hasOwn(heroes, id)),
-    z.partialRecord(profile, preset),
-  ),
+  return { settingsSchema, preset }
 })
-export type Settings = z.infer<typeof settingsSchema>
-export type Preset = z.infer<typeof preset>
+
+type SettingsSchemas = ReturnType<typeof getSettingsSchemas>
+export type Settings = z.infer<SettingsSchemas['settingsSchema']>
+export type Preset = z.infer<SettingsSchemas['preset']>
+
 export function readSettings(raw: string | null): Settings {
-  if (raw !== null) return settingsSchema.parse(JSON.parse(raw))
+  if (raw !== null)
+    return getSettingsSchemas().settingsSchema.parse(JSON.parse(raw))
   return {
     profile: 'ranked-middle',
     reminders: { ready: false, select: false, reconnect: false, review: false },
@@ -138,7 +150,7 @@ export function updatedPreset(
   const presets = { ...settings.presets }
   if (Object.keys(slots).length) presets[String(id)] = slots
   else delete presets[String(id)]
-  return settingsSchema.parse({ ...settings, presets })
+  return getSettingsSchemas().settingsSchema.parse({ ...settings, presets })
 }
 export function describePreset(config: Preset) {
   return [config.rune, config.first, config.second].join(' · ')

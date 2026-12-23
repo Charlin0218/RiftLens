@@ -1,64 +1,83 @@
 import { z } from 'zod'
 
-const count = z.number().int().nonnegative()
-const loadoutSchema = z.object({
-  items: z.array(count.nullable()).length(7),
-  spell1Id: count.nullable(),
-  spell2Id: count.nullable(),
-  keystoneId: count.nullable(),
-  secondaryStyleId: count.nullable(),
+import { browserSchemas } from './browserSchemas.ts'
+
+const getArchiveSchemas = browserSchemas(() => {
+  const count = z.number().int().nonnegative()
+  const loadoutSchema = z.object({
+    items: z.array(count.nullable()).length(7),
+    spell1Id: count.nullable(),
+    spell2Id: count.nullable(),
+    keystoneId: count.nullable(),
+    secondaryStyleId: count.nullable(),
+  })
+  const gameSchema = z.object({
+    gameId: z.union([count, z.string().regex(/^\d+$/)]),
+    creation: count.max(8640000000000000),
+    durationSec: count.positive(),
+    queueId: count.nullish(),
+  })
+  const playerSchema = z.object({
+    puuid: z.string().min(1),
+    championId: count.positive(),
+    kills: count,
+    deaths: count,
+    assists: count,
+    win: z.boolean(),
+    cs: count.nullish(),
+    damageDealt: count.nullish(),
+    position: z
+      .enum([
+        'TOP',
+        'JUNGLE',
+        'MIDDLE',
+        'MID',
+        'BOTTOM',
+        'ADC',
+        'UTILITY',
+        'SUPPORT',
+      ])
+      .nullish()
+      .catch(null),
+    level: count.nullish().catch(null),
+    goldEarned: count.nullish().catch(null),
+    visionScore: count.nullish().catch(null),
+    damageTaken: count.nullish().catch(null),
+    damageToTowers: count.nullish().catch(null),
+    loadout: loadoutSchema.optional().catch(undefined),
+    killParticipation: z.number().min(0).max(1).nullish(),
+    remake: z.boolean().optional(),
+    abort: z.boolean().optional(),
+    result: z.enum(['win', 'loss']).optional(),
+  })
+  const storeSchema = z.object({
+    version: z.literal(1).optional(),
+    puuid: z.string().min(1),
+    serverId: z.union([z.string(), count]).nullish(),
+    games: z.record(z.string(), z.unknown()),
+    participants: z.record(z.string(), z.unknown()),
+  })
+
+  return {
+    loadoutSchema,
+    gameSchema,
+    playerSchema,
+    storeSchema,
+    identitySchema: storeSchema.pick({ puuid: true, serverId: true }),
+    savedSchema: z
+      .array(gameSchema.merge(playerSchema.omit({ puuid: true })))
+      .min(1)
+      .max(100),
+  }
 })
-export type Loadout = z.infer<typeof loadoutSchema>
-const gameSchema = z.object({
-  gameId: z.union([count, z.string().regex(/^\d+$/)]),
-  creation: count.max(8640000000000000),
-  durationSec: count.positive(),
-  queueId: count.nullish(),
-})
-const playerSchema = z.object({
-  puuid: z.string().min(1),
-  championId: count.positive(),
-  kills: count,
-  deaths: count,
-  assists: count,
-  win: z.boolean(),
-  cs: count.nullish(),
-  damageDealt: count.nullish(),
-  position: z
-    .enum([
-      'TOP',
-      'JUNGLE',
-      'MIDDLE',
-      'MID',
-      'BOTTOM',
-      'ADC',
-      'UTILITY',
-      'SUPPORT',
-    ])
-    .nullish()
-    .catch(null),
-  level: count.nullish().catch(null),
-  goldEarned: count.nullish().catch(null),
-  visionScore: count.nullish().catch(null),
-  damageTaken: count.nullish().catch(null),
-  damageToTowers: count.nullish().catch(null),
-  loadout: loadoutSchema.optional().catch(undefined),
-  killParticipation: z.number().min(0).max(1).nullish(),
-  remake: z.boolean().optional(),
-  abort: z.boolean().optional(),
-  result: z.enum(['win', 'loss']).optional(),
-})
-const storeSchema = z.object({
-  version: z.literal(1).optional(),
-  puuid: z.string().min(1),
-  serverId: z.union([z.string(), count]).nullish(),
-  games: z.record(z.string(), z.unknown()),
-  participants: z.record(z.string(), z.unknown()),
-})
-export type Match = Omit<z.infer<typeof playerSchema>, 'puuid'> &
-  z.infer<typeof gameSchema>
+
+type ArchiveSchemas = ReturnType<typeof getArchiveSchemas>
+export type Loadout = z.infer<ArchiveSchemas['loadoutSchema']>
+export type Match = Omit<z.infer<ArchiveSchemas['playerSchema']>, 'puuid'> &
+  z.infer<ArchiveSchemas['gameSchema']>
 
 export function readBuddy(input: unknown) {
+  const { storeSchema, gameSchema, playerSchema } = getArchiveSchemas()
   const source = storeSchema.parse(input)
   const matches: Match[] = []
   for (const [key, raw] of Object.entries(source.games)) {
@@ -127,7 +146,7 @@ export function selectedCard(answer: string, size: number) {
 }
 
 export async function archiveId(input: unknown) {
-  const source = storeSchema.pick({ puuid: true, serverId: true }).parse(input)
+  const source = getArchiveSchemas().identitySchema.parse(input)
   if (source.serverId == null || String(source.serverId).trim() === '')
     return null
   const identity = JSON.stringify([String(source.serverId), source.puuid])
@@ -141,8 +160,7 @@ export async function archiveId(input: unknown) {
 }
 
 export function parseSaved(rows: unknown) {
-  const schema = gameSchema.merge(playerSchema.omit({ puuid: true }))
-  return z.array(schema).min(1).max(100).parse(rows)
+  return getArchiveSchemas().savedSchema.parse(rows)
 }
 
 export function priorities(answer: string, size: number) {

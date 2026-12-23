@@ -50,6 +50,16 @@ async function verifyDesktop() {
       server.once('error', reject).listen(0, '127.0.0.1', resolve),
     )
     await withWindow(directory, async (page, app) => {
+      // Register before any renderer module runs, including on a cold start.
+      await page.addInitScript(() => {
+        document.addEventListener('securitypolicyviolation', (event) => {
+          throw new Error(
+            `CSP violation: ${event.effectiveDirective} (${event.blockedURI})`,
+          )
+        })
+      })
+      await page.reload()
+      await page.locator('h1').waitFor()
       await verifyMatchCenter(page)
       await verifyConnections(page, app)
       await page.getByText('数据总览', { exact: true }).click()
