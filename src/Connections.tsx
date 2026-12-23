@@ -1,4 +1,67 @@
-import type { useLobbySync, useGame } from './sources.ts'
+import { useEffect, useState } from 'react'
+
+import type { ExportResult } from '../desktop/diagnostics.cts'
+import type { SourceBridge, useLobbySync, useGame } from './sources.ts'
+
+const exportMessages = {
+  saved: '错误日志已保存到本机。',
+  empty: '暂无日志，请先尝试连接大厅。',
+  cancelled: '已取消导出，记录仍保留。',
+  exists: '文件已存在，请换个文件名再导出。',
+  failed: '导出失败，请检查目录权限和磁盘空间后重试。',
+  invalid: '请使用 .txt 扩展名保存日志。',
+  saving: '正在导出…',
+  idle: '本次运行最近 200 条 · 脱敏 TXT · 不自动上传',
+} satisfies Record<ExportResult | 'saving' | 'idle', string>
+
+function DiagnosticExport({
+  bridge,
+  isSyncing,
+}: {
+  bridge: SourceBridge
+  isSyncing: boolean
+}) {
+  const [status, setStatus] = useState<keyof typeof exportMessages>('idle')
+  useEffect(() => {
+    if (isSyncing)
+      setStatus((previous) => (previous === 'saving' ? previous : 'idle'))
+  }, [isSyncing])
+  async function save() {
+    setStatus('saving')
+    try {
+      setStatus(await bridge.exportDiagnostics())
+    } catch (reason) {
+      console.warn(
+        '导出日志通信失败',
+        reason instanceof Error ? reason.name : '未知错误',
+      )
+      setStatus('failed')
+    }
+  }
+  return (
+    <div className="line diagnostic-export">
+      <small role="status" data-result={status}>
+        {exportMessages[status]}
+      </small>
+      <button onClick={() => void save()} disabled={status === 'saving'}>
+        <svg
+          aria-hidden="true"
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" />
+        </svg>
+        导出错误日志
+      </button>
+    </div>
+  )
+}
 
 type Game = ReturnType<typeof useGame>
 type Sync = ReturnType<typeof useLobbySync>
@@ -35,7 +98,12 @@ export function Connections({
   const link = sync.link
   return (
     <div className="wide sources">
-      <h1>连接与同步</h1>
+      <div className="line sources-heading">
+        <h1>连接与同步</h1>
+        {window.riftlens && (
+          <DiagnosticExport isSyncing={sync.busy} bridge={window.riftlens} />
+        )}
+      </div>
       <p>先在本机登录英雄联盟国服。大厅战绩和对局检测可分别开启。</p>
       {!window.riftlens && (
         <p role="alert">

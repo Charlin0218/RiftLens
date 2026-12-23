@@ -10,6 +10,7 @@ import { _electron } from 'playwright-core'
 import { checkActions } from './actions.mjs'
 import { checkAutomation } from './automation.mjs'
 import { verifyConnections } from './connections.mjs'
+import { checkDiagnostics } from './diagnostics.mjs'
 import { checkFolder } from './folder.mjs'
 
 async function withWindow(directory, verify) {
@@ -201,6 +202,7 @@ async function verifyDesktop() {
     await withWindow(directory, checkAutomation)
     await withWindow(directory, checkActions)
     await withWindow(directory, checkFolder)
+    await withWindow(directory, checkDiagnostics)
     console.log('Electron integration OK')
   } finally {
     server.close()

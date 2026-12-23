@@ -1,3 +1,21 @@
+.sources-heading {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.diagnostic-export button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+.diagnostic-export svg,
+.diagnostic-export [data-result='saved'] {
+  color: var(--mint);
+}
+.diagnostic-export
+  :is([data-result='failed'], [data-result='exists'], [data-result='invalid']) {
+  color: #ffa0a8;
+}
 .connections {
   display: grid;
   grid-template-columns: 1fr 1fr;
