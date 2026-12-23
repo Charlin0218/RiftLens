@@ -144,6 +144,9 @@ export function useLobbySync(
   apply: (data: ImportResult, first: boolean) => void,
 ) {
   const [link, setLink] = useState<Link | null>(null)
+  const [pendingSource, setPendingSource] = useState<
+    'folder' | 'process' | null
+  >(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const pending = useRef(false)
@@ -151,6 +154,7 @@ export function useLobbySync(
   function stop() {
     generation.current++
     setLink(null)
+    setPendingSource(null)
     setError('')
     void window.riftlens?.stopLobby().catch((reason) => {
       console.warn('断开大厅失败', reason.name)
@@ -164,25 +168,46 @@ export function useLobbySync(
     setBusy(true)
     const request = generation.current
     try {
-      const result = await (link
+      const result = await (link || pendingSource
         ? bridge.refreshLobby()
         : pickFolder
           ? bridge.chooseLobbyFolder()
           : bridge.connectLobby())
       if (request !== generation.current || result.state === 'cancelled') return
       if (result.state !== 'ready') {
+        const canRetryHistory =
+          'historyPending' in result && result.historyPending
         if (
           result.state === 'changed' ||
-          ('disconnect' in result && result.disconnect)
+          ('disconnect' in result && result.disconnect) ||
+          (pendingSource && !canRetryHistory)
         )
           stop()
-        if (!link && !pickFolder && 'elevation' in result && result.elevation) {
-          const status = result.state === 'folderEmpty'
-            ? '连接文件仍为 0 字节。'
-            : '没有可用的连接文件。'
-          setError('已检测到大厅，但进程连接未成功。' + status + accessHelp[result.elevation])
+        else if (!link && canRetryHistory)
+          setPendingSource(result.viaFolder ? 'folder' : 'process')
+        if (canRetryHistory && result.state === 'badRequest') {
+          setError(
+            '战绩请求返回 HTTP 400。可先在游戏大厅查看最近对局，再重试战绩。无需重新选择目录。',
+          )
+        } else if (
+          !link &&
+          !pickFolder &&
+          'elevation' in result &&
+          result.elevation
+        ) {
+          const status =
+            result.state === 'folderEmpty'
+              ? '连接文件仍为 0 字节。'
+              : '没有可用的连接文件。'
+          setError(
+            '已检测到大厅，但进程连接未成功。' +
+              status +
+              accessHelp[result.elevation],
+          )
         } else if (result.state === 'folderEmpty' && !link && !pickFolder)
-          setError('进程连接未成功，连接文件复核后仍为 0 字节。无需重复选择目录，可导出错误日志。')
+          setError(
+            '进程连接未成功，连接文件复核后仍为 0 字节。无需重复选择目录，可导出错误日志。',
+          )
         else setError(errors[result.state])
         return
       }
@@ -192,6 +217,7 @@ export function useLobbySync(
         return
       }
       const matches = parseSaved(result.matches)
+      setPendingSource(null)
       apply(
         { matches, id: result.id, skipped: result.skipped, truncated: false },
         !link,
@@ -224,6 +250,7 @@ export function useLobbySync(
   }, [link, busy])
   return {
     link,
+    pendingSource,
     error,
     busy,
     stop,

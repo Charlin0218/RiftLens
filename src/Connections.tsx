@@ -84,6 +84,19 @@ export function stateText(game: Game) {
   if (!game.enabled) return '检测未开启'
   return game.current ? labels[game.current.state] : '检测中…'
 }
+
+function lobbyStatus({ link, busy, pendingSource, error }: Sync) {
+  if (busy)
+    return link || pendingSource
+      ? '正在同步战绩…'
+      : '正在识别大厅，未就绪时将自动重试…'
+  if (link)
+    return error
+      ? '战绩刷新失败'
+      : link.server + ' · 已同步 ' + link.count + ' 局'
+  return pendingSource ? '已识别大厅 · 战绩未同步' : '未连接大厅'
+}
+
 export function Connections({
   game,
   sync,
@@ -96,6 +109,7 @@ export function Connections({
   const current = game.current
   const live = current?.state === 'live' ? current : null
   const link = sync.link
+  const hasLobby = !!link || !!sync.pendingSource
   return (
     <div className="wide sources">
       <div className="line sources-heading">
@@ -117,21 +131,18 @@ export function Connections({
             <small>LEAGUE CLIENT</small>
           </div>
           <h3 className={link && !sync.error ? 'active' : ''}>
-            {sync.busy
-              ? link
-                ? '正在读取大厅…'
-                : '正在识别大厅，未就绪时将自动重试…'
-              : link
-                ? sync.error
-                  ? '等待重试'
-                  : link.server + ' · 已同步 ' + link.count + ' 局'
-                : '未连接大厅'}
+            {lobbyStatus(sync)}
           </h3>
           {link ? (
             <p>
               {link.viaFolder ? '游戏目录连接' : '进程连接'} · 上次成功{' '}
               {clock(link.updated)}，跳过 {link.skipped}{' '}
               局。每分钟自动刷新，切换账号或大区后需重新连接。
+            </p>
+          ) : sync.pendingSource ? (
+            <p>
+              {sync.pendingSource === 'folder' ? '游戏目录连接' : '进程连接'} ·
+              已读取本人资料。 同步成功前不会启用大厅自动操作。
             </p>
           ) : !sync.error && !sync.busy ? (
             <p>
@@ -156,9 +167,13 @@ export function Connections({
               className={link ? '' : 'primary'}
               onClick={() => void sync.refresh()}
             >
-              {link ? '立即刷新' : '连接国服大厅'}
+              {link
+                ? '立即刷新'
+                : sync.pendingSource
+                  ? '重试战绩'
+                  : '连接国服大厅'}
             </button>
-            {!link && (
+            {!hasLobby && (
               <button
                 disabled={sync.busy || !window.riftlens}
                 onClick={() => void sync.chooseFolder()}
@@ -166,7 +181,7 @@ export function Connections({
                 选择游戏目录
               </button>
             )}
-            {(link || sync.busy) && (
+            {(hasLobby || sync.busy) && (
               <button onClick={sync.stop}>断开连接</button>
             )}
           </div>

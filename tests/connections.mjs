@@ -30,11 +30,17 @@ export async function verifyConnections(page, app) {
             throw new Error('invalid options')
           if (url === '/lol-summoner/v1/current-summoner') return profile
           const page = '/lol-match-history/v1/products/lol/'
-          if (url === page + profile.puuid + '/matches?begIndex=0&endIndex=19') {
+          if (
+            url ===
+            page + profile.puuid + '/matches?begIndex=0&endIndex=19'
+          ) {
             if (historyError === 'none') return data
             throw Object.assign(new Error('synthetic'), { statusCode: 400 })
           }
-          if (url === page + 'current-summoner/matches' && historyError !== 'none') {
+          if (
+            url === page + 'current-summoner/matches' &&
+            historyError !== 'none'
+          ) {
             if (historyError === 'first') return data
             throw Object.assign(new Error('synthetic'), { statusCode: 400 })
           }
@@ -74,9 +80,42 @@ export async function verifyConnections(page, app) {
   await button('连接国服大厅').click()
   await page.getByText(/初始化连接失败/).waitFor()
   assert.equal(await page.getByText(/未找到大厅/).count(), 0)
-  await respond(raw, false, 'first')
+  await respond(raw, false, 'both')
   await button('连接国服大厅').click()
+  await page.getByText('已识别大厅 · 战绩未同步').waitFor()
+  await page.getByText(/战绩请求返回 HTTP 400/).waitFor()
+  assert.equal(await button('选择游戏目录').count(), 0)
+  assert.equal(await button('查看复盘').count(), 0)
+  assert.equal(await page.getByText('未连接大厅').count(), 0)
+  assert.equal(
+    await page.evaluate(() => window.riftlens.setActions({ accept: true })),
+    false,
+  )
+  assert.equal(
+    await page.evaluate(async () => (await window.riftlens.teams('10')).state),
+    'missing',
+  )
+  if (process.env.RIFTLENS_PENDING_SCREEN)
+    await page.screenshot({
+      path: process.env.RIFTLENS_PENDING_SCREEN,
+      scale: 'css',
+    })
+  await button('断开连接').click()
+  await button('连接国服大厅').waitFor()
+  assert.equal(await button('重试战绩').count(), 0)
+  assert.equal(
+    await page.evaluate(
+      async () => (await window.riftlens.refreshLobby()).state,
+    ),
+    'unavailable',
+  )
+  await button('连接国服大厅').click()
+  await button('重试战绩').waitFor()
+  await respond(raw, false, 'first')
+  await button('重试战绩').click()
   await page.getByText(/已读取 1 局/).waitFor()
+  assert.equal(await page.getByText(/战绩请求返回 HTTP 400/).count(), 0)
+  assert.equal(await button('重试战绩').count(), 0)
   await page.setViewportSize({ width: 920, height: 660 })
   assert.ok(await page.evaluate(() => document.body.scrollWidth <= innerWidth))
   await page.setViewportSize({ width: 1250, height: 830 })

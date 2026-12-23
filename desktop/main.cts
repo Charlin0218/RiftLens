@@ -162,7 +162,7 @@ function registerSources(
     return true
   })
   async function sync(start: boolean, pickDirectory = false) {
-    if (active || (start ? !!linkedId : !linkedId))
+    if (active || (start ? !!connection : !connection))
       return { state: 'unavailable' }
     const controller = new AbortController()
     active = controller
@@ -228,6 +228,10 @@ function registerSources(
       }
       trace('finish', result.state)
       if ('disconnect' in result && result.disconnect) stop()
+      // A verified profile allows a manual history retry. Do not start a
+      // timer, expose any match or enable actions before the first sync.
+      if ('historyPending' in result && result.historyPending)
+        connection = target
       if (result.state === 'ready') {
         connection = target
         recent = new Map(
