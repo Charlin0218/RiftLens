@@ -1,16 +1,26 @@
 # RiftLens · 灵视
 
-Windows x64 个人战绩与赛后复盘工具。v0.2.2 可直接读取本机已登录的英雄联盟大厅，无需安装 LeagueBuddy 或 Akari。默认离线，只有点击连接后才读取大厅。国服真实返回格式已用公开样本核对，Windows 实机连接仍待验证。
+Windows x64 个人战绩与赛后复盘工具。v0.2.3 预览版增加大厅提醒与本地流程演练，无需安装 LeagueBuddy 或 Akari。默认离线，只有点击连接后才读取大厅。国服战绩返回格式已用公开样本核对，Windows 实机连接与阶段提醒仍待验证。
 
 对局卡片按英雄 ID 切换默认原画。173 张图片打包在本机，无需联网。缺图或未知英雄时显示峡谷插画。
 
 ## 第一次使用
 
-1. 在 Windows 打开便携版 `RiftLens 0.2.2.exe`。该测试包未签名。进入后先显示 12 局演示数据，演示记录不能写入个人档案。
+1. 在 Windows 打开便携版 `RiftLens 0.2.3.exe`。该测试包未签名。进入后先显示 12 局演示数据，演示记录不能写入个人档案。
 2. 在同一 Windows 用户下启动国服，登录目标大区，等大厅加载完成。打开 RiftLens 的「连接与同步」，点击「连接国服大厅」。
 3. 出现大区代码和有效局数后，点击「查看复盘」。默认请求最近 20 局，过滤重开、中止、身份不符和缺少必要字段的记录。若客户端拒绝访问或证书校验失败，不会继续同步。
 4. 可按英雄、胜负、模式筛选。展开「个人结算」查看金币和伤害，展开「查看依据」比较之前最多 20 局同英雄同队列数据。数据缺失显示横线。
 5. 默认只在内存查看。点击「保存到本机」停止同步并合并历史记录，重启后从「本地档案」打开或删除。旧版档案无需迁移。
+
+## 自动化
+
+所有开关初始关闭。连接大厅后，RiftLens 只读取状态，不替你确认对局、选禁英雄、更改符文或返回房间。
+
+- **大厅提醒**。先在「自动化」中开启所需提醒，再点「前往连接」并连接大厅。可以分别开启匹配确认、选人和英雄预设、重新连接。窗口在后台时会请求系统闪烁提醒，不切换焦点。开启「赛后复盘」后，下次同步到新战绩时会显示「复盘最新一局」，首次同步不提示。
+- **英雄预设**。手动选择模式和排位位置，选定英雄、基石符文与两个不同的召唤师技能，点击「保存预设」。排位先匹配当前位置，找不到时沿用排位默认。预设仅供查看，未核验各模式实际可用的符文和技能。
+- **流程演练**。无需连接大厅，Mac 上也可以试。选择「排位 · 中路」，开启「自动选择英雄」，把「队友预选」设为阿狸，点击「开始演练」。初始候选会跳过阿狸并选中奥莉安娜。可设置 0 至 10 秒模拟接受延迟，每套方案最多各 5 个选用和禁用候选。修改规则或离开演练页即停止。
+
+开关、当前方案、延迟、候选顺序和已保存的预设保存在本机应用的本地存储中，所有游戏账号共用。切换账号后需要重新连接。删除战绩档案不会删除这些偏好。
 
 ## 双方战绩
 
@@ -43,14 +53,14 @@ Node.js 24、npm 11。首次安装、获取 Electron 二进制和构建工具需
 | `npm ci` | 安装锁定依赖 |
 | `npm run dev` | 浏览器预览，无法连接大厅、SQLite 或模型服务 |
 | `npm start` | 构建并启动 Electron |
-| `npm test` | 类型检查、统计、SQLite、对局状态及大厅解析测试 |
-| `npm run test:desktop` | 生产构建及 Electron 集成测试，使用临时目录与本地模拟模型 |
-| `npm run win` | 依次执行以上两组测试，成功后生成 Windows x64 便携版到 `release/v0.2.2` |
+| `npm test` | 类型检查、统计、SQLite、对局状态、大厅解析、预设与选禁规则测试 |
+| `npm run test:desktop` | 生产构建及 Electron 集成测试，使用临时目录、模拟大厅和本地模拟模型 |
+| `npm run win` | 依次执行以上两组测试，成功后生成 Windows x64 便携版到 `release/v0.2.3` |
 
 Windows 工作流见 [.github/workflows/windows.yml](.github/workflows/windows.yml)。实机验收需另按 [UPSTREAM.md](UPSTREAM.md) 核对两个国服大区。请勿在 Issue 中附加真实用户数据。
 
 ## 来源与许可
 
-项目原创代码采用 [MIT](LICENSE)。项目独立实现 Buddy 存档适配，参考 Akari 的数据组织方式，本版未并入两个上游的源码。中文英雄名称来自 [Riot Data Dragon 16.24.1](https://ddragon.leagueoflegends.com/cdn/16.24.1/data/zh_CN/champion.json)，未知英雄按 ID 展示。英雄头像及默认原画来自 [Riot Data Dragon](https://developer.riotgames.com/docs/lol#data-dragon)，版权归 Riot Games 所有，不适用本项目的 MIT 许可。游戏数据及第三方依赖适用各自的权利与条款。
+项目原创代码采用 [MIT](LICENSE)。项目独立实现 Buddy 存档适配，移植了 LeagueAkari 的英雄预设匹配、阶段延时和部分候选判断逻辑。具体来源及 Hanxven 的 MIT 许可见 [UPSTREAM.md](UPSTREAM.md#自动化模块)。中文英雄名称来自 [Riot Data Dragon 16.24.1](https://ddragon.leagueoflegends.com/cdn/16.24.1/data/zh_CN/champion.json)，未知英雄按 ID 展示。英雄头像及默认原画来自 [Riot Data Dragon](https://developer.riotgames.com/docs/lol#data-dragon)，版权归 Riot Games 所有，不适用本项目的 MIT 许可。游戏数据及第三方依赖适用各自的权利与条款。
 
 RiftLens is not endorsed by Riot Games and does not reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games and all associated properties are trademarks or registered trademarks of Riot Games, Inc.
