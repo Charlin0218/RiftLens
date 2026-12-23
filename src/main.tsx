@@ -3,6 +3,8 @@ import { createRoot } from 'react-dom/client'
 
 import { date, demo, hero, kda, mode } from './matches.ts'
 import { Overview } from './Overview.tsx'
+import type { readTeams } from '../desktop/lobby.cts'
+import type { TeamSource } from './Teams.tsx'
 import { Report } from './Report.tsx'
 import { Connections, stateText } from './Connections.tsx'
 import {
@@ -24,6 +26,7 @@ type Source = {
 declare global {
   interface Window {
     riftlens?: SourceBridge & {
+      teams: (gameId: string) => ReturnType<typeof readTeams>
       focus: (input: string[]) => Promise<string>
       list: () => Promise<Entry[]>
       load: (id: string) => Promise<unknown>
@@ -41,12 +44,15 @@ function shortId(id: string) {
 }
 
 function Workspace({
+  source,
   matches,
   initial,
 }: {
   matches: Match[]
   initial: number
+  source: TeamSource
 }) {
+  const [showTeams, setShowTeams] = useState(false)
   const [champion, setChampion] = useState(initial)
   const [queue, setQueue] = useState('')
   const [result, setResult] = useState('全部')
@@ -127,7 +133,14 @@ function Workspace({
         </div>
       </aside>
       {selected ? (
-        <Report key={selected.gameId} match={selected} matches={matches} />
+        <Report
+          source={source}
+          showTeams={showTeams}
+          setShowTeams={setShowTeams}
+          key={selected.gameId}
+          match={selected}
+          matches={matches}
+        />
       ) : (
         <section className="empty">
           没有符合条件的对局。
@@ -361,7 +374,18 @@ function App() {
         </div>
       )}
       {page === '对局复盘' ? (
-        <Workspace key={revision} matches={source.matches} initial={initial} />
+        <Workspace
+          source={
+            source.kind === '演示数据'
+              ? 'demo'
+              : sync.link
+                ? 'lobby'
+                : 'offline'
+          }
+          key={revision}
+          matches={source.matches}
+          initial={initial}
+        />
       ) : page === '连接与同步' ? (
         <Connections
           game={game}
@@ -451,7 +475,7 @@ function App() {
             ))}
           </section>
           <footer>
-            RiftLens v0.2.1 ·
+            RiftLens v0.2.2 ·
             默认离线，可在「连接与同步」开启国服大厅同步和本机对局检测。
             <p>英雄名和默认原画来自 Riot Data Dragon。</p>RiftLens is not
             endorsed by Riot Games and does not reflect the views or opinions of
