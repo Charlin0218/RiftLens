@@ -5,7 +5,11 @@ import { join } from 'node:path'
 export async function verifyConnections(page, app, directory) {
   await page.getByLabel('模式筛选').selectOption({ label: '极地大乱斗' })
   assert.equal(await page.locator('.list button').count(), 2)
-  await page.getByLabel('模式筛选').selectOption({ label: '全部模式' })
+  await page.getByLabel('英雄筛选').selectOption('103')
+  await page.getByLabel('胜负筛选').selectOption({ label: '失败' })
+  await page.getByRole('button', { name: '重置筛选' }).click()
+  assert.equal(await page.getByLabel('模式筛选').inputValue(), '')
+  assert.equal(await page.locator('.list button').count(), 12)
   const file = join(directory, 'lol-matches-demo.json')
   const raw = {
     version: 1,
@@ -68,6 +72,15 @@ export async function verifyConnections(page, app, directory) {
   )
   await page.getByText(/已读取 2 局/).waitFor()
   assert.equal(await page.locator('.list button').count(), 2)
+  await page.getByLabel('英雄筛选').selectOption('157')
+  await button('发育节奏').click()
+  await page.locator('.fact').getByText(/每分钟补刀/).waitFor()
+  delete raw.participants[11][0].cs
+  await writeFile(file, JSON.stringify(raw))
+  await page.locator('.fact').getByText(/本局死亡/).waitFor({ timeout: 18000 })
+  assert.equal(await button('发育节奏').count(), 0)
+  assert.equal(await page.getByLabel('英雄筛选').inputValue(), '157')
+  await page.getByLabel('英雄筛选').selectOption('0')
   await button('连接与同步').click()
   await writeFile(file, '{')
   await button('立即刷新').click()

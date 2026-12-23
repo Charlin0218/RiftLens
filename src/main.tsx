@@ -134,6 +134,7 @@ function Workspace({
           <button
             onClick={() => {
               setChampion(0)
+                setQueue('')
               setResult('全部')
             }}
           >

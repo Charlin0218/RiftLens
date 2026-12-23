@@ -6,7 +6,19 @@ import { type Match, priorities, review } from './review.ts'
 import { ChampionArt } from './ChampionArt.tsx'
 
 export function Report({ match, matches }: { match: Match; matches: Match[] }) {
-  const { cards, history, facts } = buildReview(match, matches)
+  const report = buildReview(match, matches)
+  // 同一局补录或移除统计时，旧的建议下标和模型结果可能失效。
+  return <ReportContent key={report.facts} match={match} report={report} />
+}
+
+function ReportContent({
+  match,
+  report,
+}: {
+  match: Match
+  report: ReturnType<typeof buildReview>
+}) {
+  const { cards, history, facts } = report
   const { farm, participation } = review(match)
   const [selected, setSelected] = useState(0)
   const [order, setOrder] = useState<number[]>([])
