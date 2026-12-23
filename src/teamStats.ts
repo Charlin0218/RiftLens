@@ -1,0 +1,103 @@
+import type { Board } from '../desktop/lobby.cts'
+import { summarize } from './analytics.ts'
+import { isFiveAside, matchMvp } from './mvp.ts'
+import type { Match } from './review.ts'
+
+export type Member = Board['members'][number]
+type Metric = 'gold' | 'damage' | 'damageTaken' | 'kills' | 'deaths' | 'assists'
+
+export function fraction(value: number | null, total: number | null) {
+  return value == null || !total || value > total ? null : value / total
+}
+
+function teamTotals(members: Member[], isComplete: boolean) {
+  function total(field: Metric) {
+    if (!isComplete || members.some((row) => row[field] === null)) return null
+    return members.reduce((sum, row) => sum + row[field]!, 0)
+  }
+  return {
+    kills: total('kills'),
+    deaths: total('deaths'),
+    assists: total('assists'),
+    gold: total('gold'),
+    damage: total('damage'),
+    damageTaken: total('damageTaken'),
+  }
+}
+
+export function summarizeBoard(board: Board, win: boolean) {
+  const self = board.members.find((row) => row.isSelf)
+  if (!self || board.members.filter((row) => row.isSelf).length !== 1)
+    return null
+  const teams = new Map<number, Member[]>([[self.team, []]])
+  for (const member of board.members) {
+    const group = teams.get(member.team) ?? []
+    group.push(member)
+    teams.set(member.team, group)
+  }
+  const isStandard = !board.arena && isFiveAside(board.members)
+  const groups = Array.from(teams, ([team, players]) => {
+    const isOwn = team === self.team
+    const placement = players.find((row) => row.placement)?.placement
+    const title = board.arena
+      ? isOwn
+        ? '我的小队'
+        : '对手 · 小队 ' + team
+      : isOwn
+        ? '我方'
+        : '敌方'
+    const result = board.arena
+      ? placement
+        ? '第 ' + placement + ' 名'
+        : ''
+      : isOwn === win
+        ? '胜利'
+        : '失败'
+    return {
+      team,
+      title,
+      result,
+      players,
+      isOwn,
+      totals: teamTotals(players, isStandard),
+    }
+  })
+  return { self, groups, isStandard, mvp: matchMvp(board, win) }
+}
+
+export type BoardSummary = NonNullable<ReturnType<typeof summarizeBoard>>
+
+// The result is for display and personal analysis only. Never spread a player
+// record here: it also contains the summoner name and team membership.
+export function enrichMatch(match: Match, board: BoardSummary | null): Match {
+  if (!board) return match
+  const { self, groups } = board
+  const killParticipation = fraction(
+    match.kills + match.assists,
+    groups[0].totals.kills,
+  )
+  return {
+    ...match,
+    cs: self.cs ?? match.cs,
+    damageDealt: self.damage ?? match.damageDealt,
+    damageTaken: self.damageTaken ?? match.damageTaken,
+    goldEarned: self.gold ?? match.goldEarned,
+    visionScore: self.vision ?? match.visionScore,
+    level: self.level ?? match.level,
+    loadout: self.loadout ?? match.loadout,
+    killParticipation: killParticipation ?? match.killParticipation,
+  }
+}
+
+export function recentSummary(matches: Match[]) {
+  const valid = matches.filter((match) => !match.remake && !match.abort)
+  const farm = valid.flatMap((row) => (row.cs == null ? [] : [row.cs]))
+  return {
+    ...summarize(valid),
+    averageCs: farm.length
+      ? farm.reduce((sum, cs) => sum + cs, 0) / farm.length
+      : null,
+    participationCount: valid.filter((row) => row.killParticipation != null)
+      .length,
+  }
+}
