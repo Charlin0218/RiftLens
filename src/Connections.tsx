@@ -59,13 +59,15 @@ export function Connections({
           </h3>
           {link ? (
             <p>
-              上次成功 {clock(link.updated)}，跳过 {link.skipped}{' '}
+              {link.viaFolder ? '游戏目录连接' : '进程连接'} · 上次成功{' '}
+              {clock(link.updated)}，跳过 {link.skipped}{' '}
               局。每分钟自动刷新，切换账号或大区后需重新连接。
             </p>
           ) : (
             <p>
-              直接读取当前账号最近 20
-              局。请先进入游戏大厅，再点击连接。无需其他战绩助手或导出文件。
+              进入大区主页后连接，读取当前账号最近 20 局。
+              若自动连接失败，请选择 WeGame 安装的「英雄联盟」游戏目录或其中的
+              LeagueClient 文件夹。
             </p>
           )}
           {sync.error && <p role="alert">{sync.error}</p>}
@@ -87,6 +89,14 @@ export function Connections({
             >
               {link ? '立即刷新' : '连接国服大厅'}
             </button>
+            {!link && (
+              <button
+                disabled={sync.busy || !window.riftlens}
+                onClick={() => void sync.chooseFolder()}
+              >
+                选择游戏目录
+              </button>
+            )}
             {(link || sync.busy) && (
               <button onClick={sync.stop}>断开连接</button>
             )}

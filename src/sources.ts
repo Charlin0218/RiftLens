@@ -10,6 +10,7 @@ type LobbyResult = Awaited<ReturnType<typeof readLobby>>
 export type SourceBridge = {
   status: () => Promise<Check>
   connectLobby: () => Promise<LobbyResult>
+  chooseLobbyFolder: () => Promise<LobbyResult | { state: 'cancelled' }>
   refreshLobby: () => Promise<LobbyResult>
   onLobbyTick: (refresh: () => void) => () => void
   stopLobby: () => Promise<void>
@@ -132,7 +133,7 @@ export function useLobbySync(
       setError('断开失败，请退出应用后重试。')
     })
   }
-  async function refresh(manual = true) {
+  async function refresh(manual = true, pickFolder = false) {
     const bridge = window.riftlens
     if (!bridge || pending.current || (!link && !manual)) return
     pending.current = true
@@ -141,8 +142,10 @@ export function useLobbySync(
     try {
       const result = await (link
         ? bridge.refreshLobby()
-        : bridge.connectLobby())
-      if (request !== generation.current) return
+        : pickFolder
+          ? bridge.chooseLobbyFolder()
+          : bridge.connectLobby())
+      if (request !== generation.current || result.state === 'cancelled') return
       if (result.state !== 'ready') {
         if (
           result.state === 'changed' ||
@@ -188,5 +191,12 @@ export function useLobbySync(
     if (!link || busy) return
     return window.riftlens?.onLobbyTick(() => void refresh(false))
   }, [link, busy])
-  return { link, error, busy, stop, refresh }
+  return {
+    link,
+    error,
+    busy,
+    stop,
+    refresh,
+    chooseFolder: () => refresh(true, true),
+  }
 }

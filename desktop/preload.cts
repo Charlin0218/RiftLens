@@ -5,6 +5,7 @@ function exposeReview() {
     status: () => ipcRenderer.invoke('game:status'),
     teams: (gameId: string) => ipcRenderer.invoke('lobby:teams', gameId),
     connectLobby: () => ipcRenderer.invoke('lobby:start'),
+    chooseLobbyFolder: () => ipcRenderer.invoke('lobby:folder'),
     refreshLobby: () => ipcRenderer.invoke('lobby:refresh'),
     setActions: (plan: unknown) => ipcRenderer.invoke('lobby:actions', plan),
     onActionNotice: (receive: (notice: unknown) => void) => {
