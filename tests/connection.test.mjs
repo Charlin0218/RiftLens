@@ -153,7 +153,7 @@ test('复现 PROCESS_UNAVAILABLE，备用定位成功时本轮直接接通 SDK�
   const trace = log.start('auto')
   const connection = new LobbyConnection(undefined, async (_signal, record) => {
     const found = runningFolder('#image\nC:\\Game\\LeagueClientUx.exe', record)
-    return found ? directory : undefined
+    return found ? { directory } : undefined
   })
   const calls = []
   const client = {
@@ -214,7 +214,7 @@ test('进程发现失败后回退到 SDK 目录模式，本次连接后续请求
       assert.deepEqual(Object.keys(options).sort(), ['kind', 'path'])
     },
   }
-  const connection = new LobbyConnection(undefined, async () => root)
+  const connection = new LobbyConnection(undefined, async () => ({ directory: root }))
   await connection.connect(client, signal)
   await connection.connect(client, signal)
   assert.ok(connection.viaFolder)

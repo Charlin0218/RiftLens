@@ -4,7 +4,11 @@ import { basename, dirname, isAbsolute, join, win32 } from 'node:path'
 import { promisify } from 'node:util'
 
 import type { Trace } from './diagnostics.cjs'
-import { clientPathScript } from './windows-client.cjs'
+import {
+  clientPathScript,
+  compareElevation,
+  type ElevationComparison,
+} from './windows-client.cjs'
 
 type FolderIssue =
   | 'folderInvalid'
@@ -17,10 +21,11 @@ type FolderIssue =
   | 'pathUnavailable'
   | 'discovery'
   | 'multiple'
-class DetectionError extends Error {
+export class DetectionError extends Error {
   constructor(
     readonly issue: FolderIssue,
     cause?: unknown,
+    readonly elevation?: ElevationComparison,
   ) {
     super('大厅定位失败 ' + issue, { cause })
   }
@@ -250,6 +255,13 @@ export function runningFolder(output: string, trace?: Trace) {
   return undefined
 }
 
+export function clientLocation(output: string, trace?: Trace) {
+  const elevation = compareElevation(output)
+  if (elevation) trace?.('elevation', elevation)
+  const directory = runningFolder(output, trace)
+  return directory ? { directory, elevation } : undefined
+}
+
 // Only inspect the two known executable paths in this Windows desktop session.
 async function runningClient(signal: AbortSignal, trace?: Trace) {
   if (process.platform !== 'win32') return
@@ -272,7 +284,7 @@ async function runningClient(signal: AbortSignal, trace?: Trace) {
         maxBuffer: 16384,
       },
     )
-    return runningFolder(stdout, trace)
+    return clientLocation(stdout, trace)
   } catch (reason) {
     signal.throwIfAborted()
     if (reason instanceof DetectionError) throw reason
@@ -302,6 +314,7 @@ export class LobbyConnection {
     // Only a user-selected directory or a successful SDK connection persists
     // between attempts. A discovered directory can be stale or not ready yet.
     let candidate = this.directory
+    let elevation: ElevationComparison | undefined
     if (candidate === undefined) {
       trace?.('process', 'begin')
       try {
@@ -327,7 +340,8 @@ export class LobbyConnection {
         )
         trace?.('locate', found ? 'ok' : 'missingPath')
         if (!found) throw reason
-        candidate = found
+        candidate = found.directory
+        if (issue === 'clientAccess') elevation = found.elevation
       }
     }
     signal.throwIfAborted()
@@ -340,7 +354,10 @@ export class LobbyConnection {
         return client.connect({ kind: 'file', path: file })
       },
     }).catch((error: unknown) => {
-      trace?.('directory', discoveryIssue(error), error)
+      const issue = discoveryIssue(error)
+      trace?.('directory', issue, error)
+      if (elevation && (issue === 'folderEmpty' || issue === 'folderInactive'))
+        throw new DetectionError(issue, error, elevation)
       throw error
     })
     signal.throwIfAborted()

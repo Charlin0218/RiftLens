@@ -7,6 +7,8 @@ import test from 'node:test'
 
 import {
   clientFolder,
+  clientLocation,
+  DetectionError,
   discoveryIssue,
   LobbyConnection,
   runningFolder,
@@ -46,6 +48,42 @@ function unavailable() {
   return new Error('Process with PID 12345678 not found.')
 }
 
+test('复现自动、手选、再自动三次失败，提升状态按轮隔离且不记录路径', async (context) => {
+  const directory = await fixture(context)
+  const log = new Diagnostics()
+  const signal = new AbortController().signal
+  const client = { connect: async () => { throw unavailable() } }
+  const groups = ['clientHigher', undefined, 'levelSame']
+  for (const level of groups) {
+    const trace = log.start(level ? 'auto' : 'folder')
+    let lookups = 0
+    const connection = new LobbyConnection(level ? undefined : directory, async () => {
+      lookups++
+      const output = '#uxOne\n#' + level + '\n#image\nD:\\private\\LeagueClientUx.exe'
+      const location = clientLocation(output, trace)
+      return { ...location, directory }
+    })
+    const result = await waitForLobby(signal, async () => {
+      trace('attempt', 'begin')
+      await assert.rejects(connection.connect(client, signal, trace), (error) => {
+        assert.ok(error instanceof DetectionError)
+        assert.equal(error.elevation, level)
+        assert.equal(error.issue, 'folderEmpty')
+        return true
+      })
+      return { state: 'folderEmpty' }
+    }, async () => {})
+    assert.equal(result.state, 'folderEmpty')
+    assert.equal(lookups, level ? 3 : 0)
+  }
+  const report = log.report('0.2.10')
+  assert.equal(report.match(/PROCESS_UNAVAILABLE/g)?.length, 6)
+  assert.equal(report.match(/zeroReported/g)?.length, 9)
+  assert.equal(report.match(/#1 .*clientHigher/g)?.length, 3)
+  assert.equal(report.match(/#3 .*levelSame/g)?.length, 3)
+  assert.doesNotMatch(report, /#2 .*提升状态|SDK 目录识别|12345678|private|riftlens-empty-/)
+})
+
 async function splitInstall(context, content = '') {
   const parent = await fixture(context, 'fixture')
   await writeFile(join(parent, 'LeagueClient.exe'), 'fixture')
@@ -59,7 +97,7 @@ async function splitInstall(context, content = '') {
 test('大厅在子目录，空文件或缺失时自动检查同安装根目录，成功后固定', async (context) => {
   for (const value of ['', null]) {
     const { parent, child } = await splitInstall(context, value)
-    const connection = new LobbyConnection(undefined, async () => child)
+    const connection = new LobbyConnection(undefined, async () => ({ directory: child }))
     const calls = []
     const connect = async ({ kind, path }) => {
       calls.push(kind)
@@ -79,7 +117,7 @@ test('大厅在子目录，空文件或缺失时自动检查同安装根目录�
 
 test('手选子目录、已绑定子目录和无客户端主程序的父目录都不会向上连接', async (context) => {
   const { parent, child } = await splitInstall(context, 'fixture')
-  const pinned = new LobbyConnection(undefined, async () => child)
+  const pinned = new LobbyConnection(undefined, async () => ({ directory: child }))
   let fileCalls = 0
   const connect = async ({ kind, path }) => {
     if (kind === 'process') throw unavailable()
@@ -94,7 +132,7 @@ test('手选子目录、已绑定子目录和无客户端主程序的父目录�
     assert.doesNotMatch(report, /同安装根目录检查/)
   }
   await rm(join(parent, 'LeagueClient.exe'))
-  const automatic = new LobbyConnection(undefined, async () => child)
+  const automatic = new LobbyConnection(undefined, async () => ({ directory: child }))
   const { result, report } = await simulate(automatic, connect)
   assert.equal(result.state, 'folderEmpty')
   assert.match(report, /同安装根目录检查  unconfirmed/)
@@ -104,7 +142,7 @@ test('手选子目录、已绑定子目录和无客户端主程序的父目录�
 test('拒绝跨目录链接回退，取消连接时不调用父目录的 SDK', async (context) => {
   const { child } = await splitInstall(context)
   const controller = new AbortController()
-  const automatic = new LobbyConnection(undefined, async () => child)
+  const automatic = new LobbyConnection(undefined, async () => ({ directory: child }))
   let calls = 0
   const connect = async ({ kind }) => {
     if (kind === 'process') throw unavailable()
@@ -127,7 +165,7 @@ test('根目录文件过大或格式不兼容不阻断下一次进程重试', as
   for (const isLarge of [false, true]) {
     const { parent, child } = await splitInstall(context)
     if (isLarge) await writeFile(join(parent, 'lockfile'), Buffer.alloc(8193))
-    const automatic = new LobbyConnection(undefined, async () => child)
+    const automatic = new LobbyConnection(undefined, async () => ({ directory: child }))
     const calls = []
     const { result } = await simulate(automatic, async ({ kind }) => {
       calls.push(kind)
@@ -180,7 +218,7 @@ test('文件占用可以重试，相同的系统错误在进程阶段不误报�
 
 test('目录空文件不锁定自动连接，第二次可由进程连接恢复', async (context) => {
   const empty = await fixture(context)
-  const connection = new LobbyConnection(undefined, async () => empty)
+  const connection = new LobbyConnection(undefined, async () => ({ directory: empty }))
   const calls = []
   const { result } = await simulate(connection, async ({ kind }) => {
     calls.push(kind)
@@ -196,7 +234,7 @@ test('三轮进程不可用且文件始终为空，每轮都重新检查，不�
   let lookups = 0
   const connection = new LobbyConnection(undefined, async () => {
     lookups++
-    return empty
+    return { directory: empty }
   })
   const { result, report } = await simulate(connection, async () => {
     throw unavailable()
@@ -211,7 +249,7 @@ test('重试能找到新目录，手动选择始终只检查本人选择的目�
   const empty = await fixture(context)
   const ready = await fixture(context, 'fixture')
   let lookups = 0
-  const locate = async () => (++lookups === 1 ? empty : ready)
+  const locate = async () => ({ directory: ++lookups === 1 ? empty : ready })
   const calls = []
   const connect = async (options) => {
     calls.push(options.kind)

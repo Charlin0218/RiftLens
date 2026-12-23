@@ -9,7 +9,7 @@ export async function checkFolder(page, app) {
         .getBuiltinModule('module')
         .createRequire(app.getAppPath() + '/package.json')
       const { HasagiClient } = local('@hasagi/core')
-      const { LobbyConnection, runningFolder } = local(
+      const { LobbyConnection, clientLocation } = local(
         './desktop-build/connection.cjs',
       )
       const fs = process.getBuiltinModule('fs')
@@ -24,11 +24,11 @@ export async function checkFolder(page, app) {
       const connect = LobbyConnection.prototype.connect
       LobbyConnection.prototype.connect = function (...args) {
         this.locate = async (_signal, trace) => {
-          const found = runningFolder(
+          const found = clientLocation(
             '#uxOne\n#image\nD:\\英雄联盟\\LeagueClient.exe',
             trace,
           )
-          return found ? root : undefined
+          return found ? { ...found, directory: root } : undefined
         }
         return connect.apply(this, args)
       }
