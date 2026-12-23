@@ -16,6 +16,24 @@ const playerSchema = z.object({
   win: z.boolean(),
   cs: count.nullish(),
   damageDealt: count.nullish(),
+  position: z
+    .enum([
+      'TOP',
+      'JUNGLE',
+      'MIDDLE',
+      'MID',
+      'BOTTOM',
+      'ADC',
+      'UTILITY',
+      'SUPPORT',
+    ])
+    .nullish()
+    .catch(null),
+  level: count.nullish().catch(null),
+  goldEarned: count.nullish().catch(null),
+  visionScore: count.nullish().catch(null),
+  damageTaken: count.nullish().catch(null),
+  damageToTowers: count.nullish().catch(null),
   killParticipation: z.number().min(0).max(1).nullish(),
   remake: z.boolean().optional(),
   abort: z.boolean().optional(),

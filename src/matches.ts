@@ -8,6 +8,19 @@ const modes: Record<number, string> = {
   400: '匹配',
   430: '匹配',
 }
+const lanes: Record<string, string> = {
+  TOP: '上路',
+  JUNGLE: '打野',
+  MIDDLE: '中路',
+  MID: '中路',
+  BOTTOM: '下路',
+  ADC: '下路',
+  UTILITY: '辅助',
+  SUPPORT: '辅助',
+}
+export function lane(match: Match) {
+  return lanes[match.position ?? ''] ?? null
+}
 export function hero(match: Match) {
   return heroes[match.championId] ?? '英雄 #' + match.championId
 }
@@ -62,6 +75,19 @@ export function demo(): Match[] {
       assists,
       cs,
       killParticipation: percent / 100,
+      position: [3, 7].includes(i)
+        ? null
+        : championId === 64
+          ? 'JUNGLE'
+          : championId === 81
+            ? 'BOTTOM'
+            : 'MIDDLE',
+      level: 16 - (i % 3),
+      goldEarned: 12740 + i * 253,
+      visionScore: 26 + i,
+      damageDealt: 28560 - i * 950,
+      damageTaken: 18230 + i * 920,
+      damageToTowers: 3450 - i * 205,
       queueId: [3, 7].includes(i) ? 450 : 420,
       win: ![1, 3, 5, 8, 11].includes(i),
       durationSec: 1712 + ((i * 89) % 450),

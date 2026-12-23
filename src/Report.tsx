@@ -1,7 +1,7 @@
 import { useState } from 'react'
 
 import { buildReview } from './coach.ts'
-import { date, duration, hero, kda, mode } from './matches.ts'
+import { date, duration, hero, kda, lane, mode } from './matches.ts'
 import { type Match, priorities, review } from './review.ts'
 import { ChampionArt } from './ChampionArt.tsx'
 
@@ -55,7 +55,9 @@ export function Report({ match, matches }: { match: Match; matches: Match[] }) {
           </em>
         </h1>
         <span>
-          {mode(match)}　 ·　 {duration(match)}
+          {[mode(match), lane(match), duration(match)]
+            .filter(Boolean)
+            .join('　 ·　 ')}
         </span>
       </section>
       <section className="stats">
@@ -71,6 +73,29 @@ export function Report({ match, matches }: { match: Match; matches: Match[] }) {
           </div>
         ))}
       </section>
+      <details className="result-details">
+        <summary>
+          个人结算 <small>经济 · 输出 · 视野</small>
+        </summary>
+        <div className="stats">
+          {(
+            [
+              ['英雄等级', match.level],
+              ['获得金币', match.goldEarned],
+              ['视野得分', match.visionScore],
+              ['对英雄伤害', match.damageDealt],
+              ['承受伤害', match.damageTaken],
+              ['对塔伤害', match.damageToTowers],
+            ] as const
+          ).map(([name, value]) => (
+            <div key={name}>
+              {name}
+              <strong>{value?.toLocaleString('zh-CN') ?? '—'}</strong>
+            </div>
+          ))}
+        </div>
+        <small>横线表示汇总档未提供该项数据。</small>
+      </details>
       <section className="coach">
         <div className="line">
           <h2>复盘重点</h2>
