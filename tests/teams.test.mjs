@@ -32,6 +32,7 @@ test('本人红方，名单乱序及匿名玩家保留，空值不填零', () =>
   const { detail, self, selection } = fixture()
   const board = scoreboard(detail, self, selection)
   assert.equal(board.members.length, 10)
+  assert.equal(board.hasVerifiedRoster, false)
   const own = board.members.find((row) => row.isSelf)
   assert.equal(own.team, 200)
   assert.equal(own.championId, 103)
@@ -72,6 +73,27 @@ test('列表与详情采用同一装备和技能映射，区分空槽、未返�
   const board = scoreboard(detail, self, selection)
   assert.deepEqual(board.members.find((row) => row.isSelf).loadout, expected)
   assert.equal(board.members.find((row) => !row.isSelf).loadout, undefined)
+})
+
+test('仅在十个身份与两队结果一致时允许评选，匿名行仍可展示', () => {
+  const { detail, self, selection } = fixture()
+  detail.participantIdentities.push({
+    participantId: 1,
+    player: { puuid: 'hidden-id-1' },
+  })
+  for (const player of detail.participants) {
+    player.stats.win = player.teamId === 200
+    player.stats.totalDamageTaken = 0
+  }
+  const board = scoreboard(detail, self, selection)
+  assert.equal(board.hasVerifiedRoster, true)
+  assert.equal(board.members[0].damageTaken, 0)
+  assert.doesNotMatch(JSON.stringify(board), /hidden-id|sample-self/)
+  detail.participantIdentities.at(-1).player.puuid = 'hidden-id-2'
+  assert.equal(scoreboard(detail, self, selection).hasVerifiedRoster, false)
+  detail.participantIdentities.at(-1).player.puuid = 'hidden-id-1'
+  detail.participants[0].stats.win = true
+  assert.equal(scoreboard(detail, self, selection).hasVerifiedRoster, false)
 })
 
 test('拒绝身份冲突、重复、仅有个人数据和跨区同局号', () => {

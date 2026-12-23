@@ -48,17 +48,20 @@ function isSelf(player: Row, self: Self) {
 
 function participation(players: Row[], player: Row, involvement: number) {
   const team = count(player.teamId)
-  if (!team || players.length !== 10) return null
-  const teammates = players.filter((row) => row.teamId === team)
   if (
-    teammates.length !== 5 ||
-    new Set(teammates.map((row) => count(row.participantId))).size !== 5
+    !team ||
+    players.length !== 10 ||
+    players.filter((row) => row.teamId === 100).length !== 5 ||
+    players.filter((row) => row.teamId === 200).length !== 5 ||
+    new Set(players.map((row) => count(row.participantId))).size !== 10 ||
+    players.some((row) => !count(row.participantId))
   )
     return null
+  const teammates = players.filter((row) => row.teamId === team)
   let total = 0
   for (const row of teammates) {
     const kills = count(object(row.stats).kills)
-    if (kills === null || count(row.participantId) === null) return null
+    if (kills === null) return null
     total += kills
   }
   return total && involvement <= total ? involvement / total : null
@@ -156,7 +159,9 @@ function matchFrom(game: Row, self: Self, server: string) {
     position: position(player),
     cs:
       minions === null || monsters === null ? null : count(minions + monsters),
-    killParticipation: participation(players, player, kills + assists),
+    killParticipation: isArena(game)
+      ? null
+      : participation(players, player, kills + assists),
     level: count(stats.champLevel),
     goldEarned: count(stats.goldEarned),
     damageDealt: count(stats.totalDamageDealtToChampions),
@@ -246,6 +251,12 @@ function displayName(player: Row) {
   return null
 }
 
+function isArena(game: Row) {
+  return (
+    game.gameMode === 'CHERRY' || game.queueId === 1700 || game.queueId === 1750
+  )
+}
+
 export function scoreboard(raw: unknown, self: Self, selection: Selection) {
   const game = object(raw)
   const selected = selection.match
@@ -266,8 +277,10 @@ export function scoreboard(raw: unknown, self: Self, selection: Selection) {
     identities.set(slot, object(identity.player))
   }
   const slots = new Set<number>()
-  const arena =
-    game.gameMode === 'CHERRY' || game.queueId === 1700 || game.queueId === 1750
+  const arena = isArena(game)
+  const verifiedPlayers = new Set<string>()
+  const winners = new Set<number>()
+  const losers = new Set<number>()
   const members = []
   for (const participant of players) {
     const slot = count(participant.participantId)
@@ -276,6 +289,17 @@ export function scoreboard(raw: unknown, self: Self, selection: Selection) {
     if (slot === null || slots.has(slot) || !team) return null
     slots.add(slot)
     const identity = identities.get(slot) ?? {}
+    const verified = profile(identity)
+    if (
+      slot > 0 &&
+      verified &&
+      count(participant.championId) &&
+      typeof stats.win === 'boolean'
+    ) {
+      verifiedPlayers.add(verified.puuid)
+      if (stats.win) winners.add(team)
+      else losers.add(team)
+    }
     const minions = count(stats.totalMinionsKilled)
     const monsters = count(stats.neutralMinionsKilled)
     members.push({
@@ -293,6 +317,7 @@ export function scoreboard(raw: unknown, self: Self, selection: Selection) {
           ? null
           : count(minions + monsters),
       damage: count(stats.totalDamageDealtToChampions),
+      damageTaken: count(stats.totalDamageTaken),
       gold: count(stats.goldEarned),
       vision: count(stats.visionScore),
       ...loadout(participant, stats),
@@ -301,7 +326,16 @@ export function scoreboard(raw: unknown, self: Self, selection: Selection) {
   if (members.filter((member) => member.isSelf).length !== 1) return null
   const teams = new Set(members.map((member) => member.team))
   if (teams.size < 2 || (!arena && teams.size !== 2)) return null
-  return { arena, members }
+  const hasVerifiedRoster =
+    !arena &&
+    players.length === 10 &&
+    identities.size === 10 &&
+    verifiedPlayers.size === 10 &&
+    winners.size === 1 &&
+    losers.size === 1 &&
+    members.filter((member) => member.team === 100).length === 5 &&
+    members.filter((member) => member.team === 200).length === 5
+  return { arena, members, hasVerifiedRoster }
 }
 
 // A history page sometimes already includes both teams. Keep these snapshots
