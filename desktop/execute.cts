@@ -7,7 +7,12 @@ import {
   type Move,
 } from './decisions.cjs'
 import { matchesAccount, profile, type Selection } from './history.cjs'
-import { withLobby, type Read, type Submit } from './lobby.cjs'
+import {
+  withLobby,
+  type LobbySelection,
+  type Read,
+  type Submit,
+} from './lobby.cjs'
 
 const phasePath = '/lol-gameflow/v1/gameflow-phase'
 const gamePath = '/lol-gameflow/v1/session'
@@ -158,7 +163,7 @@ export function actionCycle(
 }
 
 export function startActions(
-  selection: Selection,
+  selection: LobbySelection,
   plan: ActionPlan,
   publish: (status: ActionNotice) => void,
 ) {
@@ -175,16 +180,13 @@ export function startActions(
       controller.signal,
       AbortSignal.timeout(5500),
     ])
-    const result = await withLobby(signal, run)
+    const result = await withLobby(signal, run, selection.connection)
     if (controller.signal.aborted) return
     if (result.state !== 'ready' || signal.aborted) {
-      const disconnect = [
-        'changed',
-        'certificate',
-        'denied',
-        'login',
-        'offline',
-      ].includes(result.state)
+      const disconnect =
+        result.state === 'changed' ||
+        result.state === 'login' ||
+        ('disconnect' in result && result.disconnect)
       shutdown()
       publish({
         stopped: true,

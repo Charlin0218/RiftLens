@@ -1,6 +1,7 @@
 import { HasagiClient } from '@hasagi/core'
 
 import type { Move } from './decisions.cjs'
+import { discoveryIssue, LobbyConnection } from './connection.cjs'
 import {
   addParticipation,
   historyFor,
@@ -96,12 +97,28 @@ export async function loadTeams(read: Read, selection: Selection) {
     : ({ state: 'incomplete' } as const)
 }
 
-export function readLobby(signal: AbortSignal, remember?: Remember) {
-  return withLobby(signal, (read) => loadHistory(read, remember))
+export type LobbySelection = Selection & { connection?: LobbyConnection }
+export async function readLobby(
+  signal: AbortSignal,
+  remember?: Remember,
+  connection = new LobbyConnection(),
+) {
+  const result = await withLobby(
+    signal,
+    (read) => loadHistory(read, remember),
+    connection,
+  )
+  return result.state === 'ready'
+    ? { ...result, viaFolder: connection.viaFolder }
+    : result
 }
 
-export function readTeams(signal: AbortSignal, selection: Selection) {
-  return withLobby(signal, (read) => loadTeams(read, selection))
+export function readTeams(signal: AbortSignal, selection: LobbySelection) {
+  return withLobby(
+    signal,
+    (read) => loadTeams(read, selection),
+    selection.connection,
+  )
 }
 
 export type FlowPhase = 'ReadyCheck' | 'ChampSelect' | 'Reconnect' | 'other'
@@ -149,10 +166,14 @@ export async function loadFlow(
 
 export function readFlow(
   signal: AbortSignal,
-  selection: Selection,
+  selection: LobbySelection,
   includeChampion: boolean,
 ) {
-  return withLobby(signal, (read) => loadFlow(read, selection, includeChampion))
+  return withLobby(
+    signal,
+    (read) => loadFlow(read, selection, includeChampion),
+    selection.connection,
+  )
 }
 
 function command(move: Move) {
@@ -174,6 +195,7 @@ function command(move: Move) {
 export async function withLobby<Result>(
   signal: AbortSignal,
   load: (read: Read, submit: Submit) => Promise<Result>,
+  connection = new LobbyConnection(),
 ) {
   const client = new HasagiClient()
   const disconnect = () => client.disconnect()
@@ -181,12 +203,8 @@ export async function withLobby<Result>(
   signal.addEventListener('abort', disconnect, { once: true })
   let phase: 'connect' | 'profile' | 'history' | 'submit' = 'connect'
   try {
-    await client.connect({
-      authenticationStrategy: 'process',
-      useWebSocket: false,
-      readinessCheck: false,
-      maxConnectionAttempts: 1,
-    })
+    await connection.connect(client, signal)
+    signal.throwIfAborted()
     phase = 'profile'
     const submit: Submit = async (move) => {
       signal.throwIfAborted()
@@ -215,13 +233,29 @@ export async function withLobby<Result>(
       })
     }, submit)
   } catch (reason) {
-    const state = failure(reason)
+    const failureState = failure(reason)
+    const state =
+      phase === 'connect' && failureState === 'unavailable'
+        ? discoveryIssue(reason)
+        : failureState
     console.warn('大厅请求失败', phase, state)
     if (signal.aborted) return { state: 'timeout' } as const
-    if (phase === 'connect') return { state: 'offline' } as const
+    if (
+      phase === 'profile' &&
+      state === 'unavailable' &&
+      ['ECONNREFUSED', 'ECONNRESET'].includes(
+        (reason as { errorCode?: string })?.errorCode ?? '',
+      )
+    )
+      return { state: 'unreachable', disconnect: true } as const
     if (phase === 'profile' && state === 'missing')
       return { state: 'login' } as const
-    return { state } as const
+    if (state === 'unavailable') return { state } as const
+    return {
+      state,
+      disconnect:
+        phase === 'connect' || state === 'denied' || state === 'certificate',
+    } as const
   } finally {
     signal.removeEventListener('abort', disconnect)
     disconnect()

@@ -1,9 +1,14 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { app, BrowserWindow, ipcMain } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain } from 'electron'
 
-import type { Selection } from './history.cjs'
-import { readLobby, readTeams, type Board } from './lobby.cjs'
+import { LobbyConnection } from './connection.cjs'
+import {
+  readLobby,
+  readTeams,
+  type Board,
+  type LobbySelection,
+} from './lobby.cjs'
 import { checkGame, gameReader } from './live.cjs'
 import { observeFlow } from './flow.cjs'
 import { parsePlan } from './decisions.cjs'
@@ -12,7 +17,8 @@ import { startActions } from './execute.cjs'
 function registerSources(window: BrowserWindow) {
   let active: AbortController | undefined
   let linkedId: string | undefined
-  let recent = new Map<string, Selection>()
+  let connection: LobbyConnection | undefined
+  let recent = new Map<string, LobbySelection>()
   const boards = new Map<string, { board: Board; until: number }>()
   function remember(gameId: string, board: Board) {
     boards.set(gameId, { board, until: Date.now() + 60000 })
@@ -43,6 +49,7 @@ function registerSources(window: BrowserWindow) {
     if (interval) clearInterval(interval)
     interval = undefined
     linkedId = undefined
+    connection = undefined
     recent.clear()
     boards.clear()
     pendingDetail = undefined
@@ -122,17 +129,41 @@ function registerSources(window: BrowserWindow) {
     )
     return true
   })
-  async function sync(start: boolean) {
-    if (active || (!start && !linkedId)) return { state: 'unavailable' }
+  async function sync(start: boolean, pickDirectory = false) {
+    if (active || (start ? !!linkedId : !linkedId))
+      return { state: 'unavailable' }
     const controller = new AbortController()
     active = controller
-    const deadline = setTimeout(() => controller.abort(), 16000)
+    let deadline: NodeJS.Timeout | undefined
     try {
       const signal = controller.signal
+      let folder: string | undefined
+      if (pickDirectory) {
+        const result = await dialog.showOpenDialog(window, {
+          title: '选择 WeGame 中英雄联盟的安装目录或 LeagueClient 文件夹',
+          properties: ['openDirectory'],
+          buttonLabel: '连接此目录',
+        })
+        if (
+          result.canceled ||
+          !result.filePaths[0] ||
+          signal.aborted ||
+          active !== controller
+        )
+          return { state: 'cancelled' }
+        folder = result.filePaths[0]
+      }
+      const target = connection ?? new LobbyConnection(folder)
+      deadline = setTimeout(() => controller.abort(), 16000)
       const result = await Promise.race([
-        readLobby(signal, (gameId, board) => {
-          if (active === controller && !signal.aborted) remember(gameId, board)
-        }),
+        readLobby(
+          signal,
+          (gameId, board) => {
+            if (active === controller && !signal.aborted)
+              remember(gameId, board)
+          },
+          target,
+        ),
         new Promise<{ state: 'timeout' }>((resolve) => {
           signal.addEventListener(
             'abort',
@@ -149,12 +180,13 @@ function registerSources(window: BrowserWindow) {
         stop()
         return { state: 'changed' }
       }
-      if (result.state === 'denied' || result.state === 'certificate') stop()
+      if ('disconnect' in result && result.disconnect) stop()
       if (result.state === 'ready') {
+        connection = target
         recent = new Map(
           result.matches.map((match) => [
             match.gameId,
-            { match, id: result.id, server: result.server },
+            { match, id: result.id, server: result.server, connection: target },
           ]),
         )
       }
@@ -190,7 +222,7 @@ function registerSources(window: BrowserWindow) {
       if (pendingDetail?.request === request) pendingDetail = undefined
     }
   })
-  async function fetchTeams(selection: Selection) {
+  async function fetchTeams(selection: LobbySelection) {
     detail?.abort()
     const controller = new AbortController()
     detail = controller
@@ -224,6 +256,7 @@ function registerSources(window: BrowserWindow) {
     }
   }
   handle('lobby:start', () => sync(true))
+  handle('lobby:folder', () => sync(true, true))
   handle('lobby:refresh', () => sync(false))
   handle('lobby:stop', stop)
   window.on('closed', stop)

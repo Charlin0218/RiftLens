@@ -78,8 +78,22 @@ export function useGame() {
 }
 
 const errors = {
-  offline:
-    '未找到大厅。请先启动英雄联盟并登录大区，确认两个程序使用相同的 Windows 用户。',
+  offline: '未找到大厅进程。若已从 WeGame 进入大区主页，请点「选择游戏目录」。',
+  discovery: 'Windows 无法查询大厅进程。请点「选择游戏目录」改用目录连接。',
+  clientAccess:
+    '已检测到大厅进程，但无法识别连接信息。请检查两个程序是否使用同一 Windows 用户，或选择游戏目录。',
+  permission:
+    'Windows 拒绝访问。请确认 WeGame 和 RiftLens 使用同一 Windows 用户及相同权限级别。',
+  folderInvalid:
+    '所选目录中未找到客户端。请选择 WeGame 安装的「英雄联盟」游戏目录或其中的 LeagueClient 文件夹。',
+  folderInactive:
+    '已找到客户端，但目录中没有可用的大厅连接文件。请确认是当前运行的安装目录，并在大区主页重试。',
+  folderFormat:
+    '大厅连接文件格式不兼容。请确认选择了当前运行的游戏目录，或改用自动连接。',
+  multiple: '发现多个客户端目录，请选择当前正在使用的游戏目录。',
+  connectError: '初始化连接失败。可尝试「选择游戏目录」并重新连接。',
+  unreachable:
+    '已定位客户端，但本机大厅接口未响应。请确认大区主页已加载，重试或选择当前游戏目录。',
   login: '请登录国服并等待大厅加载完成。',
   empty: '大厅暂未返回战绩，结算可能尚未同步。',
   invalid: '没有可核实的本人对局，请在客户端检查战绩是否已加载。',
@@ -94,6 +108,7 @@ const errors = {
   unavailable: '大厅暂不可用，请检查客户端状态。',
 }
 type Link = {
+  viaFolder: boolean
   id: string
   server: string
   updated: number
@@ -129,7 +144,11 @@ export function useLobbySync(
         : bridge.connectLobby())
       if (request !== generation.current) return
       if (result.state !== 'ready') {
-        if (['changed', 'denied', 'certificate'].includes(result.state)) stop()
+        if (
+          result.state === 'changed' ||
+          ('disconnect' in result && result.disconnect)
+        )
+          stop()
         setError(errors[result.state])
         return
       }
@@ -144,6 +163,7 @@ export function useLobbySync(
         !link,
       )
       setLink({
+        viaFolder: result.viaFolder,
         id: result.id,
         server: result.server,
         updated: Date.now(),
