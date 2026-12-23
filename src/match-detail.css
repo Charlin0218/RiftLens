@@ -1,0 +1,105 @@
+.match-detail {
+  background: #101d29;
+  border-radius: 0 0 11px 11px;
+  border-top: 1px solid var(--stroke);
+  overflow-wrap: anywhere;
+}
+.match-detail-bar {
+  display: flex;
+  align-items: center;
+  padding: 0 13px;
+  gap: 12px;
+  border-bottom: 1px solid var(--stroke);
+  background: #0d1824;
+}
+.match-detail-tabs {
+  display: flex;
+}
+.match-detail-tabs button {
+  padding: 11px 15px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: #b7cad9;
+  background: none;
+  border-radius: 0;
+  font-weight: 600;
+}
+.match-detail-tabs button[aria-selected='true'] {
+  color: var(--mint);
+  border-color: var(--mint);
+}
+.match-detail-tabs button:hover {
+  color: white;
+}
+.match-detail-bar > small {
+  margin-left: auto;
+  font-size: 12px;
+}
+.match-detail .match-detail-ai {
+  border: 1px solid #305953;
+  background: #123432;
+  border-radius: 6px;
+  font-size: 13px;
+  padding: 4px 12px;
+  color: var(--mint);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.match-detail-ai:hover {
+  background: #19524b;
+  border-color: #3c857a;
+}
+.match-close {
+  display: block;
+  padding: 7px 15px;
+  width: 100%;
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--stroke);
+  border-radius: 0 0 11px 11px;
+  font-size: 12px;
+  color: #aac2d2;
+}
+.match-close:hover {
+  background: #152937;
+}
+.match-detail [role='tabpanel'] > section {
+  border: 0;
+  padding: 26px;
+  margin: 0;
+  color: var(--dim);
+  text-align: center;
+  font-size: 13px;
+}
+.personal-review {
+  padding: 14px;
+}
+.personal-review > section,
+.personal-review > details {
+  margin: 0 0 10px;
+  border-radius: 9px;
+}
+.personal-review > .model {
+  margin-bottom: 0;
+}
+.personal-review fieldset {
+  min-width: 0;
+}
+.personal-review input {
+  min-width: 0;
+}
+@container results (max-width:600px) {
+  .match-detail-bar > small {
+    display: none;
+  }
+  .match-detail-ai {
+    margin-left: auto;
+  }
+  .match-detail-tabs button {
+    padding-inline: 8px;
+  }
+  .personal-review .stats,
+  .personal-review nav {
+    flex-wrap: wrap;
+  }
+}
