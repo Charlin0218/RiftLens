@@ -13,6 +13,7 @@ import { verifyConnections } from './connections.mjs'
 import { checkDiagnostics } from './diagnostics.mjs'
 import { checkFolder } from './folder.mjs'
 import { verifyMatchCenter } from './match-center.mjs'
+import { verifyRosters } from './rosters.mjs'
 
 async function withWindow(directory, verify) {
   const app = await _electron.launch({
@@ -155,6 +156,7 @@ async function verifyDesktop() {
       await page.getByText(/已删除本地档案/).waitFor()
       assert.equal(await page.locator('.entry').count(), 0)
     })
+    await withWindow(directory, verifyRosters)
     await withWindow(directory, checkAutomation)
     await withWindow(directory, checkActions)
     await withWindow(directory, checkFolder)

@@ -248,6 +248,9 @@ function registerSources(
       }
       for (const [key, entry] of boards) {
         if (!recent.has(key) || entry.until <= Date.now()) boards.delete(key)
+        // Preserve a verified on-demand result across a partial list refresh.
+        // Reusing the entry must not extend its expiry time.
+        else if (result.state === 'ready') result.boards[key] = entry.board
       }
       if (result.state === 'ready' && !linkedId) {
         linkedId = result.id
