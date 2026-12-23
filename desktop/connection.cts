@@ -7,6 +7,7 @@ import { promisify } from 'node:util'
 import type { HasagiClient } from '@hasagi/core'
 
 import type { Trace } from './diagnostics.cjs'
+import { clientPathScript } from './windows-client.cjs'
 
 type FolderIssue =
   | 'folderInvalid'
@@ -15,6 +16,7 @@ type FolderIssue =
   | 'folderLarge'
   | 'folderFormat'
   | 'permission'
+  | 'pathUnavailable'
   | 'discovery'
   | 'multiple'
 class DetectionError extends Error {
@@ -102,24 +104,52 @@ export async function clientFolder(root: string, trace?: Trace) {
   throw new DetectionError(issue)
 }
 
-export function runningFolder(output: string) {
+export function runningFolder(output: string, trace?: Trace) {
   const folders = new Map<string, string>()
+  const markers = new Set<string>()
   for (const line of output.split(/\r?\n/)) {
     const path = line.trim()
+    if (path.startsWith('#')) {
+      markers.add(path)
+      continue
+    }
     if (
-      !win32.isAbsolute(path) ||
+      !/^[a-z]:\\/i.test(path) ||
       !/^LeagueClient(Ux)?\.exe$/i.test(win32.basename(path))
     )
       continue
     const folder = win32.dirname(path)
     folders.set(folder.toLowerCase(), folder)
   }
+  if (markers.has('#moduleFailed')) trace?.('modulePath', 'failed')
+  if (markers.has('#cimFailed')) trace?.('cimPath', 'failed')
+  if (markers.has('#imageFailed')) trace?.('imagePath', 'failed')
+  if (markers.has('#noClient')) trace?.('locate', 'noSessionClient')
   if (folders.size > 1) throw new DetectionError('multiple')
-  return folders.values().next().value
+  const directory = folders.values().next().value
+  if (directory) {
+    const source = markers.has('#image')
+      ? 'imagePath'
+      : markers.has('#cim')
+        ? 'cimPath'
+        : 'modulePath'
+    trace?.(source, 'ok')
+    return directory
+  }
+  if (markers.has('#denied')) throw new DetectionError('permission')
+  if (
+    markers.has('#hidden') ||
+    markers.has('#imageFailed') ||
+    markers.has('#image')
+  )
+    throw new DetectionError('pathUnavailable')
+  if (markers.has('#cimFailed') && markers.has('#noClient'))
+    throw new DetectionError('discovery')
+  return undefined
 }
 
 // Only inspect the two known executable paths in this Windows desktop session.
-async function runningClient(signal: AbortSignal) {
+async function runningClient(signal: AbortSignal, trace?: Trace) {
   if (process.platform !== 'win32') return
   const ps = win32.join(
     process.env.SystemRoot ?? 'C:\\Windows',
@@ -128,16 +158,10 @@ async function runningClient(signal: AbortSignal) {
     'v1.0',
     'powershell.exe',
   )
-  const script = [
-    '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8',
-    '$currentSession = (Get-Process -Id $PID).SessionId',
-    'Get-Process -Name LeagueClient,LeagueClientUx -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $currentSession } | ForEach-Object { $_.Path }',
-    'exit 0',
-  ].join('; ')
   try {
     const { stdout } = await promisify(execFile)(
       ps,
-      ['-NoProfile', '-NonInteractive', '-Command', script],
+      ['-NoProfile', '-NonInteractive', '-Command', clientPathScript],
       {
         encoding: 'utf8',
         windowsHide: true,
@@ -146,7 +170,7 @@ async function runningClient(signal: AbortSignal) {
         maxBuffer: 16384,
       },
     )
-    return runningFolder(stdout)
+    return runningFolder(stdout, trace)
   } catch (reason) {
     signal.throwIfAborted()
     if (reason instanceof DetectionError) throw reason
@@ -194,10 +218,12 @@ export class LobbyConnection {
         )
           throw reason
         trace?.('locate', 'begin')
-        const found = await this.locate(signal).catch((error: unknown) => {
-          trace?.('locate', discoveryIssue(error), error)
-          throw error
-        })
+        const found = await this.locate(signal, trace).catch(
+          (error: unknown) => {
+            trace?.('locate', discoveryIssue(error), error)
+            throw error
+          },
+        )
         trace?.('locate', found ? 'ok' : 'missingPath')
         if (!found) throw reason
         this.directory = found

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 
+import { Diagnostics } from '../desktop-build/diagnostics.cjs'
 import {
   clientFolder,
   discoveryIssue,
@@ -91,11 +92,75 @@ test('仅接受两个客户端程序，支持中文路径与空格，多目录�
     root,
   )
   assert.equal(runningFolder(root + '\\Launcher.exe'), undefined)
+  assert.equal(runningFolder('\\\\host\\share\\LeagueClient.exe'), undefined)
+  assert.equal(runningFolder('\\LeagueClient.exe'), undefined)
   assert.throws(
     () =>
       runningFolder(root + '\\LeagueClient.exe\nC:\\other\\LeagueClientUx.exe'),
     (error) => discoveryIssue(error) === 'multiple',
   )
+})
+
+test('旧路径为空时支持同会话的 CIM、映像路径，日志只写来源', () => {
+  const root = 'E:\\腾讯游戏\\英雄联盟 (WeGame)\\LeagueClient'
+  for (const [marker, source] of [
+    ['#cim', 'Windows CIM 路径查询'],
+    ['#cimFailed\r\n#image', 'Windows 程序映像路径查询'],
+  ]) {
+    const log = new Diagnostics()
+    const output =
+      '\uFEFF' + marker + '\r\n' + root + '\\LeagueClientUx.exe\r\n'
+    assert.equal(runningFolder(output, log.start('auto')), root)
+    const report = log.report('0.2.7')
+    assert.ok(report.includes(source))
+    assert.doesNotMatch(report, /腾讯游戏|WeGame|LeagueClientUx/)
+  }
+})
+
+test('未发现同会话大厅、查询异常和拒绝访问分开处理', () => {
+  assert.equal(runningFolder('#noClient'), undefined)
+  for (const [output, state] of [
+    ['#image\n#denied', 'permission'],
+    ['#hidden', 'pathUnavailable'],
+    ['#moduleFailed\n#imageFailed', 'pathUnavailable'],
+    ['#cimFailed\n#noClient', 'discovery'],
+  ]) {
+    assert.throws(
+      () => runningFolder(output),
+      (error) => discoveryIssue(error) === state,
+    )
+  }
+})
+
+test('复现 PROCESS_UNAVAILABLE，备用定位成功时本轮直接接通 SDK，不重复扫描', async () => {
+  const { directory } = await fixture()
+  await writeFile(join(directory, 'lockfile'), 'fixture')
+  const log = new Diagnostics()
+  const trace = log.start('auto')
+  const connection = new LobbyConnection(undefined, async (_signal, record) => {
+    const found = runningFolder('#image\nC:\\Game\\LeagueClientUx.exe', record)
+    return found ? directory : undefined
+  })
+  const calls = []
+  const client = {
+    async connect(options) {
+      calls.push(options.authenticationStrategy)
+      if (options.authenticationStrategy === 'process')
+        throw new Error('wrapper', {
+          cause: new Error('Process with PID 99999 not found.'),
+        })
+      assert.equal(options.lockfile, join(directory, 'lockfile'))
+    },
+  }
+  await connection.connect(client, signal, trace)
+  await connection.connect(client, signal)
+  assert.deepEqual(calls, ['process', 'lockfile', 'lockfile'])
+  const report = log.report('0.2.7')
+  assert.match(
+    report,
+    /PROCESS_UNAVAILABLE[\s\S]*映像路径查询  ok[\s\S]*SDK 目录识别  ok/,
+  )
+  assert.doesNotMatch(report, /99999|C:\\Game|riftlens-连接测试/)
 })
 
 test('游戏根目录和客户端子目录均可选，空文件夹、未启动及超大文件不连接', async () => {

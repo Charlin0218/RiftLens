@@ -84,9 +84,11 @@ const errors = {
   offline: '未找到大厅进程。若已从 WeGame 进入大区主页，请点「选择游戏目录」。',
   discovery: 'Windows 无法查询大厅进程。请点「选择游戏目录」改用目录连接。',
   clientAccess:
-    '已检测到大厅进程，但无法识别连接信息。请尝试选择游戏目录，仍失败时导出错误日志。',
+    '已检测到大厅进程，但连接信息不可用。请确认大厅与 RiftLens 在同一 Windows 登录会话中，或选择游戏目录。',
+  pathUnavailable:
+    '已找到当前会话的大厅，但 Windows 未返回程序路径。请直接选择游戏目录，或在同一 Windows 用户下以普通权限重新启动 WeGame 和 RiftLens。',
   permission:
-    'Windows 拒绝访问。请确认 WeGame 和 RiftLens 使用同一 Windows 用户及相同权限级别。',
+    'Windows 拒绝访问。请在同一 Windows 用户下以普通权限重新启动 WeGame 和 RiftLens，再进入大区主页重试。',
   folderInvalid:
     '所选目录中未找到客户端。请选择 WeGame 安装的「英雄联盟」游戏目录或其中的 LeagueClient 文件夹。',
   folderInactive:
