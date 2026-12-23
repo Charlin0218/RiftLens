@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 
 import type { readLobby } from '../desktop/lobby.cts'
+import type { ExportResult } from '../desktop/diagnostics.cts'
 import { parseSaved } from './review.ts'
 import type { checkGame } from '../desktop/live.cts'
 import type { ImportResult } from './import.worker.ts'
@@ -8,6 +9,7 @@ import type { ImportResult } from './import.worker.ts'
 type Check = Awaited<ReturnType<typeof checkGame>>
 type LobbyResult = Awaited<ReturnType<typeof readLobby>>
 export type SourceBridge = {
+  exportDiagnostics: () => Promise<ExportResult>
   status: () => Promise<Check>
   connectLobby: () => Promise<LobbyResult>
   chooseLobbyFolder: () => Promise<LobbyResult | { state: 'cancelled' }>
@@ -82,7 +84,7 @@ const errors = {
   offline: '未找到大厅进程。若已从 WeGame 进入大区主页，请点「选择游戏目录」。',
   discovery: 'Windows 无法查询大厅进程。请点「选择游戏目录」改用目录连接。',
   clientAccess:
-    '已检测到大厅进程，但无法识别连接信息。请检查两个程序是否使用同一 Windows 用户，或选择游戏目录。',
+    '已检测到大厅进程，但无法识别连接信息。请尝试选择游戏目录，仍失败时导出错误日志。',
   permission:
     'Windows 拒绝访问。请确认 WeGame 和 RiftLens 使用同一 Windows 用户及相同权限级别。',
   folderInvalid:

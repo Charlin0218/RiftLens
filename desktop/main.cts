@@ -13,8 +13,9 @@ import { checkGame, gameReader } from './live.cjs'
 import { observeFlow } from './flow.cjs'
 import { parsePlan } from './decisions.cjs'
 import { startActions } from './execute.cjs'
+import { Diagnostics, saveReport } from './diagnostics.cjs'
 
-function registerSources(window: BrowserWindow) {
+function registerSources(window: BrowserWindow, log: Diagnostics) {
   let active: AbortController | undefined
   let linkedId: string | undefined
   let connection: LobbyConnection | undefined
@@ -66,11 +67,29 @@ function registerSources(window: BrowserWindow) {
       return action(input)
     })
   }
-  handle('game:status', () => {
+  handle('diagnostics:export', () =>
+    saveReport(log, app.getVersion(), async () => {
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-')
+      const { canceled, filePath } = await dialog.showSaveDialog(window, {
+        title: '导出错误日志',
+        defaultPath: join(
+          app.getPath('documents'),
+          'RiftLens-' + stamp + '.txt',
+        ),
+        filters: [{ name: '文本文件', extensions: ['txt'] }],
+        buttonLabel: '保存日志',
+      })
+      return canceled ? undefined : filePath
+    }),
+  )
+  handle('game:status', async () => {
     read ??= gameReader(
       readFileSync(join(app.getAppPath(), 'assets', 'riotgames.crt'), 'utf8'),
     )
-    return checkGame(read)
+    const game = await checkGame(read)
+    if (game.state !== 'live' && game.state !== 'idle')
+      log.failure('game', game.state)
+    return game
   })
   handle('lobby:actions', (input) => {
     if (input === null) {
@@ -88,7 +107,10 @@ function registerSources(window: BrowserWindow) {
         linkedId !== selection.id
       )
         return
-      if (notice.stopped) stopActions()
+      if (notice.stopped) {
+        log.failure('action', 'failed')
+        stopActions()
+      }
       if (notice.disconnect) stop()
       window.webContents.send('lobby:action-notice', notice)
     })
@@ -113,6 +135,7 @@ function registerSources(window: BrowserWindow) {
       { ready, select, reconnect },
       (update, flash) => {
         if (window.isDestroyed() || linkedId !== selection.id) return
+        if (update.state !== 'ready') log.failure('flow', update.state)
         window.webContents.send('lobby:flow', update)
         if (update.state !== 'ready' || update.phase === 'other') clearFlash()
         if (flash && !window.isFocused()) {
@@ -134,11 +157,15 @@ function registerSources(window: BrowserWindow) {
       return { state: 'unavailable' }
     const controller = new AbortController()
     active = controller
+    const trace = log.start(
+      pickDirectory ? 'folder' : start ? 'auto' : 'refresh',
+    )
     let deadline: NodeJS.Timeout | undefined
     try {
       const signal = controller.signal
       let folder: string | undefined
       if (pickDirectory) {
+        trace('picker', 'begin')
         const result = await dialog.showOpenDialog(window, {
           title: '选择 WeGame 中英雄联盟的安装目录或 LeagueClient 文件夹',
           properties: ['openDirectory'],
@@ -149,8 +176,11 @@ function registerSources(window: BrowserWindow) {
           !result.filePaths[0] ||
           signal.aborted ||
           active !== controller
-        )
+        ) {
+          trace('picker', 'cancelled')
           return { state: 'cancelled' }
+        }
+        trace('picker', 'ok')
         folder = result.filePaths[0]
       }
       const target = connection ?? new LobbyConnection(folder)
@@ -163,6 +193,7 @@ function registerSources(window: BrowserWindow) {
               remember(gameId, board)
           },
           target,
+          trace,
         )
       const result = await Promise.race([
         start ? waitForLobby(signal, readHistory) : readHistory(),
@@ -174,14 +205,19 @@ function registerSources(window: BrowserWindow) {
           )
         }),
       ])
-      if (active !== controller || signal.aborted) return { state: 'timeout' }
+      if (active !== controller || signal.aborted) {
+        trace('finish', active !== controller ? 'cancelled' : 'timeout')
+        return { state: 'timeout' }
+      }
       if (
         result.state === 'changed' ||
         (result.state === 'ready' && linkedId && linkedId !== result.id)
       ) {
+        trace('finish', 'changed')
         stop()
         return { state: 'changed' }
       }
+      trace('finish', result.state)
       if ('disconnect' in result && result.disconnect) stop()
       if (result.state === 'ready') {
         connection = target
@@ -202,6 +238,10 @@ function registerSources(window: BrowserWindow) {
         }, 60000)
       }
       return result
+    } catch (reason) {
+      trace('finish', 'failed', reason)
+      console.warn('大厅连接异常，详细状态已记入诊断')
+      return { state: 'unavailable' }
     } finally {
       clearTimeout(deadline)
       if (active === controller) active = undefined
@@ -219,7 +259,9 @@ function registerSources(window: BrowserWindow) {
     const request = fetchTeams(selection)
     pendingDetail = { gameId: key, request }
     try {
-      return await request
+      const result = await request
+      if (result.state !== 'ready') log.failure('detail', result.state)
+      return result
     } finally {
       if (pendingDetail?.request === request) pendingDetail = undefined
     }
@@ -312,7 +354,7 @@ async function chooseFocus(input: unknown) {
   return answer
 }
 
-function registerLibrary(window: BrowserWindow) {
+function registerLibrary(window: BrowserWindow, log: Diagnostics) {
   let library: import('./library.cjs').MatchLibrary | undefined
   function open() {
     if (!library) {
@@ -338,7 +380,8 @@ function registerLibrary(window: BrowserWindow) {
       try {
         return handler(id, rows)
       } catch (error) {
-        console.error('本地战绩库操作失败', action, error)
+        log.failure('library', 'failed', error)
+        console.error('本地战绩库操作失败', action)
         throw new Error('本地战绩库操作失败，请检查磁盘和应用版本')
       }
     })
@@ -371,12 +414,16 @@ function launch() {
       mainWindow.webContents.on('will-navigate', (event) =>
         event.preventDefault(),
       )
-      registerLibrary(mainWindow)
-      registerSources(mainWindow)
+      const diagnostics = new Diagnostics()
+      registerLibrary(mainWindow, diagnostics)
+      registerSources(mainWindow, diagnostics)
       ipcMain.handle('review:focus', (event, input) => {
         if (event.senderFrame !== mainWindow.webContents.mainFrame)
           throw new Error('非法窗口')
-        return chooseFocus(input)
+        return chooseFocus(input).catch((reason) => {
+          diagnostics.failure('ai', 'failed', reason)
+          throw new Error('复盘请求失败，请检查模型服务。')
+        })
       })
       app.on('second-instance', () => {
         mainWindow.restore()

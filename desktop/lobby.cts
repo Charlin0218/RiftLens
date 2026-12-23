@@ -2,6 +2,7 @@ import { HasagiClient } from '@hasagi/core'
 
 import type { Move } from './decisions.cjs'
 import { discoveryIssue, LobbyConnection } from './connection.cjs'
+import type { Trace } from './diagnostics.cjs'
 import {
   addParticipation,
   historyFor,
@@ -102,12 +103,37 @@ export async function readLobby(
   signal: AbortSignal,
   remember?: Remember,
   connection = new LobbyConnection(),
+  trace?: Trace,
 ) {
+  trace?.('attempt', 'begin')
+  let seenProfile = false
   const result = await withLobby(
     signal,
-    (read) => loadHistory(read, remember),
+    (read) =>
+      loadHistory(async (url) => {
+        const stage =
+          url === CURRENT
+            ? seenProfile
+              ? 'verify'
+              : 'profile'
+            : url.startsWith('/lol-match-history/v1/games/')
+              ? 'detail'
+              : 'history'
+        if (url === CURRENT) seenProfile = true
+        trace?.(stage, 'begin')
+        try {
+          const value = await read(url)
+          trace?.(stage, 'ok')
+          return value
+        } catch (reason) {
+          trace?.(stage, failure(reason), reason)
+          throw reason
+        }
+      }, remember),
     connection,
+    trace,
   )
+  if (!signal.aborted) trace?.('result', result.state)
   return result.state === 'ready'
     ? { ...result, viaFolder: connection.viaFolder }
     : result
@@ -196,6 +222,7 @@ export async function withLobby<Result>(
   signal: AbortSignal,
   load: (read: Read, submit: Submit) => Promise<Result>,
   connection = new LobbyConnection(),
+  trace?: Trace,
 ) {
   const client = new HasagiClient()
   const disconnect = () => client.disconnect()
@@ -203,7 +230,7 @@ export async function withLobby<Result>(
   signal.addEventListener('abort', disconnect, { once: true })
   let phase: 'connect' | 'profile' | 'history' | 'submit' = 'connect'
   try {
-    await connection.connect(client, signal)
+    await connection.connect(client, signal, trace)
     signal.throwIfAborted()
     phase = 'profile'
     const submit: Submit = async (move) => {
