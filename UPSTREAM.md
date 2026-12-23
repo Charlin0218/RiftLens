@@ -54,7 +54,7 @@ v0.2.8 参考 Akari [更新候选列表](https://github.com/LeagueAkari/LeagueAk
 
 - `/lol-summoner/v1/current-summoner` 用于读取前后核对本人身份。
 - v0.2.11 参考 [LeagueAkari 的两种战绩请求](https://github.com/LeagueAkari/LeagueAkari/blob/47fe03d1d05299901276ca87f0cf0cb9a6819cb6/src/shared/http-api-axios-helper/league-client/match-history.ts#L9-L28)。优先请求 `/lol-match-history/v1/products/lol/{puuid}/matches?begIndex=0&endIndex=19`，编号只取自刚读取的本人资料。仅在 HTTP 400 或 404 时再次核对本人身份，确认一致后尝试一次 `/lol-match-history/v1/products/lol/current-summoner/matches`，不传分页参数。返回前再次核对身份。拒绝访问、限流、取消和证书异常均不换接口。
-- `/lol-match-history/v1/games/{gameId}` 用于补充最新对局参团率和按需展示本人近期对局的双方结算。仅在内存暂存展示所需字段，未持久化其他玩家资料。
+- `/lol-match-history/v1/games/{gameId}` 仅在展开计分板且缺少完整结算时按需读取。首屏不逐局请求详情。仅在内存暂存展示所需字段，未持久化其他玩家资料。
 - `/lol-gameflow/v1/gameflow-phase` 仅在已连接并开启匹配确认、选人或重连提醒时读取。正常返回后间隔 3 秒，临时失败后间隔 15 秒，限流后间隔 60 秒。断开或关闭这些提醒后停止。单开赛后复盘只观察已有战绩同步结果。
 - `/lol-champ-select/v1/current-champion` 仅在选人阶段且开启对应提醒时读取。再次核对阶段和身份后只返回当前英雄编号。没有编号时只提示选人。演练数据仅在渲染进程中使用。
 - 大区取自战绩平台字段，账号摘要与旧档案按相同规则计算。若旧文件的大区代码与大厅不同，会分开保存。单次读取超时、无有效对局或登录状态变化时不覆盖上次可用结果。
@@ -78,6 +78,12 @@ v0.2.8 参考 Akari [更新候选列表](https://github.com/LeagueAkari/LeagueAk
 ## 赛后记分板
 
 参考 [LeagueBuddy 的全员统计字段](https://github.com/agarena/LeagueBuddy/blob/e31d269fd56c80588ee12e460c76f12c46c37ce2/core/matches/normalize.js#L95-L118)及 [Akari 的队伍和身份映射](https://github.com/LeagueAkari/LeagueAkari/blob/47fe03d1d05299901276ca87f0cf0cb9a6819cb6/src/shared/data-adapter/match-history/participants.ts#L284-L318)。用 HN10 的 15 份完整结算逐份选择其中一名参与者作为测试身份，核对了 164 行数据的总人数、本人唯一性和队伍数。该检查不代表 15 局均来自同一账号。英雄头像来自 [Riot Data Dragon 16.24.1](https://ddragon.leagueoflegends.com/cdn/16.24.1/data/zh_CN/champion.json) 的 6 张图集，版权归 Riot Games 所有。
+
+### 战绩中心 v0.3.0
+
+- 图标索引见 `src/loadout.json`，图像见 `assets/loadout.zip`。来源为 Riot Data Dragon 16.24.1 的[装备](https://ddragon.leagueoflegends.com/cdn/16.24.1/data/zh_CN/item.json)、[召唤师技能](https://ddragon.leagueoflegends.com/cdn/16.24.1/data/zh_CN/summoner.json)和[符文](https://ddragon.leagueoflegends.com/cdn/16.24.1/data/zh_CN/runesReforged.json)。索引包含 863 件装备、34 个技能条目、22 个基石或符文系图标。素材权利归 Riot Games 所有，项目 MIT 许可不覆盖这些素材。维护者可用 `node scripts/build-loadout.mjs` 联网重建索引与图集。正常构建和使用无需重新下载。
+- 离线核对 HN10 的 50 份个人摘要和 15 份整局样本，核验装备槽顺序和图标索引。按每局选一名参与者的测试方法，8 局满足本地 MVP 条件，5 局身份信息不足，另 2 局为竞技场。实际客户端版本可能不同。
+- MVP 采用本项目的透明加权计算，规则见 [README](README.md#mvp-如何评选) 和 `src/mvp.ts`。无官方评分依赖。名单和评选结果不写入 SQLite，个人档案可选保存技能、符文和最终装备 ID，旧记录无需迁移。
 
 ## 旧版导入兼容
 
@@ -111,3 +117,5 @@ v0.2.1 已移除自动文件跟踪，旧文件仍可手动导入。以下仅供�
 6. 保持大厅操作关闭，分别打开匹配、选人和重连提醒，验证收到对应阶段提示且不抢焦点。确认选人后显示保存的预设，切换英雄时更新。检查关闭提醒、断开和切号后提示消失，未对大厅发起写入。
 7. 开启赛后提醒并连续完成两局，确认首次同步不提示，之后的复盘入口与实际最新一局一致。核对自动化设置在重启后保留。
 8. 在允许测试的环境中分项验证真实操作。核对接受前停止、补位不选禁、手动操作优先、队友预选跳过、非本人回合不提交、正常结算回房且不排队。断开再连接和重启均应恢复到只读状态。
+9. 在 125% 与 150% 显示缩放下检查窗口和多屏切换。核对 920、1000、1180、1250 像素附近的昵称省略、MVP 标签、装备槽和各指标列。关闭系统动画，再次检查标签静态可读。
+10. 比对十人结算，包含本人红方、胜方 MVP 在敌方、长昵称和缺失统计。快速切局、重试、刷新、切号后确认无串局。保存后检查仅保留本人数据，档案中不显示双方名单。
