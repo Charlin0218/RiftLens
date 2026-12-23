@@ -111,7 +111,12 @@ test('游戏根目录和客户端子目录均可选，空文件夹、未启动�
   await writeFile(join(directory, 'lockfile'), Buffer.alloc(9000))
   await assert.rejects(
     clientFolder(root),
-    (error) => discoveryIssue(error) === 'folderInactive',
+    (error) => discoveryIssue(error) === 'folderLarge',
+  )
+  await writeFile(join(directory, 'lockfile'), '')
+  await assert.rejects(
+    clientFolder(root),
+    (error) => discoveryIssue(error) === 'folderEmpty',
   )
   await writeFile(join(directory, 'lockfile'), 'fixture')
   assert.equal(await clientFolder(root), directory)

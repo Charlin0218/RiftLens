@@ -6,9 +6,13 @@ import { promisify } from 'node:util'
 
 import type { HasagiClient } from '@hasagi/core'
 
+import type { Trace } from './diagnostics.cjs'
+
 type FolderIssue =
   | 'folderInvalid'
   | 'folderInactive'
+  | 'folderEmpty'
+  | 'folderLarge'
   | 'folderFormat'
   | 'permission'
   | 'discovery'
@@ -56,13 +60,13 @@ export function discoveryIssue(error: unknown) {
   return issue
 }
 
-async function isRegular(path: string, limit = Infinity) {
+async function localFileSize(path: string) {
   try {
     const file = await lstat(path)
-    return file.isFile() && file.size <= limit
+    return file.isFile() ? file.size : null
   } catch (reason) {
     const code = (reason as NodeJS.ErrnoException).code
-    if (code === 'ENOENT' || code === 'ENOTDIR') return false
+    if (code === 'ENOENT' || code === 'ENOTDIR') return null
     if (code === 'EPERM' || code === 'EACCES')
       throw new DetectionError('permission', reason)
     throw new DetectionError('folderInvalid', reason)
@@ -70,20 +74,32 @@ async function isRegular(path: string, limit = Infinity) {
 }
 
 // Accept a local game root or its LeagueClient directory, never a renderer-provided file.
-export async function clientFolder(root: string) {
+export async function clientFolder(root: string, trace?: Trace) {
   if (!isAbsolute(root) || /^[\\/]{2}/.test(root))
     throw new DetectionError('folderInvalid')
-  let installed = false
+  let issue: FolderIssue = 'folderInvalid'
   for (const folder of [root, join(root, 'LeagueClient')]) {
     if (
-      !(await isRegular(join(folder, 'LeagueClient.exe'))) &&
-      !(await isRegular(join(folder, 'LeagueClientUx.exe')))
+      (await localFileSize(join(folder, 'LeagueClient.exe'))) === null &&
+      (await localFileSize(join(folder, 'LeagueClientUx.exe'))) === null
     )
       continue
-    installed = true
-    if (await isRegular(join(folder, 'lockfile'), 8192)) return folder
+    trace?.('directory', 'ok')
+    const size = await localFileSize(join(folder, 'lockfile'))
+    if (size !== null && size > 0 && size <= 8192) {
+      trace?.('file', 'ok')
+      return folder
+    }
+    const current =
+      size === null
+        ? 'folderInactive'
+        : size === 0
+          ? 'folderEmpty'
+          : 'folderLarge'
+    trace?.('file', current)
+    if (issue === 'folderInvalid' || size !== null) issue = current
   }
-  throw new DetectionError(installed ? 'folderInactive' : 'folderInvalid')
+  throw new DetectionError(issue)
 }
 
 export function runningFolder(output: string) {
@@ -150,7 +166,11 @@ export class LobbyConnection {
     return this.method === 'folder'
   }
 
-  async connect(client: Pick<HasagiClient, 'connect'>, signal: AbortSignal) {
+  async connect(
+    client: Pick<HasagiClient, 'connect'>,
+    signal: AbortSignal,
+    trace?: Trace,
+  ) {
     const options = {
       useWebSocket: false,
       readinessCheck: false as const,
@@ -158,30 +178,51 @@ export class LobbyConnection {
     }
     signal.throwIfAborted()
     if (this.directory === undefined) {
+      trace?.('process', 'begin')
       try {
         await client.connect({ ...options, authenticationStrategy: 'process' })
+        trace?.('process', 'ok')
         this.method = 'process'
         return
       } catch (reason) {
         signal.throwIfAborted()
         const issue = discoveryIssue(reason)
+        trace?.('process', issue, reason)
         if (
           this.method !== 'auto' ||
           !['offline', 'clientAccess', 'discovery'].includes(issue)
         )
           throw reason
-        const found = await this.locate(signal)
+        trace?.('locate', 'begin')
+        const found = await this.locate(signal).catch((error: unknown) => {
+          trace?.('locate', discoveryIssue(error), error)
+          throw error
+        })
+        trace?.('locate', found ? 'ok' : 'missingPath')
         if (!found) throw reason
         this.directory = found
       }
     }
-    const directory = await clientFolder(this.directory)
+    trace?.('directory', 'begin')
+    const directory = await clientFolder(this.directory, trace).catch(
+      (error: unknown) => {
+        trace?.('directory', discoveryIssue(error), error)
+        throw error
+      },
+    )
     signal.throwIfAborted()
-    await client.connect({
-      ...options,
-      authenticationStrategy: 'lockfile',
-      lockfile: join(directory, 'lockfile'),
-    })
+    trace?.('sdkFile', 'begin')
+    await client
+      .connect({
+        ...options,
+        authenticationStrategy: 'lockfile',
+        lockfile: join(directory, 'lockfile'),
+      })
+      .catch((error: unknown) => {
+        trace?.('sdkFile', discoveryIssue(error), error)
+        throw error
+      })
+    trace?.('sdkFile', 'ok')
     this.directory = directory
     this.method = 'folder'
   }
@@ -204,6 +245,7 @@ export async function waitForLobby<Result extends { state: string }>(
         'clientAccess',
         'login',
         'folderInactive',
+        'folderEmpty',
         'unreachable',
       ].includes(result.state)
     )
