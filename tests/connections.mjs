@@ -30,7 +30,24 @@ export async function verifyConnections(page, app) {
             throw new Error('invalid options')
           if (url === '/lol-summoner/v1/current-summoner') return profile
           if (url.includes('/current-summoner/matches?')) return data
-          if (url.includes('/games/')) return data.games.games[0]
+          if (url.includes('/games/')) {
+            const selected = data.games.games.find((row) =>
+              url.endsWith('/' + row.gameId),
+            )
+            if (!selected || selected.gameId !== 10) return selected
+            const detail = structuredClone(selected)
+            detail.participants[0].teamId = 200
+            for (let i = 1; i <= 10; i++) {
+              if (i === 5) continue
+              detail.participants.push({
+                participantId: i,
+                teamId: i < 5 ? 200 : 100,
+                championId: 64,
+                stats: { kills: 4 },
+              })
+            }
+            return detail
+          }
           throw new Error('unexpected request')
         }
         if (tick)
@@ -60,6 +77,16 @@ export async function verifyConnections(page, app) {
       scale: 'css',
     })
   await button('查看复盘').click()
+  assert.equal(
+    await page.evaluate(
+      async () => (await window.riftlens.teams('999999')).state,
+    ),
+    'missing',
+  )
+  await button('双方战绩').click()
+  await page.locator('.allies .self').waitFor()
+  assert.equal(await page.locator('.opponents tbody tr').count(), 5)
+  await button('个人复盘').click()
   await app.evaluate(({ BrowserWindow }) =>
     BrowserWindow.getAllWindows()[0].minimize(),
   )
@@ -74,6 +101,9 @@ export async function verifyConnections(page, app) {
   await page.getByText(/大厅同步中 · 2 局/).waitFor()
   assert.equal(await page.locator('.list button').count(), 2)
   await page.getByLabel('英雄筛选').selectOption('157')
+  await button('双方战绩').click()
+  await page.getByText(/本局结算不完整/).waitFor()
+  await button('个人复盘').click()
   await button('发育节奏').click()
   await page
     .locator('.fact')
@@ -113,6 +143,10 @@ export async function verifyConnections(page, app) {
   await button('连接国服大厅').click()
   await page.getByText(/HN1 · 已同步/).waitFor()
   await button('断开连接').click()
+  assert.equal(
+    await page.evaluate(async () => (await window.riftlens.teams('16')).state),
+    'missing',
+  )
   await button('连接国服大厅').waitFor()
   assert.equal(
     await page.evaluate(

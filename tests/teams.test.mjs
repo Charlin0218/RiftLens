@@ -1,0 +1,109 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+
+import { historyFor, profile, scoreboard } from '../desktop-build/history.cjs'
+import { loadTeams } from '../desktop-build/lobby.cjs'
+import { game, history, profile as user } from './lobby.fixture.mjs'
+
+function fixture() {
+  const self = profile(user)
+  const detail = game()
+  detail.participants[0].teamId = 200
+  const { id, server, matches } = historyFor(history([detail]), self)
+  const selection = { id, server, match: matches[0] }
+  for (let index = 1; index <= 10; index++) {
+    if (index === 5) continue
+    detail.participants.unshift({
+      participantId: index,
+      teamId: index < 5 ? 200 : 100,
+      championId: 64,
+      stats: { kills: 0, deaths: 0, totalMinionsKilled: 10 },
+    })
+    if (index !== 1)
+      detail.participantIdentities.push({
+        participantId: index,
+        player: { puuid: 'hidden-id-' + index, gameName: '队员' + index },
+      })
+  }
+  return { self, detail, selection }
+}
+
+test('本人红方，名单乱序及匿名玩家保留，空值不填零', () => {
+  const { detail, self, selection } = fixture()
+  const board = scoreboard(detail, self, selection)
+  assert.equal(board.members.length, 10)
+  const own = board.members.find((row) => row.isSelf)
+  assert.equal(own.team, 200)
+  assert.equal(own.championId, 103)
+  assert.equal(own.vision, 0)
+  assert.equal(own.cs, 180)
+  const other = board.members.find((row) => row.name === '队员10')
+  assert.equal(other.team, 100)
+  assert.equal(other.kills, 0)
+  assert.equal(other.cs, null)
+  assert.equal(board.members.filter((row) => row.name === null).length, 1)
+  assert.doesNotMatch(
+    JSON.stringify(board),
+    /hidden-id|puuid|sample-self|accountId|summonerId/,
+  )
+})
+test('拒绝身份冲突、重复、仅有个人数据和跨区同局号', () => {
+  for (const mutate of [
+    (detail) => {
+      detail.platformId = 'HN1'
+    },
+    (detail) => {
+      detail.gameId++
+    },
+    (detail) => {
+      detail.gameCreation++
+    },
+    (detail) => {
+      detail.participantIdentities[0].player.puuid = ''
+    },
+    (detail) => {
+      detail.participantIdentities.push(detail.participantIdentities[0])
+    },
+    (detail) => {
+      detail.participants.push(detail.participants[0])
+    },
+    (detail) => {
+      detail.participants = detail.participants.slice(-1)
+    },
+  ]) {
+    const { detail, self, selection } = fixture()
+    mutate(detail)
+    assert.equal(scoreboard(detail, self, selection), null)
+  }
+})
+test('竞技场以小队分组，名次按结算，缺少小队号不强拆', () => {
+  const { detail, self, selection } = fixture()
+  detail.gameMode = 'CHERRY'
+  detail.queueId = 1750
+  selection.match.queueId = 1750
+  for (const [index, player] of detail.participants.entries()) {
+    player.stats.playerSubteamId = Math.floor(index / 2) + 1
+    player.stats.subteamPlacement = 5 - Math.floor(index / 2)
+  }
+  const board = scoreboard(detail, self, selection)
+  assert.equal(board.arena, true)
+  assert.equal(new Set(board.members.map((row) => row.team)).size, 5)
+  assert.equal(board.members.find((row) => row.isSelf).placement, 1)
+  delete detail.participants[1].stats.playerSubteamId
+  assert.equal(scoreboard(detail, self, selection), null)
+})
+test('切换账号前不取详情，途中切号丢弃结果，未切号允许展示', async () => {
+  const { detail, selection } = fixture()
+  for (const changeAt of [1, 2, 3]) {
+    let profiles = 0
+    const result = await loadTeams(async (path) => {
+      if (path === '/lol-summoner/v1/current-summoner')
+        return ++profiles === changeAt ? { ...user, puuid: 'other' } : user
+      assert.notEqual(changeAt, 1)
+      assert.equal(path, '/lol-match-history/v1/games/10')
+      return detail
+    }, selection)
+    assert.equal(result.state, changeAt === 3 ? 'ready' : 'changed')
+    if (changeAt !== 3) assert.ok(!('board' in result))
+  }
+})

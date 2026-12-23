@@ -57,6 +57,60 @@ async function verifyDesktop() {
       await page.locator('.list button').first().click()
       await splash.evaluate((image) => image.decode())
       assert.equal(await splash.getAttribute('src'), './splashes/103.jpg')
+      const toggle = (name) =>
+        page.getByRole('button', { name, exact: true }).click()
+      await toggle('双方战绩')
+      const board = page.locator('.scoreboard')
+      await board.waitFor()
+      if (process.env.RIFTLENS_BOARD)
+        await page.screenshot({
+          path: process.env.RIFTLENS_BOARD,
+          scale: 'css',
+          fullPage: true,
+        })
+      for (let i = 0; i < 12; i++) {
+        await page.locator('.list button').nth(i).click()
+        for (const side of ['allies', 'opponents'])
+          assert.equal(await board.locator('.' + side + ' tbody tr').count(), 5)
+        assert.equal(await board.locator('.self').count(), 1)
+        assert.equal(
+          await board.locator('.self td').nth(1).innerText(),
+          await page
+            .locator('.list button')
+            .nth(i)
+            .locator('b')
+            .last()
+            .innerText(),
+        )
+        const ownKills = await board
+          .locator('.allies tbody td:nth-child(2)')
+          .evaluateAll((cells) =>
+            cells.reduce(
+              (total, cell) => total + parseInt(cell.textContent),
+              0,
+            ),
+          )
+        const [kills, , assists] = (
+          await board.locator('.self td').nth(1).innerText()
+        )
+          .split(' / ')
+          .map(Number)
+        assert.equal(
+          await page.locator('.stats strong').nth(2).textContent(),
+          Math.round((100 * (kills + assists)) / ownKills) + '%',
+        )
+      }
+      await page.locator('.list button').first().click()
+      await page.setViewportSize({ width: 920, height: 660 })
+      assert.ok(
+        await board.evaluate((panel) =>
+          Array.from(panel.querySelectorAll('section')).every(
+            (section) => section.scrollWidth <= section.clientWidth,
+          ),
+        ),
+      )
+      await page.setViewportSize({ width: 1250, height: 830 })
+      await toggle('个人复盘')
       await verifyConnections(page, app)
       await page.getByText('数据总览', { exact: true }).click()
       await page.getByText('查看对局 →').first().click()

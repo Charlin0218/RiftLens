@@ -74,7 +74,8 @@ export function demo(): Match[] {
       deaths,
       assists,
       cs,
-      killParticipation: percent / 100,
+      killParticipation:
+        (kills + assists) / Math.round(((kills + assists) * 100) / percent),
       position: [3, 7].includes(i)
         ? null
         : championId === 64
