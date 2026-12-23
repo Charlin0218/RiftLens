@@ -1,6 +1,6 @@
 {
   "name": "riftlens",
-  "version": "0.2.10",
+  "version": "0.2.11",
   "private": true,
   "type": "module",
   "main": "desktop-build/main.cjs",
@@ -17,7 +17,7 @@
     "appId": "app.riftlens.desktop",
     "productName": "RiftLens",
     "directories": {
-      "output": "release/v0.2.10"
+      "output": "release/v0.2.11"
     },
     "files": [
       "dist/**",

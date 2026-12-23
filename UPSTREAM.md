@@ -42,7 +42,7 @@ SOFTWARE.
 
 v0.2.10 仅在 SDK 进程识别失败后的目录定位中对比 Windows 提升状态。当前会话只有一个大厅界面进程时，查询该进程与 RiftLens 直接启动的 PowerShell 子进程的 [TokenElevation](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-token_elevation)。日志仅保留相同、仅大厅提升、仅应用提升或未知。查询失败不阻止原有定位，不会请求提权。提升状态相同不代表 SDK 一定能取得连接信息。
 
-如果主程序和唯一的大厅界面分别位于游戏根目录及其 `LeagueClient` 子目录，优先检查界面进程所在的子目录。初次自动连接遇到空文件或缺失时，只回查含 `LeagueClient.exe` 的直接父目录，排除盘符根目录、目录链接和无关目录。手动选择与已绑定目录不向上查找。所有连接仍由现有 SDK 执行。
+如果主程序和唯一的大厅界面分别位于游戏根目录及其 `LeagueClient` 子目录，优先检查界面进程所在的子目录。初次自动连接遇到空文件、文件缺失或 SDK 拒绝文件格式时，只回查含 `LeagueClient.exe` 的直接父目录，排除盘符根目录、目录链接和无关目录。手动选择、已绑定目录和拒绝访问时不向上查找。所有连接仍由现有 SDK 执行。
 
 v0.2.7 首次连接优先使用 SDK 进程识别。识别失败时，仅在本机当前 Windows 会话中查询 LeagueClient 和 LeagueClientUx 的程序路径。若 [Get-Process](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.management/get-process?view=powershell-5.1) 没有返回路径，会尝试 [Win32_Process](https://learn.microsoft.com/en-us/windows/win32/cimwin32prov/win32-process) 的 ExecutablePath 和 [QueryFullProcessImageNameW](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-queryfullprocessimagenamew)。后者仅请求 PROCESS_QUERY_LIMITED_INFORMATION，不申请提权。系统策略限制查询时仍可手动选择目录。
 
@@ -53,7 +53,7 @@ v0.2.8 参考 Akari [更新候选列表](https://github.com/LeagueAkari/LeagueAk
 主进程用 [Hasagi Core](https://github.com/dysolix/hasagi-core) 0.10.2 连接本机已登录的 League Client。只有用户点击连接后才启动。使用回环 HTTPS，关闭代理、重定向和事件订阅，使用 Riot 根证书校验。每轮完成后释放客户端，不记录连接凭据。默认只发送 GET。渲染层不能指定请求地址、动作编号和玩家。
 
 - `/lol-summoner/v1/current-summoner` 用于读取前后核对本人身份。
-- `/lol-match-history/v1/products/lol/current-summoner/matches` 查询索引 0 至 19。该路由返回 404 时仅尝试当前玩家本人对应的战绩路径。
+- v0.2.11 参考 [LeagueAkari 的两种战绩请求](https://github.com/LeagueAkari/LeagueAkari/blob/47fe03d1d05299901276ca87f0cf0cb9a6819cb6/src/shared/http-api-axios-helper/league-client/match-history.ts#L9-L28)。优先请求 `/lol-match-history/v1/products/lol/{puuid}/matches?begIndex=0&endIndex=19`，编号只取自刚读取的本人资料。仅在 HTTP 400 或 404 时再次核对本人身份，确认一致后尝试一次 `/lol-match-history/v1/products/lol/current-summoner/matches`，不传分页参数。返回前再次核对身份。拒绝访问、限流、取消和证书异常均不换接口。
 - `/lol-match-history/v1/games/{gameId}` 用于补充最新对局参团率和按需展示本人近期对局的双方结算。仅在内存暂存展示所需字段，未持久化其他玩家资料。
 - `/lol-gameflow/v1/gameflow-phase` 仅在已连接并开启匹配确认、选人或重连提醒时读取。正常返回后间隔 3 秒，临时失败后间隔 15 秒，限流后间隔 60 秒。断开或关闭这些提醒后停止。单开赛后复盘只观察已有战绩同步结果。
 - `/lol-champ-select/v1/current-champion` 仅在选人阶段且开启对应提醒时读取。再次核对阶段和身份后只返回当前英雄编号。没有编号时只提示选人。演练数据仅在渲染进程中使用。
