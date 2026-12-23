@@ -1,12 +1,12 @@
 {
   "name": "riftlens",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "main": "desktop-build/main.cjs",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
-    "check": "tsc --noEmit && tsc --strict --skipLibCheck --target es2022 --module nodenext --outDir desktop-build desktop/*.cts",
+    "check": "tsc --noEmit && tsc -p tsconfig.desktop.json",
     "build": "npm run check && vite build --base ./",
     "start": "npm run build && electron .",
     "test": "npm run check && node --experimental-strip-types --test src/*.test.ts tests/*.test.mjs",
@@ -17,14 +17,15 @@
     "appId": "app.riftlens.desktop",
     "productName": "RiftLens",
     "directories": {
-      "output": "release/v0.1.1"
+      "output": "release/v0.2.0"
     },
     "files": [
       "dist/**",
       "desktop-build/**",
       "package.json",
       "LICENSE",
-      "UPSTREAM.md"
+      "UPSTREAM.md",
+      "assets/riotgames.crt"
     ],
     "compression": "normal"
   },

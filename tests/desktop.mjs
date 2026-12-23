@@ -7,6 +7,8 @@ import { join } from 'node:path'
 import electron from 'electron'
 import { _electron } from 'playwright-core'
 
+import { verifyConnections } from './connections.mjs'
+
 async function withWindow(directory, verify) {
   const app = await _electron.launch({
     executablePath: electron,
@@ -20,7 +22,7 @@ async function withWindow(directory, verify) {
     page.on('pageerror', (error) => errors.push(error.message))
     page.setDefaultTimeout(7000)
     await page.locator('h1').waitFor()
-    await verify(page)
+    await verify(page, app)
     assert.deepEqual(errors, [])
   } finally {
     await app.close()
@@ -41,7 +43,7 @@ async function verifyDesktop() {
     await new Promise((resolve, reject) =>
       server.once('error', reject).listen(0, '127.0.0.1', resolve),
     )
-    await withWindow(directory, async (page) => {
+    await withWindow(directory, async (page, app) => {
       const splash = page.locator('.hero .splash img')
       await splash.evaluate((image) => image.decode())
       assert.equal(await splash.getAttribute('src'), './splashes/103.jpg')
@@ -55,19 +57,18 @@ async function verifyDesktop() {
       await page.locator('.list button').first().click()
       await splash.evaluate((image) => image.decode())
       assert.equal(await splash.getAttribute('src'), './splashes/103.jpg')
+      await verifyConnections(page, app, directory)
       await page.getByText('数据总览', { exact: true }).click()
       await page.getByText('查看对局 →').first().click()
       assert.equal(await page.locator('.list button').count(), 5)
       await page.getByLabel('胜负筛选').selectOption({ label: '失败' })
       assert.equal(await page.locator('.list button').count(), 1)
       const upload = (data) =>
-        page
-          .locator('input[type=file]')
-          .setInputFiles({
-            name: 'lol-matches-test.json',
-            mimeType: 'application/json',
-            buffer: Buffer.from(JSON.stringify(data)),
-          })
+        page.locator('input[type=file]').setInputFiles({
+          name: 'lol-matches-test.json',
+          mimeType: 'application/json',
+          buffer: Buffer.from(JSON.stringify(data)),
+        })
       const puuid = 'private-test-identity'
       const data = {
         version: 1,
@@ -90,6 +91,9 @@ async function verifyDesktop() {
               deaths: 2,
               assists: 6,
               cs: 120,
+              position: 'JUNGLE',
+              visionScore: 0,
+              damageDealt: 18300,
               win: true,
             },
           ],
@@ -125,6 +129,12 @@ async function verifyDesktop() {
       await page.getByText('本地档案', { exact: true }).first().click()
       await page.getByText('打开', { exact: true }).click()
       await page.getByRole('heading', { name: /李青/ }).waitFor()
+      assert.match(await page.locator('.hero').innerText(), /打野/)
+      await page.locator('.result-details summary').click()
+      assert.deepEqual(
+        await page.locator('.result-details strong').allTextContents(),
+        ['—', '—', '0', '18,300', '—', '—'],
+      )
       await page.getByRole('button', { name: '本地档案' }).click()
       await page.getByText('删除', { exact: true }).click()
       await page.getByText('确认删除').click()
