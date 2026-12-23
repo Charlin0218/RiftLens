@@ -117,6 +117,20 @@ test('旧路径为空时支持同会话的 CIM、映像路径，日志只写来�
   }
 })
 
+test('只记录当前会话的大厅界面进程数量分组，不写目录或其他标记', () => {
+  for (const category of ['uxNone', 'uxOne', 'uxMany']) {
+    const log = new Diagnostics()
+    const output =
+      '#' +
+      category +
+      '\r\n#private-extra\r\n#image\r\nD:\\private-game\\LeagueClient.exe'
+    assert.equal(runningFolder(output, log.start('auto')), 'D:\\private-game')
+    const report = log.report('0.2.8')
+    assert.ok(report.includes(category))
+    assert.doesNotMatch(report, /private-extra|private-game|LeagueClient.exe/)
+  }
+})
+
 test('未发现同会话大厅、查询异常和拒绝访问分开处理', () => {
   assert.equal(runningFolder('#noClient'), undefined)
   for (const [output, state] of [

@@ -33,6 +33,7 @@ test(
       { windowsHide: true, encoding: 'utf8', timeout: 10000 },
     )
     assert.deepEqual(output.trim().toLowerCase().split(/\r?\n/), [
+      '#uxone',
       '#image',
       shell.toLowerCase(),
     ])

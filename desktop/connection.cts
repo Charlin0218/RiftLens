@@ -173,6 +173,9 @@ export function runningFolder(output: string, trace?: Trace) {
     const folder = win32.dirname(path)
     folders.set(folder.toLowerCase(), folder)
   }
+  for (const state of ['uxNone', 'uxOne', 'uxMany'] as const) {
+    if (markers.has('#' + state)) trace?.('ux', state)
+  }
   if (markers.has('#moduleFailed')) trace?.('modulePath', 'failed')
   if (markers.has('#cimFailed')) trace?.('cimPath', 'failed')
   if (markers.has('#imageFailed')) trace?.('imagePath', 'failed')

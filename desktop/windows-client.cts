@@ -7,6 +7,10 @@ $currentSession = (Get-Process -Id $PID).SessionId
 $clients = @(Get-Process -Name 'LeagueClient*' | Where-Object {
   $_.SessionId -eq $currentSession -and $_.ProcessName -in 'LeagueClient','LeagueClientUx'
 })
+$uxCount = @($clients | Where-Object { $_.ProcessName -eq 'LeagueClientUx' }).Count
+if ($uxCount -eq 0) { '#uxNone' }
+elseif ($uxCount -eq 1) { '#uxOne' }
+else { '#uxMany' }
 try {
   $paths = @($clients | ForEach-Object { $_.Path } | Where-Object { $_ })
   if ($paths.Count) {
