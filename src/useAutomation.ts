@@ -37,19 +37,24 @@ function initialPreferences() {
   }
 }
 
-function describeFlow(flow: FlowUpdate | null, settings: Settings) {
+function describeFlow(
+  flow: FlowUpdate | null,
+  settings: Settings,
+  plan: ReturnType<typeof useActions>['plan'],
+) {
   if (!flow) return ''
   if (flow.state === 'limited') return '大厅请求受限，一分钟后再试。'
   if (flow.state === 'format' || flow.state === 'missing')
     return '当前大厅未提供可识别的阶段信息。关闭再开启提醒可重试。'
   if (flow.state !== 'ready') return '大厅阶段暂不可用，稍后自动重试。'
-  if (flow.phase === 'ReadyCheck' && settings.reminders.ready)
+  if (flow.phase === 'ReadyCheck' && settings.reminders.ready && !plan?.accept)
     return '匹配成功，请回到大厅确认对局。'
   if (flow.phase === 'Reconnect' && settings.reminders.reconnect)
     return '对局可以重新连接，请回到大厅检查。'
   if (flow.phase !== 'ChampSelect' || !settings.reminders.select) return ''
   const id = flow.championId
-  if (!id || !heroes[id]) return '已进入选人阶段，请回到大厅选择英雄。'
+  if (!id || !heroes[id])
+    return plan?.pick.length ? '' : '已进入选人阶段，请回到大厅选择英雄。'
   const result = matchPreset(settings, id)
   return (
     heroes[id] +
@@ -74,7 +79,8 @@ export function useAutomation(
     gameId: string
   } | null>(null)
   const last = useRef<{ account: string; match: Match } | null>(null)
-  const { ready, select, reconnect } = settings.reminders
+  const { select, reconnect } = settings.reminders
+  const ready = settings.reminders.ready && !actions.plan?.accept
   function save(next: Settings) {
     try {
       localStorage.setItem(preferencesKey, JSON.stringify(next))
@@ -146,7 +152,7 @@ export function useAutomation(
     error,
     warning,
     dismissWarning: () => setWarning(''),
-    notice: account ? describeFlow(flow, settings) : '',
+    notice: account ? describeFlow(flow, settings, actions.plan) : '',
     review:
       review &&
       review.account === account &&

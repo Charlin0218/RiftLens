@@ -125,6 +125,7 @@ export async function checkActions(page, app) {
   await page.getByLabel('接受延迟').selectOption('0')
   await click('启用本次大厅操作')
   await banner.filter({ hasText: '已提交选用 · 奥莉安娜' }).waitFor()
+  assert.equal(await page.getByText(/请回到大厅确认对局/).count(), 0)
   if (process.env.RIFTLENS_RUNNING)
     await page.screenshot({
       path: process.env.RIFTLENS_RUNNING,
@@ -142,12 +143,12 @@ export async function checkActions(page, app) {
       [
         'patch',
         '/lol-champ-select/v1/session/actions/7',
-        { championId: 238, completed: true },
+        { type: 'ban', championId: 238, completed: true },
       ],
       [
         'patch',
         '/lol-champ-select/v1/session/actions/8',
-        { championId: 61, completed: true },
+        { type: 'pick', championId: 61, completed: true },
       ],
       ['post', '/lol-lobby/v2/play-again', null],
     ],

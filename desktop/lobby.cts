@@ -166,7 +166,7 @@ function command(move: Move) {
       return {
         method: 'patch',
         url: '/lol-champ-select/v1/session/actions/' + move.id,
-        data: { championId: move.championId, completed: true },
+        data: { type: move.kind, championId: move.championId, completed: true },
       }
   }
 }

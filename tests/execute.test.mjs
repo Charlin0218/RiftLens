@@ -112,8 +112,16 @@ test('真实请求路径和参数，延时接受、禁用、选用、赛后回�
     actions.map(({ method, url, data }) => [method, url, data]),
     [
       ['post', '/lol-matchmaking/v1/ready-check/accept', undefined],
-      ['patch', session + '/actions/0', { championId: 7, completed: true }],
-      ['patch', session + '/actions/9', { championId: 61, completed: true }],
+      [
+        'patch',
+        session + '/actions/0',
+        { type: 'ban', championId: 7, completed: true },
+      ],
+      [
+        'patch',
+        session + '/actions/9',
+        { type: 'pick', championId: 61, completed: true },
+      ],
       ['post', '/lol-lobby/v2/play-again', undefined],
     ],
   )

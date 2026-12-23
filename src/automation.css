@@ -179,6 +179,7 @@
   color: #e3edf5;
 }
 .live-actions strong {
+  font-size: 14px;
   color: var(--mint);
   white-space: nowrap;
 }
