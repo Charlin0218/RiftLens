@@ -14,14 +14,21 @@ function championArt() {
       filter: ({ name }) => /^champion[0-9]+[.]png$/.test(name),
     },
   )
-  Object.assign(images, portraits)
+  const loadout = unzipSync(
+    readFileSync(new URL('./assets/loadout.zip', import.meta.url)),
+    { filter: ({ name }) => /^(item|spell|perk)\d+\.png$/.test(name) },
+  )
+  Object.assign(images, portraits, loadout)
   return {
     name: 'riftlens-champion-art',
     configureServer(server) {
       server.middlewares.use('/splashes', (request, response, next) => {
         const name = request.url?.slice(1)
         if (!name || !Object.hasOwn(images, name)) return next()
-        response.setHeader('Content-Type', 'image/jpeg')
+        response.setHeader(
+          'Content-Type',
+          name.endsWith('.png') ? 'image/png' : 'image/jpeg',
+        )
         response.end(images[name])
       })
     },
