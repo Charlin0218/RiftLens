@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 
-import { date, demo, hero, kda, mode } from './matches.ts'
+import { date, demo, hero } from './matches.ts'
 import { Automation } from './Automation.tsx'
 import { useAutomation, type FlowBridge } from './useAutomation.ts'
 import { Overview } from './Overview.tsx'
-import type { readTeams } from '../desktop/lobby.cts'
-import type { TeamSource } from './Teams.tsx'
-import { Report } from './Report.tsx'
+import { MatchCenter } from './MatchCenter.tsx'
+import type { Board, readTeams } from '../desktop/lobby.cts'
+import { demoBoard } from './demoBoard.ts'
 import { Connections, stateText } from './Connections.tsx'
 import {
   readFileInBackground,
@@ -23,8 +23,10 @@ type Entry = { id: string; count: number }
 type Source = {
   matches: Match[]
   id: string | null
-  kind: '演示数据' | '临时导入' | '本地档案' | '大厅快照'
-}
+} & (
+  | { kind: '演示数据'; boards: Record<string, Board> }
+  | { kind: '临时导入' | '本地档案' | '大厅快照' }
+)
 declare global {
   interface Window {
     riftlens?: SourceBridge &
@@ -40,132 +42,21 @@ declare global {
 }
 
 function sample(): Source {
-  return { matches: demo(), id: null, kind: '演示数据' }
+  const matches = demo()
+  const boards = Object.fromEntries(
+    matches.map((match) => [match.gameId, demoBoard(match)]),
+  )
+  return { matches, boards, id: null, kind: '演示数据' }
 }
 function shortId(id: string) {
   return id.slice(0, 8).toUpperCase()
 }
 
-function Workspace({
-  source,
-  matches,
-  initial,
-}: {
-  matches: Match[]
-  initial: number
-  source: TeamSource
-}) {
-  const [showTeams, setShowTeams] = useState(false)
-  const [champion, setChampion] = useState(initial)
-  const [queue, setQueue] = useState('')
-  const [result, setResult] = useState('全部')
-  const [game, setGame] = useState('')
-  const rows = matches.filter(
-    (match) =>
-      (!queue || queue === mode(match)) &&
-      (!champion || match.championId === champion) &&
-      (result === '全部' || match.win === (result === '胜利')),
-  )
-  const selected =
-    rows.find((match) => String(match.gameId) === game) ?? rows[0]
-  return (
-    <main>
-      <aside>
-        <div className="line">
-          <h2>最近对局</h2>
-          <small>{rows.length} 场</small>
-        </div>
-        <div className="filters">
-          <select
-            aria-label="英雄筛选"
-            value={champion}
-            onChange={(event) => setChampion(Number(event.target.value))}
-          >
-            <option value={0}>全部英雄</option>
-            {[
-              ...new Map(
-                matches.map((match) => [match.championId, hero(match)]),
-              ),
-            ].map(([id, name]) => (
-              <option key={id} value={id}>
-                {name}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label="胜负筛选"
-            value={result}
-            onChange={(event) => setResult(event.target.value)}
-          >
-            <option value="全部">全部胜负</option>
-            <option>胜利</option>
-            <option>失败</option>
-          </select>
-        </div>
-        <select
-          className="queue"
-          aria-label="模式筛选"
-          value={queue}
-          onChange={(event) => setQueue(event.target.value)}
-        >
-          <option value="">全部模式</option>
-          {[...new Set(matches.map(mode))].map((name) => (
-            <option key={name}>{name}</option>
-          ))}
-        </select>
-        <div className="list">
-          {rows.map((match) => (
-            <button
-              key={match.gameId}
-              aria-pressed={match === selected}
-              onClick={() => setGame(String(match.gameId))}
-            >
-              <em className={match.win ? 'win' : 'loss'}>
-                {match.win ? '胜' : '负'}
-              </em>
-              <div>
-                <b>{hero(match)}</b>
-                <small>{mode(match)}</small>
-              </div>
-              <div>
-                <b>{kda(match)}</b>
-                <small>{date(match)}</small>
-              </div>
-            </button>
-          ))}
-        </div>
-      </aside>
-      {selected ? (
-        <Report
-          source={source}
-          showTeams={showTeams}
-          setShowTeams={setShowTeams}
-          key={selected.gameId}
-          match={selected}
-          matches={matches}
-        />
-      ) : (
-        <section className="empty">
-          没有符合条件的对局。
-          <button
-            onClick={() => {
-              setChampion(0)
-              setQueue('')
-              setResult('全部')
-            }}
-          >
-            重置筛选
-          </button>
-        </section>
-      )}
-    </main>
-  )
-}
-
 function App() {
   const [source, setSource] = useState(sample)
   const [entries, setEntries] = useState<Entry[]>([])
-  const [page, setPage] = useState('对局复盘')
+  const [page, setPage] = useState('战绩中心')
+  const [reviewLatest, setReviewLatest] = useState(false)
   const [initial, setInitial] = useState(0)
   const [revision, setRevision] = useState(0)
   const [busy, setBusy] = useState(false)
@@ -203,7 +94,8 @@ function App() {
         setProblem('档案库不可用，可临时导入。')
       })
   }, [bridge])
-  function changePage(name: string, champion = 0) {
+  function changePage(name: string, champion = 0, review = false) {
+    setReviewLatest(review)
     setInitial(champion)
     setPage(name)
     setRemoveId('')
@@ -212,7 +104,7 @@ function App() {
   }
   function replace(next: Source, notice: string) {
     sync.stop()
-    changePage('对局复盘')
+    changePage('战绩中心')
     setSource(next)
     setRevision((value) => value + 1)
     setMessage(notice)
@@ -303,15 +195,15 @@ function App() {
           RiftLens
         </div>
         <nav>
-          {['对局复盘', '数据总览', '自动化', '连接与同步', '本地档案'].map(
-            (name) => (
+          {['战绩中心', '数据总览', '自动化', '连接与同步', '本地档案'].map(
+            (value) => (
               <button
-                key={name}
-                aria-pressed={page === name}
+                key={value}
+                aria-pressed={page === value}
                 disabled={busy}
-                onClick={() => changePage(name)}
+                onClick={() => changePage(value)}
               >
-                {name}
+                {value}
               </button>
             ),
           )}
@@ -392,7 +284,7 @@ function App() {
             disabled={busy}
             onClick={() => {
               automation.dismiss()
-              changePage('对局复盘')
+              changePage('战绩中心', 0, true)
               setRevision((value) => value + 1)
             }}
           >
@@ -435,18 +327,26 @@ function App() {
           </button>
         </div>
       )}
-      {page === '对局复盘' ? (
-        <Workspace
+      {page === '战绩中心' ? (
+        <MatchCenter
+          key={revision + '-' + (sync.link?.id ?? source.kind)}
           source={
             source.kind === '演示数据'
-              ? 'demo'
+              ? { kind: 'demo', boards: source.boards }
               : sync.link
-                ? 'lobby'
-                : 'offline'
+                ? {
+                    kind: 'lobby',
+                    boards: sync.link.boards,
+                    receiveTeam: sync.receiveTeam,
+                  }
+                : { kind: 'offline' }
           }
-          key={revision}
+          sourceLabel={
+            sync.link ? sync.link.server + ' · 国服大厅' : source.kind
+          }
           matches={source.matches}
           initial={initial}
+          reviewLatest={reviewLatest}
         />
       ) : page === '自动化' ? (
         <Automation
@@ -458,12 +358,12 @@ function App() {
         <Connections
           game={game}
           sync={sync}
-          open={() => changePage('对局复盘')}
+          open={() => changePage('战绩中心')}
         />
       ) : page === '数据总览' ? (
         <Overview
           matches={source.matches}
-          open={(id) => changePage('对局复盘', id)}
+          open={(id) => changePage('战绩中心', id)}
         />
       ) : (
         <div className="wide">
