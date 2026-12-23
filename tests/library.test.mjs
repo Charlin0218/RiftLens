@@ -1,0 +1,75 @@
+import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import test from 'node:test'
+
+import { MatchLibrary } from '../desktop-build/library.cjs'
+
+function database(context) {
+  const dir = mkdtempSync(join(tmpdir(), 'riftlens-test-'))
+  context.after(() => rmSync(dir, { recursive: true }))
+  return join(dir, 'test.sqlite')
+}
+const first = 'a'.repeat(64),
+  second = 'b'.repeat(64)
+const sample = {
+  creation: 1,
+  gameId: 1,
+  durationSec: 1200,
+  kills: 8,
+  deaths: 2,
+  assists: 7,
+  win: true,
+  championId: 103,
+}
+
+test('跨进程重开数据、白名单、按账号覆盖及删除', (context) => {
+  const path = database(context)
+  const initial = new MatchLibrary(path)
+  initial.save(first, [{ ...sample, puuid: 'secret' }])
+  initial.save(second, [{ ...sample, kills: 9 }])
+  initial.close()
+  const reopened = new MatchLibrary(path)
+  try {
+    assert.deepEqual(reopened.load(first), [sample])
+    reopened.save(first, [{ ...sample, gameId: '1', kills: 3 }])
+    assert.equal(reopened.load(first).length, 1)
+    assert.equal(reopened.load(first)[0].kills, 3)
+    assert.equal(reopened.load(second)[0].kills, 9)
+    reopened.remove(first)
+    assert.deepEqual(reopened.list(), [{ id: second, count: 1 }])
+  } finally {
+    reopened.close()
+  }
+})
+test('批量失败原子回滚，限额保留最新100条', () => {
+  const library = new MatchLibrary(':memory:')
+  try {
+    library.save(
+      first,
+      Array.from({ length: 103 }, (_, i) => ({
+        ...sample,
+        gameId: i,
+        creation: i,
+      })),
+    )
+    assert.throws(() =>
+      library.save(first, [{ ...sample, gameId: 400, creation: 404 }, {}]),
+    )
+    assert.throws(() => library.load('invalid'))
+    assert.equal(library.load(first).length, 100)
+    assert.equal(library.load(first)[0].gameId, 102)
+    assert.equal(library.load(first).at(-1).gameId, 3)
+  } finally {
+    library.close()
+  }
+})
+test('拒绝数据库降级', (context) => {
+  const path = database(context)
+  const databaseFile = new DatabaseSync(path)
+  databaseFile.exec('PRAGMA user_version=9')
+  databaseFile.close()
+  assert.throws(() => new MatchLibrary(path), /版本过新/)
+})
