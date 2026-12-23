@@ -1,0 +1,177 @@
+import { DatabaseSync } from 'node:sqlite'
+
+const SCHEMA_VERSION = 1
+const MATCH_LIMIT = 100
+
+function assertAccountId(id: unknown): asserts id is string {
+  if (typeof id !== 'string' || !/^[0-9a-f]{64}$/.test(id)) {
+    throw new TypeError('账号标识必须为 64 位小写十六进制字符串')
+  }
+}
+
+function integer(value: unknown, field: string, minimum = 0): number {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < minimum) {
+    throw new TypeError(`${field} 必须是大于等于 ${minimum} 的安全整数`)
+  }
+  return value
+}
+
+function sanitizeMatch(input: unknown) {
+  if (typeof input !== 'object' || input === null || Array.isArray(input)) {
+    throw new TypeError('对局数据必须是对象')
+  }
+  const fields = input as Record<string, unknown>
+  const read = (field: string) =>
+    Object.prototype.hasOwnProperty.call(fields, field) ? fields[field] : undefined
+
+  const gameId = read('gameId')
+  if (typeof gameId === 'string') {
+    if (!/^[0-9]+$/.test(gameId)) throw new TypeError('gameId 必须是数字串')
+  } else {
+    integer(gameId, 'gameId')
+  }
+  const win = read('win')
+  if (typeof win !== 'boolean') throw new TypeError('win 必须是布尔值')
+
+  // 仅复制复盘所需的标量，原始对象中的账号信息不会进入数据库。
+  const optional: Record<string, number | boolean | string | null> = {}
+  for (const field of ['queueId', 'cs', 'damageDealt']) {
+    const value = read(field)
+    if (value !== undefined) optional[field] = value === null ? null : integer(value, field)
+  }
+  for (const field of ['remake', 'abort']) {
+    const value = read(field)
+    if (value === undefined) continue
+    if (typeof value !== 'boolean') throw new TypeError(`${field} 必须是布尔值`)
+    optional[field] = value
+  }
+  const result = read('result')
+  if (result !== undefined) {
+    if (result !== 'win' && result !== 'loss') throw new TypeError('result 必须是 win 或 loss')
+    optional.result = result
+  }
+  const participation = read('killParticipation')
+  if (participation !== undefined) {
+    if (participation !== null && (
+      typeof participation !== 'number' || !Number.isFinite(participation) ||
+      participation < 0 || participation > 1
+    )) {
+      throw new TypeError('killParticipation 必须是 0 到 1 之间的数值或 null')
+    }
+    optional.killParticipation = participation
+  }
+  return {
+    gameId,
+    creation: integer(read('creation'), 'creation'),
+    durationSec: integer(read('durationSec'), 'durationSec', 1),
+    championId: integer(read('championId'), 'championId', 1),
+    kills: integer(read('kills'), 'kills'),
+    deaths: integer(read('deaths'), 'deaths'),
+    assists: integer(read('assists'), 'assists'),
+    win,
+    ...optional,
+  }
+}
+
+export class MatchLibrary {
+  private readonly database: DatabaseSync
+
+  constructor(path: string) {
+    this.database = new DatabaseSync(path)
+    try {
+      this.transaction(() => this.migrate())
+    } catch (cause) {
+      this.database.close()
+      const detail = cause instanceof Error ? cause.message : String(cause)
+      throw new Error(`初始化战绩库失败：${detail}`, { cause })
+    }
+  }
+
+  private transaction(operation: () => void): void {
+    this.database.exec('BEGIN IMMEDIATE')
+    let committed = false
+    try {
+      operation()
+      this.database.exec('COMMIT')
+      committed = true
+    } finally {
+      if (!committed) this.database.exec('ROLLBACK')
+    }
+  }
+
+  private migrate(): void {
+    const row = this.database.prepare('PRAGMA user_version').get()
+    const version = integer(row?.user_version, 'user_version')
+    if (version > SCHEMA_VERSION) {
+      throw new Error(`战绩库版本过新（${version}），当前仅支持至版本 ${SCHEMA_VERSION}`)
+    }
+    if (version === 0) {
+      this.database.exec(`
+        CREATE TABLE matches (
+          account_id TEXT NOT NULL,
+          game_id TEXT NOT NULL,
+          creation INTEGER NOT NULL,
+          payload TEXT NOT NULL,
+          PRIMARY KEY (account_id, game_id)
+        ) STRICT, WITHOUT ROWID;
+        CREATE INDEX matches_recent ON matches (account_id, creation DESC, game_id DESC);
+        PRAGMA user_version = 1;
+      `)
+    }
+  }
+
+  list(): { id: string, count: number }[] {
+    const rows = this.database.prepare(`
+      SELECT account_id AS id, COUNT(*) AS count FROM matches
+      GROUP BY account_id ORDER BY MAX(creation) DESC, account_id
+    `).all()
+    return rows.map(({ id, count }) => {
+      assertAccountId(id)
+      return { id, count: integer(count, 'count') }
+    })
+  }
+
+  save(id: string, matches: unknown[]): void {
+    assertAccountId(id)
+    if (!Array.isArray(matches)) throw new TypeError('对局列表必须是数组')
+    this.transaction(() => {
+      const upsert = this.database.prepare(`
+        INSERT INTO matches (account_id, game_id, creation, payload)
+        VALUES (?, ?, ?, ?)
+        ON CONFLICT (account_id, game_id) DO UPDATE SET
+          creation = excluded.creation, payload = excluded.payload
+      `)
+      for (const input of matches) {
+        const match = sanitizeMatch(input)
+        upsert.run(id, String(match.gameId), match.creation, JSON.stringify(match))
+      }
+      this.database.prepare(`
+        DELETE FROM matches WHERE account_id = ? AND game_id NOT IN (
+          SELECT game_id FROM matches WHERE account_id = ?
+          ORDER BY creation DESC, game_id DESC LIMIT ?
+        )
+      `).run(id, id, MATCH_LIMIT)
+    })
+  }
+
+  load(id: string): unknown[] {
+    assertAccountId(id)
+    const rows = this.database.prepare(`
+      SELECT payload FROM matches WHERE account_id = ?
+      ORDER BY creation DESC, game_id DESC LIMIT ?
+    `).all(id, MATCH_LIMIT)
+    return rows.map(({ payload }) => {
+      if (typeof payload !== 'string') throw new TypeError('战绩库中的对局格式无效')
+      return sanitizeMatch(JSON.parse(payload))
+    })
+  }
+
+  remove(id: string): void {
+    assertAccountId(id)
+    this.database.prepare('DELETE FROM matches WHERE account_id = ?').run(id)
+  }
+
+  close(): void {
+    this.database.close()
+  }
+}

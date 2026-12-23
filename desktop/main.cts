@@ -1,0 +1,126 @@
+import { join } from 'node:path'
+import { app, BrowserWindow, ipcMain } from 'electron'
+
+async function chooseFocus(input: unknown) {
+  if (
+    !Array.isArray(input) ||
+    input.length !== 4 ||
+    !input.every((value) => typeof value === 'string' && value.length <= 512)
+  )
+    throw new Error('参数错误')
+  const [endpoint, model, key, facts] = input
+  const url = new URL(endpoint)
+  if (url.username || url.password || !model.trim())
+    throw new Error('请检查模型配置')
+  if (
+    url.protocol !== 'https:' &&
+    !(url.protocol === 'http:' && url.hostname === '127.0.0.1')
+  )
+    throw new Error('远程地址必须使用 HTTPS')
+  const response = await fetch(url, {
+    method: 'POST',
+    redirect: 'error',
+    signal: AbortSignal.timeout(30000),
+    headers: {
+      'Content-Type': 'application/json',
+      ...(key ? { Authorization: 'Bearer ' + key } : {}),
+    },
+    body: JSON.stringify({
+      model,
+      messages: [
+        {
+          role: 'user',
+          content:
+            '你是英雄联盟赛后教练。结合本局与已有同英雄同队列样本，选最值得回看的两项，按优先级返回编号 JSON 数组，例如 [1,0]。只有一项则返回 [0]。禁止任何其他文本。' +
+            facts,
+        },
+      ],
+    }),
+  })
+  if (!response.ok) throw new Error('模型请求失败 ' + response.status)
+  const body = (await response.json()) as {
+    choices?: { message?: { content?: unknown } }[]
+  }
+  const answer = body.choices?.[0]?.message?.content
+  if (typeof answer !== 'string') throw new Error('模型响应格式无效')
+  return answer
+}
+
+function registerLibrary(window: BrowserWindow) {
+  let library: import('./library.cjs').MatchLibrary | undefined
+  function open() {
+    if (!library) {
+      const {
+        MatchLibrary,
+      }: typeof import('./library.cjs') = require('./library.cjs')
+      library = new MatchLibrary(
+        join(app.getPath('userData'), 'history.sqlite'),
+      )
+    }
+    return library
+  }
+  const handlers: Record<string, (id: string, rows: unknown[]) => unknown> = {
+    list: () => open().list(),
+    load: (id) => open().load(id),
+    save: (id, rows) => open().save(id, rows),
+    remove: (id) => open().remove(id),
+  }
+  for (const [action, handler] of Object.entries(handlers)) {
+    ipcMain.handle('history:' + action, (event, id, rows) => {
+      if (event.senderFrame !== window.webContents.mainFrame)
+        throw new Error('非法窗口')
+      try {
+        return handler(id, rows)
+      } catch (error) {
+        console.error('本地战绩库操作失败', action, error)
+        throw new Error('本地战绩库操作失败，请检查磁盘和应用版本')
+      }
+    })
+  }
+  app.on('will-quit', () => library?.close())
+}
+
+function launch() {
+  if (!app.requestSingleInstanceLock()) {
+    app.quit()
+    return
+  }
+  app
+    .whenReady()
+    .then(() => {
+      const mainWindow = new BrowserWindow({
+        width: 1250,
+        height: 830,
+        minWidth: 920,
+        minHeight: 660,
+        backgroundColor: '#0c131b',
+        webPreferences: {
+          preload: join(__dirname, 'preload.cjs'),
+          sandbox: true,
+          contextIsolation: true,
+          nodeIntegration: false,
+        },
+      })
+      mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+      mainWindow.webContents.on('will-navigate', (event) =>
+        event.preventDefault(),
+      )
+      registerLibrary(mainWindow)
+      ipcMain.handle('review:focus', (event, input) => {
+        if (event.senderFrame !== mainWindow.webContents.mainFrame)
+          throw new Error('非法窗口')
+        return chooseFocus(input)
+      })
+      app.on('second-instance', () => {
+        mainWindow.restore()
+        mainWindow.focus()
+      })
+      return mainWindow.loadFile(join(__dirname, '../dist/index.html'))
+    })
+    .catch((error) => {
+      console.error('RiftLens 启动失败', error)
+      app.quit()
+    })
+  app.on('window-all-closed', () => app.quit())
+}
+launch()
