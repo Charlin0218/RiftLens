@@ -1,0 +1,122 @@
+.connections {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+  margin: 22px 0 5px;
+}
+.connections section {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  align-items: start;
+}
+.connections .line {
+  width: 100%;
+}
+.connections .line small {
+  letter-spacing: 1.5px;
+  font-size: 11px;
+}
+.connections h3 {
+  margin: 8px 0 0;
+  font-size: 22px;
+  color: #c6dbed;
+  overflow-wrap: anywhere;
+}
+.connections .active,
+.signal {
+  color: var(--mint);
+}
+.connections p {
+  margin: 0;
+  color: #aabecf;
+}
+.connections section > small {
+  margin-top: auto;
+}
+.connections .actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.connections [role='alert'],
+.signal.problem {
+  color: #ffa0a8;
+}
+.sources > p {
+  color: var(--dim);
+}
+.sources footer {
+  line-height: 1.8;
+}
+header .signal {
+  font-size: 12px;
+  white-space: nowrap;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+header nav button[aria-pressed] {
+  white-space: nowrap;
+}
+@media (max-width: 1210px) {
+  header {
+    flex-wrap: wrap;
+    row-gap: 6px;
+    padding-block: 8px;
+  }
+  header nav button[aria-pressed] {
+    padding: 12px 6px;
+  }
+  header nav {
+    gap: 5px;
+  }
+  .brand {
+    margin-right: 3px;
+  }
+  header .primary,
+  header > button {
+    padding: 8px 10px;
+  }
+  header .signal {
+    max-width: 130px;
+  }
+}
+@media (max-width: 900px) {
+  .connections {
+    grid-template-columns: 1fr;
+  }
+}
+.queue {
+  display: block;
+  width: 100%;
+  margin-bottom: 14px;
+}
+.list {
+  max-height: calc(100vh - 278px);
+}
+.result-details {
+  background: var(--panel);
+  padding: 16px 24px;
+  border: 1px solid var(--stroke);
+  border-radius: 16px;
+  margin-bottom: 16px;
+}
+.result-details summary {
+  font-size: 14px;
+  color: var(--dim);
+}
+.result-details .stats {
+  border: 0;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  background: transparent;
+  padding: 16px 0 0;
+}
+.result-details .stats > div {
+  padding: 0;
+  border: 0;
+}
+.result-details strong {
+  font-size: 18px;
+}

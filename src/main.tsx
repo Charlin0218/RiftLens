@@ -4,9 +4,16 @@ import { createRoot } from 'react-dom/client'
 import { date, demo, hero, kda, mode } from './matches.ts'
 import { Overview } from './Overview.tsx'
 import { Report } from './Report.tsx'
-import type { ImportResult } from './import.worker.ts'
+import { Connections, stateText } from './Connections.tsx'
+import {
+  readFileInBackground,
+  useGame,
+  useArchiveSync,
+  type SourceBridge,
+} from './sources.ts'
 import { parseSaved, type Match } from './review.ts'
 import './style.css'
+import './connections.css'
 
 type Entry = { id: string; count: number }
 type Source = {
@@ -16,7 +23,7 @@ type Source = {
 }
 declare global {
   interface Window {
-    riftlens?: {
+    riftlens?: SourceBridge & {
       focus: (input: string[]) => Promise<string>
       list: () => Promise<Entry[]>
       load: (id: string) => Promise<unknown>
@@ -41,10 +48,12 @@ function Workspace({
   initial: number
 }) {
   const [champion, setChampion] = useState(initial)
+  const [queue, setQueue] = useState('')
   const [result, setResult] = useState('全部')
   const [game, setGame] = useState('')
   const rows = matches.filter(
     (match) =>
+      (!queue || queue === mode(match)) &&
       (!champion || match.championId === champion) &&
       (result === '全部' || match.win === (result === '胜利')),
   )
@@ -84,6 +93,17 @@ function Workspace({
             <option>失败</option>
           </select>
         </div>
+        <select
+          className="queue"
+          aria-label="模式筛选"
+          value={queue}
+          onChange={(event) => setQueue(event.target.value)}
+        >
+          <option value="">全部模式</option>
+          {[...new Set(matches.map(mode))].map((name) => (
+            <option key={name}>{name}</option>
+          ))}
+        </select>
         <div className="list">
           {rows.map((match) => (
             <button
@@ -125,24 +145,6 @@ function Workspace({
   )
 }
 
-async function readFileInBackground(file: File) {
-  const worker = new Worker(new URL('./import.worker.ts', import.meta.url), {
-    type: 'module',
-  })
-  try {
-    return await new Promise<ImportResult>((resolve, reject) => {
-      worker.onerror = () => reject(new Error('导入程序启动失败'))
-      worker.onmessage = ({ data }: MessageEvent<ImportResult | null>) => {
-        if (!data) reject(new Error('战绩无法解析'))
-        else resolve(data)
-      }
-      worker.postMessage(file)
-    })
-  } finally {
-    worker.terminate()
-  }
-}
-
 function App() {
   const [source, setSource] = useState(sample)
   const [entries, setEntries] = useState<Entry[]>([])
@@ -154,6 +156,24 @@ function App() {
   const [removeId, setRemoveId] = useState('')
   const [problem, setProblem] = useState('')
   const bridge = window.riftlens
+  const game = useGame()
+  const sync = useArchiveSync((data, first) => {
+    setSource({ matches: data.matches, id: data.id, kind: '临时导入' })
+    if (first) {
+      setRevision((value) => value + 1)
+      setInitial(0)
+    }
+    setMessage(
+      '已读取 ' +
+        data.matches.length +
+        ' 局，最新一局 ' +
+        hero(data.matches[0]) +
+        ' · ' +
+        date(data.matches[0]) +
+        '。本次仅在内存中查看。',
+    )
+    setProblem('')
+  })
   useEffect(() => {
     bridge
       ?.list()
@@ -171,6 +191,7 @@ function App() {
     setProblem('')
   }
   function replace(next: Source, notice: string) {
+    sync.stop()
     changePage('对局复盘')
     setSource(next)
     setRevision((value) => value + 1)
@@ -234,6 +255,7 @@ function App() {
     return execute('档案删除未完成，请刷新列表。', async () => {
       await bridge.remove(id)
       if (source.id === id) {
+        sync.stop()
         setSource(sample())
         setInitial(0)
       }
@@ -261,7 +283,7 @@ function App() {
           RiftLens
         </div>
         <nav>
-          {['对局复盘', '数据总览', '本地档案'].map((name) => (
+          {['对局复盘', '数据总览', '连接与同步', '本地档案'].map((name) => (
             <button
               key={name}
               aria-pressed={page === name}
@@ -273,7 +295,7 @@ function App() {
           ))}
         </nav>
         <small>
-          {source.kind}
+          {sync.link ? '跟踪中' : source.kind}
           {source.id ? ' · ' + shortId(source.id) : ''}
         </small>
         {source.kind === '临时导入' && source.id && bridge && (
@@ -302,6 +324,24 @@ function App() {
           />
         </label>
       </header>
+      {page !== '连接与同步' && (game.enabled || sync.link || sync.error) && (
+        <div className="notice">
+          <small className={sync.error ? 'signal problem' : 'signal'}>
+            {game.enabled ? stateText(game) : ''}
+            {game.current?.state === 'live' && game.current.player
+              ? ' · ' + game.current.player.name
+              : ''}
+            {game.enabled && (sync.link || sync.error) ? '　/　' : ''}
+            {sync.error ||
+              (sync.link
+                ? '战绩跟踪中 · ' + source.matches.length + ' 局'
+                : '')}
+          </small>
+          <button disabled={busy} onClick={() => changePage('连接与同步')}>
+            管理连接 →
+          </button>
+        </div>
+      )}
       {(problem || message) && (
         <div className="notice" role={problem ? 'alert' : 'status'}>
           {problem || message}
@@ -318,6 +358,12 @@ function App() {
       )}
       {page === '对局复盘' ? (
         <Workspace key={revision} matches={source.matches} initial={initial} />
+      ) : page === '连接与同步' ? (
+        <Connections
+          game={game}
+          sync={sync}
+          open={() => changePage('对局复盘')}
+        />
       ) : page === '数据总览' ? (
         <Overview
           matches={source.matches}
@@ -401,7 +447,8 @@ function App() {
             ))}
           </section>
           <footer>
-            RiftLens v0.1.1 · 当前支持离线导入，尚未连接游戏客户端。
+            RiftLens v0.2.0 ·
+            默认离线，可在「连接与同步」开启本机对局检测和汇总档跟踪。
             <p>英雄名和默认原画来自 Riot Data Dragon。</p>RiftLens is not
             endorsed by Riot Games and does not reflect the views or opinions of
             Riot Games or anyone officially involved in producing or managing
