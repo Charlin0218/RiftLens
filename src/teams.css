@@ -166,3 +166,38 @@
     display: none;
   }
 }
+.team-heading:has(.score-objectives) {
+  height: auto;
+  min-height: 36px;
+  flex-wrap: wrap;
+  row-gap: 3px;
+  padding-block: 5px;
+}
+.score-objectives,
+.score-bans {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  font-weight: 400;
+  color: #b2c5d6;
+}
+.score-objectives {
+  margin-left: auto;
+  flex-wrap: wrap;
+}
+.score-objectives b {
+  font-size: 13px;
+  color: #e8f1f8;
+}
+.score-bans {
+  gap: 4px;
+}
+.score-bans .portrait {
+  --icon-size: 20px;
+  filter: saturate(0.65);
+  border-radius: 4px;
+}
+.summoner-copy small .score-first {
+  color: #f5c578;
+}

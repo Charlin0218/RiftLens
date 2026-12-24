@@ -36,6 +36,12 @@ function Summoner({
           {champion}
           {member.level != null && ' · Lv.' + member.level}
           {member.isSelf && <span> · 我</span>}
+          {member.detail?.firstBlood && (
+            <span className="score-first"> · 一血</span>
+          )}
+          {member.detail?.firstTower && (
+            <span className="score-first"> · 一塔</span>
+          )}
         </small>
       </div>
     </div>
@@ -45,7 +51,15 @@ function Summoner({
 type Team = BoardSummary['groups'][number]
 
 function TeamHeading({ group }: { group: Team }) {
-  const { title, result, totals } = group
+  const { title, result, totals, objectives } = group
+  const names = {
+    towers: '塔',
+    inhibitors: '水晶',
+    dragons: '小龙',
+    heralds: '先锋',
+    barons: '男爵',
+    grubs: '巢虫',
+  } as const
   return (
     <div className="team-heading">
       <b>{title}</b>
@@ -55,6 +69,26 @@ function TeamHeading({ group }: { group: Team }) {
         <span title={totals.gold.toLocaleString('zh-CN') + ' 金币'}>
           {compact(totals.gold)} 金币
         </span>
+      )}
+      {objectives && (
+        <div className="score-objectives">
+          {(Object.keys(names) as (keyof typeof names)[]).map(
+            (key) =>
+              objectives[key] != null && (
+                <span key={key}>
+                  {names[key]} <b>{objectives[key]}</b>
+                </span>
+              ),
+          )}
+          {!!objectives.bans.length && (
+            <span className="score-bans">
+              禁用{' '}
+              {objectives.bans.map((id, index) => (
+                <Portrait key={index} id={id} />
+              ))}
+            </span>
+          )}
+        </div>
       )}
     </div>
   )

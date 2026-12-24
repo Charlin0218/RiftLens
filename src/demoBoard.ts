@@ -1,5 +1,6 @@
 import type { Board } from '../desktop/lobby.cts'
 import type { Loadout, Match } from './review.ts'
+import { paths, statRows } from './runePage.ts'
 
 type Member = Board['members'][number]
 
@@ -39,6 +40,65 @@ function distribute(total: number, weights: number[]) {
     remainder -= value
     return value
   })
+}
+
+function exampleDetail(
+  player: Member,
+  index: number,
+): NonNullable<Member['detail']> {
+  const key = player.loadout!.keystoneId!
+  const primary = paths.find((path) => path.rows[0].includes(key))!
+  const secondary = paths.find(
+    (path) => path.id === player.loadout!.secondaryStyleId,
+  )!
+  const extras = [...primary.rows.slice(1), ...secondary.rows.slice(1, 3)]
+  const slots = [key, ...extras.map((row) => row[index % row.length])]
+  const damage = player.damage ?? 0
+  const physical = Math.floor(damage * (index % 2 ? 0.76 : 0.18))
+  const magic = Math.floor((damage - physical) * 0.92)
+  const taken = player.damageTaken ?? 0
+  const wards = 4 + index
+  const jungle = index % 5 === 1 ? Math.round((player.cs ?? 0) * 0.88) : index
+  return {
+    participantId: index + 1,
+    position: ['TOP', 'JUNGLE', 'MIDDLE', 'BOTTOM', 'UTILITY'][index % 5],
+    firstBlood: index === 2,
+    firstTower: index === 3,
+    primary: primary.id,
+    secondary: secondary.id,
+    runes: slots.map((id, slot) => ({
+      id,
+      values: [
+        slot ? 3 + index : Math.floor(damage * 0.073),
+        slot ? 21 : 89,
+        0,
+      ],
+    })),
+    shards: statRows.map((row) => row[index % row.length]),
+    stats: {
+      physicalDamageDealtToChampions: physical,
+      magicDamageDealtToChampions: magic,
+      trueDamageDealtToChampions: damage - physical - magic,
+      totalDamageDealt: damage * 5,
+      damageDealtToObjectives: 3770 + index * 445,
+      damageDealtToTurrets: 3420 - index * 256,
+      physicalDamageTaken: Math.floor(taken * 0.48),
+      magicalDamageTaken: Math.floor(taken * 0.47),
+      trueDamageTaken:
+        taken - Math.floor(taken * 0.48) - Math.floor(taken * 0.47),
+      totalHeal: 2410 + index * 260,
+      damageSelfMitigated: Math.round(taken * 0.56),
+      goldSpent: (player.gold ?? 0) - 178,
+      totalMinionsKilled: (player.cs ?? 0) - jungle,
+      neutralMinionsKilled: jungle,
+      wardsPlaced: wards,
+      wardsKilled: index,
+      visionWardsBoughtInGame: index % 4,
+      timeCCingOthers: 9 + index * 3,
+      doubleKills: Math.floor((player.kills ?? 0) / 5),
+      tripleKills: Math.floor((player.kills ?? 0) / 11),
+    },
+  }
 }
 
 export function demoBoard(match: Match): Board {
@@ -114,5 +174,34 @@ export function demoBoard(match: Match): Board {
       loadout: sampleLoadout(match.championId),
     },
   )
-  return { arena: false, hasVerifiedRoster: true, members }
+  for (const [index, player] of members.entries())
+    player.detail = exampleDetail(player, index)
+  const leading = {
+    towers: 9,
+    inhibitors: 2,
+    dragons: 3,
+    barons: 1,
+    heralds: 1,
+    grubs: 3,
+  }
+  const trailing = {
+    towers: 4,
+    inhibitors: 0,
+    dragons: 1,
+    barons: 0,
+    heralds: 0,
+    grubs: 0,
+  }
+  return {
+    arena: false,
+    hasVerifiedRoster: true,
+    members,
+    objectives: {
+      100: {
+        ...(match.win ? leading : trailing),
+        bans: [238, 54, 350, 114, 84],
+      },
+      200: { ...(match.win ? trailing : leading), bans: [53, 23, 30, 35, 55] },
+    },
+  }
 }
