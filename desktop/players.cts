@@ -75,7 +75,8 @@ export async function playerHistory(
     const targets = list(game.participantIdentities)
       .map((item) => object(item.player))
       .filter((item) => item.puuid === player.puuid)
-    if (targets.length !== 1 || !publicPlayer(targets[0])) return false
+    const identity = targets.length === 1 ? publicPlayer(targets[0]) : null
+    if (!identity || conflicts(player, identity)) return false
     identities.set(String(game.gameId), targets[0])
     return true
   })
@@ -200,6 +201,13 @@ async function ongoing(
   return publicTeams(session, raw, self, register)
 }
 
+function conflicts(left: Player, right: Player) {
+  return Boolean(
+    (left.summoner && right.summoner && left.summoner !== right.summoner) ||
+    (left.account && right.account && left.account !== right.account),
+  )
+}
+
 type PlayerResult = Awaited<ReturnType<typeof queryPlayer>>
 function queryPlayer(
   signal: AbortSignal,
@@ -229,9 +237,27 @@ export class PlayerDirectory {
 
   readonly register: RegisterPlayer = (player) => {
     const previous = this.keys.get(player.puuid)
-    if (previous) return previous
+    if (previous) {
+      const known = this.players.get(previous)!
+      if (conflicts(known, player)) {
+        this.revoke(previous)
+        return previous
+      }
+      if (
+        (!known.summoner && player.summoner) ||
+        (!known.account && player.account)
+      ) {
+        this.players.set(previous, {
+          puuid: known.puuid,
+          summoner: known.summoner ?? player.summoner,
+          account: known.account ?? player.account,
+        })
+        this.cache.delete(previous)
+      }
+      return previous
+    }
     const key = randomUUID()
-    this.players.set(key, player)
+    this.players.set(key, { ...player })
     this.keys.set(player.puuid, key)
     return key
   }
@@ -306,7 +332,7 @@ export class PlayerDirectory {
       target,
     )
       .then((result) => {
-        if (!this.players.has(key) || this.stop.signal.aborted)
+        if (this.players.get(key) !== target || this.stop.signal.aborted)
           return { state: 'hidden' } as const
         if (['denied', 'hidden', 'region'].includes(result.state))
           this.revoke(key)

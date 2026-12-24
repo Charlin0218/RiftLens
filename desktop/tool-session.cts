@@ -17,6 +17,7 @@ type Context = {
   session: LobbySession
   selection: LobbySelection
   isActive: () => boolean
+  markSubmitted: () => void
 }
 const cancelled = { state: 'cancelled' } as const
 const invalid = { state: 'invalid' } as const
@@ -63,7 +64,12 @@ export class ToolSession {
     batch?: AbortSignal,
     isAction = false,
   ) {
-    const selection = this.current(game)
+    const selected = this.current(game)
+    const selection = selected && { ...selected, match: { ...selected.match } }
+    let hasSubmitted = false
+    const markSubmitted = () => {
+      hasSubmitted = true
+    }
     if (
       this.closeSignal.signal.aborted ||
       !selection ||
@@ -92,9 +98,10 @@ export class ToolSession {
       const result = await withLobby(
         signal,
         async (read, _submit, session) =>
-          load({ read, session, selection, isActive }),
+          load({ read, session, selection, isActive, markSubmitted }),
         selection.connection,
       )
+      if (hasSubmitted && !isActive()) return { state: 'unverified' } as const
       if (this.closeSignal.signal.aborted || batch?.aborted) return cancelled
       if (signal.aborted)
         return { state: isAction ? 'unverified' : 'timeout' } as const
@@ -210,10 +217,15 @@ export class ToolSession {
     try {
       return await this.query(
         account,
-        ({ read, session, selection, isActive }) =>
+        ({ read, session, selection, isActive, markSubmitted }) =>
           runToolAction(
             read,
-            session.write?.bind(session),
+            session.write
+              ? (command) => {
+                  markSubmitted()
+                  return session.write!(command)
+                }
+              : undefined,
             selection,
             action,
             target,

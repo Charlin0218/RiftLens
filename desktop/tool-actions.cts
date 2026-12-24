@@ -99,6 +99,12 @@ export async function runToolAction(
   if (verified.state !== 'ready') return verified
   if (!isActive() || !isDeepStrictEqual(verified, initial))
     return { state: 'stale' }
+  if (action === 'background') {
+    const latest = await currentBackground(read, selection)
+    if (latest.state !== 'ready') return latest
+    if (!isActive() || latest.skinId !== initial.previous)
+      return { state: 'stale' }
+  }
   try {
     await write(verified.command)
   } catch (reason) {

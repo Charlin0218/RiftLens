@@ -5,6 +5,7 @@ import { historyFor, profile } from '../desktop-build/history.cjs'
 import { LobbyError } from '../desktop-build/lobby-provider.cjs'
 import { PlayerDirectory } from '../desktop-build/players.cjs'
 import { ToolSession } from '../desktop-build/tool-session.cjs'
+import { fullGame } from './rosters.mjs'
 import { game, history, profile as owner } from './lobby.fixture.mjs'
 
 function setup() {
@@ -29,6 +30,7 @@ function setup() {
         disconnect() {},
         write: async (input) => {
           writes.push(input)
+          return state.onWrite?.(input)
         },
         read: async (path) => {
           calls.push(path)
@@ -37,6 +39,7 @@ function setup() {
             return state.people.map((name) => ({
               puuid: name + '-puuid',
               gameName: name,
+              summonerId: state.summonerId,
               platformId: server,
               privacy: 'PUBLIC',
             }))
@@ -54,6 +57,26 @@ function setup() {
           if (path.endsWith('summoner-profile')) return { backgroundSkinId: 0 }
           if (path.endsWith('matches?begIndex=0&endIndex=0'))
             return state.page(path)
+          if (path.endsWith('/configuration'))
+            return {
+              gameVersion: '16.24.1.1',
+              minServerVersion: '16.1',
+              isLoggedIn: true,
+              isReplaysEnabled: true,
+              isReplaysForMatchHistoryEnabled: true,
+              isPlayingGame: false,
+              isPlayingReplay: false,
+              isPatching: false,
+              isInTournament: false,
+            }
+          if (path.endsWith('/games/10'))
+            return {
+              ...game(),
+              gameVersion: '16.24.1.1',
+              gameType: 'MATCHED_GAME',
+            }
+          if (path.endsWith('/metadata/10'))
+            return { gameId: 10, state: 'download' }
           throw new Error('未预期的查询')
         },
       }),
@@ -137,4 +160,33 @@ test('同时只能确认一项操作，切号和关闭时不再写入', async ()
     assert.equal(state.changed, close ? 0 : 1)
     assert.deepEqual(writes, [])
   }
+})
+
+test('录像已提交且同局更正时长，报告未核实而非用户取消', async () => {
+  const { id, service, state, writes, selection } = setup()
+  state.onWrite = () => {
+    selection.match = {
+      ...selection.match,
+      durationSec: selection.match.durationSec + 1,
+    }
+  }
+  const response = await service.act(id, 'download', '10')
+  assert.equal(writes.length, 1)
+  assert.equal(response.state, 'unverified')
+})
+test('计分板登记后好友名单补齐编号，近局的同名同标识但编号冲突不展示', async () => {
+  const { id, service, state, directory } = setup()
+  const target = { puuid: 'first-puuid', summoner: null, account: null }
+  const key = directory.register(target)
+  state.people = ['first']
+  state.summonerId = 98765
+  const match = fullGame(10, 103)
+  match.participantIdentities.find(
+    (person) => person.participantId === 6,
+  ).player = { gameName: 'first', puuid: target.puuid, summonerId: 61 }
+  state.page = () => history([match])
+  const friend = (await service.friends(id)).friends[0]
+  assert.equal(friend.playerKey, key)
+  assert.deepEqual(await service.lastGame(id, key), { state: 'hidden' })
+  assert.equal(target.summoner, null)
 })
