@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 
 import { game, history, profile } from './lobby.fixture.mjs'
 
-function fullGame(id, champion) {
+export function fullGame(id, champion) {
   const match = game(id, champion)
   const self = match.participants[0]
   match.participantIdentities[0].player.gameName =
@@ -111,9 +111,28 @@ export async function verifyRosters(page, app) {
   const rows = page.locator('.match-row')
   await click('连接与同步')
   await click('连接国服大厅')
+  await page.getByText(/已读取 3 局/).waitFor()
+  await app.evaluate(
+    ({ app }) =>
+      new Promise((resolve, reject) => {
+        const timeout = setTimeout(
+          () => reject(new Error('连接后未预加载两局')),
+          3500,
+        )
+        function check() {
+          app.emit('test:roster-calls', (calls) => {
+            if (calls.length >= 2) {
+              clearTimeout(timeout)
+              resolve()
+            } else setTimeout(check, 20)
+          })
+        }
+        check()
+      }),
+  )
+  assert.deepEqual(await counts(), [13, 12])
   await click('查看复盘')
   await rows.nth(2).waitFor()
-  assert.deepEqual(await counts(), [])
   assert.equal(await page.locator('.match-roster').count(), 1)
   await rows.nth(2).click()
   const winner = page.locator('.scoreboard .self .mvp-badge')
@@ -134,7 +153,7 @@ export async function verifyRosters(page, app) {
       }),
     )
   }
-  assert.deepEqual(await counts(), [])
+  assert.deepEqual(await counts(), [13, 12])
   await rows.first().click()
   await page.getByText(/正在读取双方结算/).waitFor()
   await rows.nth(1).click()
@@ -145,15 +164,20 @@ export async function verifyRosters(page, app) {
   await app.evaluate(({ app }) => app.emit('test:complete-slow'))
   const current = page.locator('.self .summoner-name b')
   assert.match(await current.innerText(), /峡谷召唤师12/)
+  await page
+    .locator('[data-game-id="13"] .roster-name')
+    .filter({ hasText: '峡谷召唤师13' })
+    .waitFor()
+  assert.match(await current.innerText(), /峡谷召唤师12/)
   assert.equal(
     await page
-      .locator('.roster-name')
+      .locator('[data-game-id="12"] .roster-name')
       .filter({ hasText: '峡谷召唤师13' })
       .count(),
     0,
   )
   await rows.nth(1).click()
-  assert.equal(await rows.nth(1).locator('.mvp-mini').count(), 1)
+  assert.equal(await page.locator('[data-game-id="12"] .mvp-mini').count(), 1)
   await rows.nth(1).click()
   assert.deepEqual(await counts(), [13, 12, 12])
   await click('连接与同步')
@@ -163,7 +187,7 @@ export async function verifyRosters(page, app) {
     .filter({ hasText: '立即刷新' })
     .waitFor()
   await click('查看复盘')
-  assert.equal(await rows.nth(1).locator('.mvp-mini').count(), 1)
+  assert.equal(await page.locator('[data-game-id="12"] .mvp-mini').count(), 1)
   await click('保存到本机')
   await page.getByText(/已保存并合并到/).waitFor()
   const saved = await page.evaluate(async () => {
