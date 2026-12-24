@@ -169,3 +169,24 @@ test('独立阶段流只订阅 gameflow-phase，主动取消不会误报掉线',
   assert.deepEqual(phases, ['ReadyCheck', 'None'])
   assert.equal(disconnects, 0)
 })
+
+test('Riot ID 只允许定向查询昵称与标签，拒绝自动重试和重定向', async (context) => {
+  const controller = new AbortController()
+  const provider = createHasagiProvider()
+  const session = provider.createSession(controller.signal)
+  const calls = []
+  context.mock.method(HasagiClient.prototype, 'request', async (options) => {
+    calls.push(options)
+    return []
+  })
+  await session.lookup('测试', '国服')
+  assert.equal(calls[0].url, '/lol-summoner/v1/summoners/aliases')
+  assert.equal(calls[0].method, 'post')
+  assert.deepEqual(calls[0].data, [{ gameName: '测试', tagLine: '国服' }])
+  assert.equal(calls[0].maxRedirects, 0)
+  assert.equal(calls[0].retryOptions.maxRetries, 0)
+  controller.abort()
+  await assert.rejects(session.lookup('玩家', '123'))
+  assert.equal(calls.length, 1)
+  session.disconnect()
+})

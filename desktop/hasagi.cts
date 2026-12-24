@@ -114,6 +114,24 @@ function createSession(
         throw translate(reason)
       }
     },
+    async lookup(gameName, tagLine) {
+      signal.throwIfAborted()
+      try {
+        return await client.request({
+          method: 'post',
+          url: '/lol-summoner/v1/summoners/aliases',
+          data: [{ gameName, tagLine }],
+          signal,
+          timeout: LOBBY_READ_TIMEOUT_MS,
+          proxy: false,
+          maxRedirects: 0,
+          maxContentLength: 256 * 1024,
+          retryOptions: { maxRetries: 0 },
+        })
+      } catch (reason) {
+        throw translate(reason)
+      }
+    },
     async submit(move) {
       try {
         await client.request({

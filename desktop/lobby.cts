@@ -1,5 +1,9 @@
 import type { Move } from './decisions.cjs'
-import { LobbyError, type LobbyProvider } from './lobby-provider.cjs'
+import {
+  LobbyError,
+  type LobbyProvider,
+  type LobbySession,
+} from './lobby-provider.cjs'
 import type { Trace } from './diagnostics.cjs'
 import {
   historyBoards,
@@ -207,7 +211,7 @@ export function readFlow(
 
 export async function withLobby<Result>(
   signal: AbortSignal,
-  load: (read: Read, submit: Submit) => Promise<Result>,
+  load: (read: Read, submit: Submit, session: LobbySession) => Promise<Result>,
   provider: LobbyProvider,
   trace?: Trace,
 ) {
@@ -235,7 +239,7 @@ export async function withLobby<Result>(
       phase = 'submit'
       await session.submit(move)
     }
-    const result = await load(read, submit)
+    const result = await load(read, submit, session)
     signal.throwIfAborted()
     return result
   } catch (reason) {

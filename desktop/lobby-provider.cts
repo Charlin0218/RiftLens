@@ -23,6 +23,7 @@ export type LobbyProviderFactory = (directory?: string) => LobbyProvider
 export interface LobbySession {
   connect(trace?: Trace): Promise<void>
   read(path: string): Promise<unknown>
+  lookup?(gameName: string, tagLine: string): Promise<unknown>
   submit(move: Move): Promise<void>
   disconnect(): void
 }
