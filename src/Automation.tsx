@@ -2,20 +2,18 @@ import { useEffect, useState } from 'react'
 
 import {
   describePreset,
+  draftMode,
   matchPreset,
   profiles,
   rehearsal,
-  runes,
-  spells,
-  updatedPreset,
-  type Preset,
   type Profile,
   type Settings,
 } from './automation.ts'
-import { ChampionArt } from './ChampionArt.tsx'
 import { Switch, ChampionSelect, Priority } from './AutomationControls.tsx'
-import { LobbyActions } from './LobbyActions.tsx'
+import { ChampionArt } from './ChampionArt.tsx'
 import { heroes } from './champions.ts'
+import { HeroPresets } from './HeroPresets.tsx'
+import { LobbyActions } from './LobbyActions.tsx'
 import type { useAutomation } from './useAutomation.ts'
 import './automation.css'
 
@@ -27,83 +25,18 @@ const reminders = [
   ['review', '赛后复盘', '同步到新战绩后，提供本局复盘入口。'],
 ] as const
 
-function PresetForm({ settings, save, id }: { id: number } & Options) {
-  const selected = matchPreset(settings, id)
-  const [value, setValue] = useState<Preset>(
-    selected?.config ?? { rune: '电刑', first: '闪现', second: '点燃' },
-  )
-  const isSame = value.first === value.second
-  const hasOwn = selected?.key === settings.profile
-  const isSaved =
-    hasOwn &&
-    value.rune === selected.config.rune &&
-    value.first === selected.config.first &&
-    value.second === selected.config.second
-  function remove() {
-    const next = updatedPreset(settings, id, null)
-    save(next)
-    setValue(
-      matchPreset(next, id)?.config ?? {
-        rune: '电刑',
-        first: '闪现',
-        second: '点燃',
-      },
-    )
-  }
-  return (
-    <>
-      <div className="preset-fields">
-        {(
-          [
-            ['rune', '基石符文', runes],
-            ['first', '召唤师技能 D', spells],
-            ['second', '召唤师技能 F', spells],
-          ] as const
-        ).map(([key, label, values]) => (
-          <label key={key}>
-            {label}
-            <select
-              value={value[key]}
-              onChange={(event) =>
-                setValue({ ...value, [key]: event.target.value })
-              }
-            >
-              {values.map((item) => (
-                <option key={item}>{item}</option>
-              ))}
-            </select>
-          </label>
-        ))}
-      </div>
-      <small role={isSame ? 'alert' : 'status'}>
-        {isSame
-          ? '两个召唤师技能不能相同。'
-          : selected
-            ? (hasOwn ? '当前预设' : '沿用排位默认') +
-              '　' +
-              describePreset(selected.config)
-            : '未保存预设。保存后才能用于提醒与演练。'}
-      </small>
-      <div className="actions">
-        {hasOwn && (
-          <button className="danger" onClick={remove}>
-            移除当前预设
-          </button>
-        )}
-        <button
-          disabled={isSame || isSaved}
-          onClick={() => save(updatedPreset(settings, id, value))}
-          className="primary"
-        >
-          {isSaved ? '已保存' : '保存预设'}
-        </button>
-      </div>
-    </>
-  )
-}
-
-function PresetEditor({ settings, save }: Options) {
-  const [hero, setHero] = useState(103)
+function PresetSummary({
+  settings,
+  hero,
+  setHero,
+  edit,
+}: {
+  settings: Settings
+  hero: number
+  setHero: (id: number) => void
+  edit: () => void
+}) {
+  const selected = matchPreset(settings, hero)
   return (
     <section className="preset">
       <div className="hero" key={hero}>
@@ -115,12 +48,11 @@ function PresetEditor({ settings, save }: Options) {
         <h2>英雄预设</h2>
         <ChampionSelect label="选择预设英雄" value={hero} update={setHero} />
       </div>
-      <PresetForm
-        key={settings.profile + '-' + hero}
-        id={hero}
-        settings={settings}
-        save={save}
-      />
+      <p>{selected ? describePreset(selected.config) : '未保存预设。'}</p>
+      <small>进入选人阶段时显示预设，符文和技能需在大厅手动应用。</small>
+      <div className="actions">
+        <button onClick={edit}>管理英雄预设</button>
+      </div>
     </section>
   )
 }
@@ -278,6 +210,14 @@ function Rehearsal({ settings, save: update }: Options) {
   )
 }
 
+const tabs = {
+  live: '自动游戏流程',
+  draft: '自动选择 / 禁用',
+  presets: '自动英雄配置',
+  reminders: '大厅提醒',
+  practice: '流程演练',
+} as const
+
 export function Automation({
   automation,
   connected,
@@ -288,47 +228,34 @@ export function Automation({
   connect: () => void
 }) {
   const { settings, save, error } = automation
-  const [tab, setTab] = useState<'reminders' | 'live' | 'practice'>('reminders')
+  const [tab, setTab] = useState<keyof typeof tabs>('live')
+  const [hero, setHero] = useState(103)
   const active = automation.actions.plan
+  const visibleTab = active && tab === 'draft' ? 'live' : tab
+  const locked = !!active || automation.actions.pending
   const count = Object.values(settings.reminders).filter(Boolean).length
   return (
     <div className="wide automation">
-      <div className="line">
+      <div className="line automation-heading">
         <h1>自动化</h1>
-        <label className="profile-label">
-          当前方案
-          <select
-            disabled={!!active || automation.actions.pending}
-            value={settings.profile}
-            onChange={(event) =>
-              save({ ...settings, profile: event.target.value as Profile })
-            }
-          >
-            {Object.entries(profiles).map(([key, label]) => (
-              <option key={key} value={key}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
-      <nav className="review-tabs" aria-label="自动化设置">
-        <button
-          aria-pressed={tab === 'reminders'}
-          onClick={() => setTab('reminders')}
-        >
-          大厅提醒
-        </button>
-        <button aria-pressed={tab === 'live'} onClick={() => setTab('live')}>
-          大厅操作
-        </button>
-        <button
-          disabled={!!active || automation.actions.pending}
-          aria-pressed={tab === 'practice'}
-          onClick={() => setTab('practice')}
-        >
-          流程演练
-        </button>
+        {(tab === 'reminders' || tab === 'practice') && (
+          <label className="profile-label">
+            当前方案
+            <select
+              disabled={locked}
+              value={settings.profile}
+              onChange={(event) =>
+                save({ ...settings, profile: event.target.value as Profile })
+              }
+            >
+              {Object.entries(profiles).map(([key, label]) => (
+                <option key={key} value={key}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <small>
           {active
             ? '本次连接已启用'
@@ -338,15 +265,31 @@ export function Automation({
                 ? '已连接 · 只读大厅'
                 : '未连接大厅'}
         </small>
+      </div>
+      <nav className="review-tabs" aria-label="自动化设置">
+        {(Object.keys(tabs) as Array<keyof typeof tabs>).map((key) => (
+          <button
+            key={key}
+            disabled={locked && (key === 'practice' || key === 'draft')}
+            aria-pressed={visibleTab === key}
+            onClick={() => setTab(key)}
+          >
+            {tabs[key]}
+          </button>
+        ))}
       </nav>
       {error && <p role="alert">{error}</p>}
-      {tab === 'live' ? (
+      {tab === 'live' || tab === 'draft' ? (
         <LobbyActions
-          key={settings.profile + '-' + connected + '-' + !!active}
+          key={draftMode(settings.profile) + '-' + connected + '-' + !!active}
           automation={automation}
           connected={connected}
           connect={connect}
+          editing={tab === 'draft'}
+          edit={() => setTab('draft')}
         />
+      ) : tab === 'presets' ? (
+        <HeroPresets settings={settings} save={save} initialHero={hero} />
       ) : tab === 'practice' ? (
         <Rehearsal key={settings.profile} settings={settings} save={save} />
       ) : (
@@ -388,11 +331,18 @@ export function Automation({
               </button>
             </div>
           </section>
-          <PresetEditor settings={settings} save={save} />
+          <PresetSummary
+            settings={settings}
+            hero={hero}
+            setHero={setHero}
+            edit={() => setTab('presets')}
+          />
         </div>
       )}
       <footer>
-        提醒和演练开关、当前方案与选禁顺序保存在本机，所有账号共用。英雄预设需点保存。大厅操作单独启用，断开即停，不会改动符文或自动排队。
+        {tab === 'presets'
+          ? '预设仅保存在本机，各账号共用。开启选人提醒后可查看预设，符文和技能需在大厅手动应用。'
+          : '方案和英雄预设保存在本机，各账号共用。实际大厅操作需手动启用，断开即停，不会自动排队。'}
       </footer>
     </div>
   )
