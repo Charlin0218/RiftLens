@@ -69,7 +69,7 @@ export type ConfigResult = Record<'runes' | 'spells', Item>
 type Plan = ConfigResult & { steps: ConfigCommand['kind'][] }
 
 const queues = new Map<number, string>([
-  [400, 'CLASSIC'], [430, 'CLASSIC'], [480, 'CLASSIC'], [490, 'CLASSIC'],
+  [400, 'CLASSIC'], [430, 'CLASSIC'], [480, 'SWIFTPLAY'], [490, 'CLASSIC'],
   [420, 'CLASSIC'], [440, 'CLASSIC'], [870, 'CLASSIC'], [880, 'CLASSIC'],
   [890, 'CLASSIC'], [1900, 'URF'], [1020, 'ONEFORALL'], [1400, 'ULTBOOK'],
   [1700, 'CHERRY'], [1710, 'CHERRY'], [1750, 'CHERRY'], [450, 'ARAM'],
@@ -77,9 +77,10 @@ const queues = new Map<number, string>([
 const positions = ['top', 'jungle', 'middle', 'bottom', 'utility']
 const flow = z.object({
   phase: z.literal('ChampSelect'),
+  map: z.object({ gameMode: z.string().optional() }).optional(),
   gameData: z.object({
     gameId, isCustomGame: z.literal(false).optional(),
-    queue: z.object({ id, gameMode: z.string().optional() }),
+    queue: z.object({ id, gameMode: z.string().optional(), isCustom: z.literal(false).optional() }),
   }),
 })
 const cell = z.int().nonnegative()
@@ -221,8 +222,8 @@ export function pageGrant(raw: unknown) {
   if (named.length !== 1 || !dedicated(named[0]) || named[0].id <= 0) return null
   return { kind: 'reuse', pageId: named[0].id, revision: JSON.stringify(named[0]) } as const
 }
-function matches(item: Page, target: Runes) {
-  return item.isValid !== false && item.primaryStyleId === target.primaryStyleId &&
+function sameRunes(item: Page, target: Runes) {
+  return item.primaryStyleId === target.primaryStyleId &&
     item.subStyleId === target.subStyleId && isDeepStrictEqual(item.selectedPerkIds, target.selectedPerkIds)
 }
 
@@ -276,9 +277,13 @@ function sessionReader(read: Read, request: ConfigRequest, expected: Snapshot, c
     identity = self
     level = z.object({ summonerLevel: cell }).safeParse(raw).data?.summonerLevel
     check(await get(PHASE) === 'ChampSelect')
-    const game = flow.safeParse(await get(FLOW)).data?.gameData
-    check(game && game.gameId === expected.gameId && game.queue.id === expected.queueId &&
-      (game.queue.gameMode === undefined || game.queue.gameMode === mode))
+    const live = flow.safeParse(await get(FLOW)).data
+    check(live && live.gameData.gameId === expected.gameId && live.gameData.queue.id === expected.queueId)
+    const queueMode = live.gameData.queue.gameMode
+    const mapMode = live.map?.gameMode
+    // 已有单双排连接可只提供双端队列号。任何明确的模式都必须与队列一致。
+    check(queueMode !== undefined || mapMode !== undefined || expected.queueId === 420, 'unsupported')
+    check((queueMode === undefined || queueMode === mode) && (mapMode === undefined || mapMode === mode))
     const session = draft.safeParse(await get(DRAFT)).data
     check(session)
     const own = lockedCell(session, expected, self)
@@ -313,7 +318,9 @@ async function readPages(reader: Reader) {
     for (const field of ['name', 'primaryStyleId', 'subStyleId', 'selectedPerkIds', 'isValid', 'lastModified'] as const)
       check(active[field] === undefined || isDeepStrictEqual(active[field], selected[field]), 'unverified')
   }
-  return { list, selected, activeId }
+  // currentpage 可以只返回数字 ID。若返回对象，就不能用列表补齐其缺失的有效性。
+  const isValid = selected.isValid === true && (typeof active === 'number' || active.isValid === true)
+  return { list, selected, activeId, isValid }
 }
 type Pages = Awaited<ReturnType<typeof readPages>>
 async function canCreate(reader: Reader) {
@@ -326,7 +333,7 @@ async function canCreate(reader: Reader) {
 
 type RuneStep = Exclude<ConfigCommand['kind'], 'setSummonerSpells'>
 function runeSteps(state: Pages, target: Runes, pageId: number | undefined, space: boolean): RuneStep[] | State {
-  if (matches(state.selected, target)) return []
+  if (sameRunes(state.selected, target)) return state.isValid ? [] : 'unverified'
   const named = state.list.filter((entry) => entry.name === PAGE_NAME)
   if (pageId === undefined) {
     if (named.length) return 'denied'
@@ -335,7 +342,8 @@ function runeSteps(state: Pages, target: Runes, pageId: number | undefined, spac
   const owned = named[0]
   if (named.length !== 1 || owned.id !== pageId || !dedicated(owned)) return 'denied'
   const steps: RuneStep[] = []
-  if (!matches(owned, target)) steps.push('updateRunePage')
+  if (!sameRunes(owned, target)) steps.push('updateRunePage')
+  else if (owned.isValid !== true) return 'unverified'
   if (state.activeId !== pageId) steps.push('selectRunePage')
   return steps
 }
@@ -353,7 +361,8 @@ function verifyPage(before: Pages, after: Pages, kind: RuneStep, target: Runes, 
   check(owned && dedicated(owned) && after.list.filter((entry) => entry.name === PAGE_NAME).length === 1,
     'unverified')
   if (kind === 'createRunePage') {
-    check(!before.list.some((entry) => entry.id === pageId) &&
+    // 新建空白页可以尚未填满，但必须明确返回当前有效性。
+    check(owned.isValid !== undefined && !before.list.some((entry) => entry.id === pageId) &&
       owned.primaryStyleId === target.primaryStyleId, 'unverified')
     // A partial creation receipt cannot prove ownership of pre-populated slots.
     const created = page.partial().safeParse(response).data
@@ -361,7 +370,8 @@ function verifyPage(before: Pages, after: Pages, kind: RuneStep, target: Runes, 
       check(created?.[field] === undefined || isDeepStrictEqual(created[field], owned[field]), 'unverified')
     check(created?.selectedPerkIds || !owned.selectedPerkIds?.some((entry) => entry !== 0), 'unverified')
   } else {
-    check(matches(owned, target), 'unverified')
+    check(owned.isValid === true && sameRunes(owned, target), 'unverified')
+    if (after.activeId === pageId) check(after.isValid, 'unverified')
   }
   if (kind === 'selectRunePage') check(after.activeId === pageId, 'unverified')
   else check(after.activeId === before.activeId || (kind === 'createRunePage' && after.activeId === pageId), 'manual')
@@ -383,7 +393,7 @@ async function prepare(reader: Reader, expected: Snapshot, plan: Plan) {
       check(owned && JSON.stringify(owned) === expected.pageRevision, 'manual')
     }
     const steps = runeSteps(baseline, target, expected.pageId, space)
-    if (typeof steps === 'string') plan.runes = item(steps)
+    if (typeof steps === 'string') plan.runes = item(steps, steps === 'unverified' ? 'unverified' : 'none')
     else if (!steps.length) plan.runes = item('ready', 'unchanged')
     else plan.steps.push(...steps)
   }
@@ -409,21 +419,31 @@ async function execute(reader: Reader, write: Write, expected: Snapshot, plan: P
   let { baseline } = initial
   let pageId = expected.pageId
   const { runes: target, spells: pair } = expected.preset
+  async function checkLoadout(kind: ConfigCommand['kind']) {
+    if (baseline) {
+      const latest = await readPages(reader)
+      if (kind === 'setSummonerSpells' && !latest.isValid) {
+        const applied = plan.runes.applied
+        plan.runes = item(applied ? 'partial' : 'unverified', 'unverified', applied)
+        throw new Halt('stopped')
+      }
+      if (kind === 'selectRunePage')
+        check(latest.list.find((entry) => entry.id === pageId)?.isValid === true, 'unverified')
+      check(isDeepStrictEqual(latest, baseline), 'manual')
+    }
+    if (initial.previous)
+      check(isDeepStrictEqual(await reader.readSpells(), initial.previous), 'manual')
+  }
   for (const kind of [...plan.steps]) {
     const part = kind === 'setSummonerSpells' ? 'spells' : 'runes'
     const result = plan[part]
-    await reader.context()
-    if (kind === 'createRunePage') check(await canCreate(reader), 'limited')
-    if (baseline && plan.runes.state === 'ready')
-      check(isDeepStrictEqual(await readPages(reader), baseline), 'manual')
-    if (initial.previous)
-      check(isDeepStrictEqual(await reader.readSpells(), initial.previous), 'manual')
+    // 分开读取的选人上下文和配置都可能失效，交叉复核以捕获等待期间的手改。
+    await checkLoadout(kind)
     await reader.context(initial.previous)
-    if (baseline && plan.runes.state === 'ready')
-      check(isDeepStrictEqual(await readPages(reader), baseline), 'manual')
-    if (initial.previous)
-      check(isDeepStrictEqual(await reader.readSpells(), initial.previous), 'manual')
-    reader.guard()
+    await checkLoadout(kind)
+    if (kind === 'createRunePage') check(await canCreate(reader), 'limited')
+    await reader.context(initial.previous)
+    await checkLoadout(kind)
     let command: ConfigCommand
     if (kind === 'setSummonerSpells') {
       check(pair, 'invalid')
@@ -432,6 +452,8 @@ async function execute(reader: Reader, write: Write, expected: Snapshot, plan: P
       check(target && baseline, 'invalid')
       command = runeCommand(kind, target, pageId)
     }
+    // 配置回读时可能已退出选人。阶段必须是提交前最后一个异步读取。
+    check(await reader.get(PHASE) === 'ChampSelect')
     reader.guard()
     // A rejected transport may already have sent the command. Never retry it.
     result.verification = 'unverified'

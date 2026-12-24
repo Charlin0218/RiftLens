@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -13,8 +13,9 @@ async function compile() {
   assert.equal(file.error, undefined)
   const { options, errors } = ts.parseJsonConfigFileContent(file.config, ts.sys, root)
   assert.equal(options.strict, true)
-  // A private sibling of desktop/ resolves the project's installed packages.
-  const outDir = mkdtempSync(join(root, '.champion-config-'))
+  const workspace = join(root, 'release/work-v040/backend')
+  mkdirSync(workspace, { recursive: true })
+  const outDir = mkdtempSync(join(workspace, 'champion-config-'))
   try {
     const program = ts.createProgram([join(root, 'desktop/champion-config.cts')], {
       ...options, outDir, noEmitOnError: true,
@@ -78,7 +79,7 @@ function fixture({ newPage = false, ...patch } = {}) {
   }
   const own = { cellId: 0, assignedPosition: 'MIDDLE', puuid, summonerId: 7, championId: 103 }
   const pick = { actorCellId: 0, type: 'pick', completed: true, championId: 103 }
-  const userPage = { id: 1, name: '个人页', isEditable: true, isTemporary: false }
+  const userPage = { id: 1, name: '个人页', isEditable: true, isTemporary: false, isValid: true }
   const dedicated = { ...userPage, id: 19, name: 'RiftLens', primaryStyleId: 8100 }
   const data = {
     [current]: { puuid, summonerId: 7, accountId: 8, summonerLevel: 30 },
@@ -113,11 +114,11 @@ function fixture({ newPage = false, ...patch } = {}) {
   function commit(command) {
     const { kind, pageId, ...fields } = command
     if (kind === create) {
-      data[pages].push({ ...userPage, ...fields, id: 31 })
+      data[pages].push({ ...userPage, ...fields, id: 31, isValid: false })
       return { id: 31, ignored: 'sensitive' }
     }
     const target = data[pages].find((entry) => entry.id === pageId)
-    if (kind === update) Object.assign(target, fields)
+    if (kind === update) Object.assign(target, fields, { isValid: true })
     else if (kind === select) data[active] = target
     else if (kind === set) Object.assign(data[mine], fields)
     else assert.fail('非白名单命令')
@@ -247,7 +248,7 @@ test('计划只有安全摘要，创建、更新、选页、D/F 四步串行且�
     const offset = mock.events.indexOf(kind)
     const next = mock.events.indexOf(plan.steps[index + 1])
     const between = mock.events.slice(offset + 1, next < 0 ? undefined : next)
-    assert.deepEqual(mock.events.slice(offset - 7, offset), [current, phase, flow, draft, pages, active, mine])
+    assert.deepEqual(mock.events.slice(offset - 8, offset), [current, phase, flow, draft, pages, active, mine, phase])
     assert.deepEqual(between.slice(0, 4), [current, phase, flow, draft])
     assert.ok(between.includes(kind === set ? mine : active))
     if (kind !== set) assert.ok(between.includes(pages))
@@ -517,4 +518,139 @@ test('授权时的专页快照与锁定后不一致时不能覆盖', async () =>
   mock.dedicated.selectedPerkIds[8] = 5011
   assert.equal((await mock.run()).runes.state, 'manual')
   assert.deepEqual(mock.kinds(), [])
+})
+
+function onThirdRead(mock, path, change) {
+  let reads = 0
+  mock.hooks.read = (next) => {
+    if (path === next && ++reads === 3) change(mock)
+  }
+}
+
+for (const [path, patch, part] of [
+  [pages, { spellsEnabled: false }, 'runes'],
+  [mine, { runesEnabled: false }, 'spells'],
+  [active, { newPage: true }, 'runes'],
+  [mine, {}, 'runes'],
+]) {
+  test('第三次读取 ' + path + ' 时退回大厅，' + part + ' 写入前中止', async () => {
+    const mock = fixture(patch)
+    onThirdRead(mock, path, () => { mock.data[phase] = 'Lobby' })
+    const result = await mock.run()
+    assert.equal(mock.data[phase], 'Lobby')
+    assert.deepEqual(mock.kinds(), [])
+    assert.equal(result[part].state, 'changed')
+    assert.equal(result[part].applied, false)
+  })
+}
+
+test('第三次读取期间换号、切局、解锁或手改另一项，不能以旧快照继续写', async () => {
+  for (const [path, state, change] of [
+    [mine, 'changed', (mock) => { mock.data[current].puuid = 'changed' }],
+    [pages, 'changed', (mock) => { mock.data[flow].gameData.gameId++ }],
+    [mine, 'changed', (mock) => { mock.pick.completed = false }],
+    [mine, 'manual', (mock) => { mock.dedicated.lastModified = 2 }],
+    [mine, 'manual', (mock) => { mock.data[active] = mock.dedicated }],
+    [pages, 'manual', (mock) => { mock.data[mine].spell1Id = 12 }],
+    [mine, 'manual', (mock) => { mock.own.spell1Id = 12 }],
+  ]) {
+    const mock = fixture()
+    onThirdRead(mock, path, change)
+    const result = await mock.run()
+    assert.deepEqual(mock.kinds(), [])
+    assert.equal(result.runes.state, state)
+  }
+})
+
+test('专页或当前页内容符合目标但未明确有效，预览与应用均不选页、不写技能', async () => {
+  for (const source of ['dedicated', 'current', 'active', 'invalid']) {
+    const mock = fixture()
+    Object.assign(mock.dedicated, runes)
+    if (source !== 'dedicated') mock.data[active] = mock.dedicated
+    if (source === 'active') mock.data[active] = structuredClone(mock.dedicated)
+    if (source === 'invalid') mock.dedicated.isValid = false
+    else if (source === 'active') delete mock.data[active].isValid
+    else delete mock.dedicated.isValid
+    const plan = await preview(mock.read, mock.request)
+    assert.deepEqual(plan.steps, [], source)
+    assert.equal(plan.runes.verification, 'unverified', source)
+    const result = await mock.run()
+    assert.deepEqual(mock.kinds(), [], source)
+    assert.equal(result.runes.state, 'unverified', source)
+    assert.equal(result.spells.state, 'stopped', source)
+  }
+})
+
+for (const [kind, writes] of [
+  [create, [create]], [update, [update]], [select, [update, select]],
+]) {
+  test(kind + ' 回读缺 isValid 时不标记核实，不发后续命令', async () => {
+    const mock = fixture({ newPage: kind === create })
+    mock.hooks.write = (command) => {
+      const response = mock.commit(command)
+      if (command.kind === kind) delete mock.data[pages].at(-1).isValid
+      return response
+    }
+    const result = await mock.run()
+    assert.deepEqual(mock.kinds(), writes)
+    assert.equal(result.runes.verification, 'unverified')
+    assert.equal(result.runes.state, kind === select ? 'partial' : 'unverified')
+    assert.equal(result.spells.state, 'stopped')
+  })
+}
+
+test('已选中页的有效性在写技能前消失，撤回原先的已匹配结论', async () => {
+  const mock = fixture()
+  Object.assign(mock.dedicated, runes)
+  mock.data[active] = mock.dedicated
+  onThirdRead(mock, pages, () => { delete mock.dedicated.isValid })
+  const result = await mock.run()
+  assert.deepEqual(mock.kinds(), [])
+  assert.equal(result.runes.verification, 'unverified')
+  assert.equal(result.spells.state, 'stopped')
+})
+
+test('按队列和实时模式校验 D/F，模式缺失或冲突时不跨模式回退', async () => {
+  const cases = [
+    [420, undefined, 'CLASSIC', true],
+    [420, 'SWIFTPLAY', 'SWIFTPLAY', false],
+    [480, 'SWIFTPLAY', 'SWIFTPLAY', true],
+    [480, 'SWIFTPLAY', 'CLASSIC', false],
+    [480, 'CLASSIC', 'CLASSIC', false],
+    [480, undefined, 'CLASSIC', false],
+    [900, 'URF', 'URF', false],
+    [1900, 'URF', 'URF', true],
+    [1900, 'CLASSIC', 'CLASSIC', false],
+    [1900, undefined, 'URF', false],
+    [9999, 'CLASSIC', 'CLASSIC', false],
+  ]
+  for (const queueId of [830, 840, 850, 870, 880, 890]) {
+    cases.push([queueId, 'CLASSIC', 'CLASSIC', queueId >= 870])
+    cases.push([queueId, 'ARAM', 'ARAM', false])
+    cases.push([queueId, undefined, 'CLASSIC', false])
+  }
+  for (const [queueId, gameMode, spellMode, allowed] of cases) {
+    const mock = fixture({ queueId })
+    mock.data[draft].queueId = queueId
+    mock.data[flow].gameData.queue = { id: queueId, gameMode }
+    for (const spell of mock.data[spells]) spell.gameModes = [spellMode]
+    const result = await mock.run()
+    const label = [queueId, gameMode, spellMode].join('/')
+    assert.deepEqual(mock.kinds(), allowed ? [update, select, set] : [], label)
+    assert.equal(result.spells.verification === 'verified', allowed, label)
+  }
+})
+
+test('实时地图与队列模式冲突或模式在写前发生变化，即使技能兼容也不能写', async () => {
+  for (const change of [
+    (mock) => { mock.data[flow].map = { gameMode: 'SWIFTPLAY' } },
+    (mock) => { mock.data[flow].gameData.queue.gameMode = 'ARAM' },
+    (mock) => { mock.data[flow].gameData.queue.gameMode = 'UNKNOWN' },
+  ]) {
+    const mock = fixture()
+    for (const spell of mock.data[spells]) spell.gameModes.push('SWIFTPLAY', 'ARAM')
+    onThirdRead(mock, mine, change)
+    await mock.run()
+    assert.deepEqual(mock.kinds(), [])
+  }
 })
