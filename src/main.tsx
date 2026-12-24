@@ -8,6 +8,7 @@ import { useAutomation, type FlowBridge } from './useAutomation.ts'
 import { Navigation } from './Navigation.tsx'
 import { Ongoing } from './Ongoing.tsx'
 import { PlayerInspector } from './PlayerHistory.tsx'
+import { PlayersPage } from './PlayersPage.tsx'
 import { Overview } from './Overview.tsx'
 import { MatchCenter } from './MatchCenter.tsx'
 import type { Board, readTeams } from '../desktop/lobby.cts'
@@ -398,6 +399,12 @@ function App() {
           game={game}
           sync={sync}
           open={() => changePage('战绩中心')}
+        />
+      ) : page === '玩家查询' ? (
+        <PlayersPage
+          bridge={bridge}
+          demoMode={source.kind === '演示数据'}
+          own={games.map((game) => game.match)}
         />
       ) : page === '数据总览' ? (
         <Overview

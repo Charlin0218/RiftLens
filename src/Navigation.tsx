@@ -8,6 +8,7 @@ const pages = {
   连接与同步:
     'M4 10a8 8 0 0 1 14-4l2 3m0-5v5h-5m5 5a8 8 0 0 1-14 4l-2-3m0 5v-5h5',
   本地档案: 'M3 4h18v5H3zM5 9v11h14V9m-10 4h6',
+  玩家查询: 'M4 5h16v14H4zM8 9h8M8 13h5',
 }
 export function Navigation({
   current,

@@ -1,0 +1,123 @@
+.players-page {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 24px;
+}
+.player-search,
+.player-profile,
+.player-matches {
+  background: var(--panel);
+  border: 1px solid var(--stroke);
+  border-radius: 12px;
+  padding: 18px;
+  margin-bottom: 14px;
+}
+.player-search {
+  display: flex;
+  justify-content: space-between;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+.player-search h1,
+.player-search p,
+.player-profile h2 {
+  margin: 0;
+}
+.player-search p,
+.player-section-heading small {
+  color: var(--dim);
+}
+.player-search form {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.player-search input {
+  min-width: 240px;
+}
+.player-search [role='alert'] {
+  flex-basis: 100%;
+  color: #f0b6b6;
+}
+.player-tabs {
+  display: flex;
+  gap: 8px;
+  margin: 12px 0;
+  overflow: auto;
+}
+.player-tabs button {
+  white-space: nowrap;
+}
+.player-tabs .active {
+  color: var(--mint);
+  border-color: var(--mint);
+  background: #173438;
+}
+.player-profile-title,
+.player-section-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.player-profile-title span {
+  color: var(--mint);
+}
+.player-profile-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-top: 15px;
+}
+.player-profile-stats div {
+  background: #0d1924;
+  border-radius: 8px;
+  padding: 10px;
+}
+.player-profile-stats small {
+  display: block;
+  color: var(--dim);
+}
+.player-profile-stats b {
+  display: block;
+  margin-top: 3px;
+}
+.player-match {
+  display: grid;
+  grid-template-columns: 120px minmax(100px, 1fr) 120px 100px 100px;
+  align-items: center;
+  gap: 12px;
+  border-top: 1px solid var(--stroke);
+  padding: 12px 0;
+}
+.player-match small {
+  display: block;
+  color: var(--dim);
+}
+.player-match.win > div > b {
+  color: #5be5a0;
+}
+.player-match.loss > div > b {
+  color: #ff8998;
+}
+.player-kda {
+  font-weight: 700;
+}
+.player-empty {
+  color: var(--dim);
+}
+@media (max-width: 720px) {
+  .player-profile-stats {
+    grid-template-columns: 1fr;
+  }
+  .player-match {
+    grid-template-columns: 1fr 1fr;
+  }
+  .player-match span {
+    color: var(--dim);
+  }
+  .player-search input {
+    min-width: 0;
+    width: 100%;
+  }
+}
