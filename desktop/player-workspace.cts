@@ -98,7 +98,8 @@ export class PlayerWorkspace {
   private readonly targets = new Map<string, Player>()
   private readonly peers = new Map<string, Set<string>>()
   private readonly pages = new Map<string, Match[]>()
-  private readonly versions = new Map<string, number>()
+  private readonly versions = new Map<string, symbol>()
+  private readonly profiles = new Map<string, symbol>()
   private busy = 0
   constructor(
     private readonly directory: PlayerDirectory,
@@ -110,6 +111,7 @@ export class PlayerWorkspace {
     this.pages.clear()
     this.peers.clear()
     this.versions.clear()
+    this.profiles.clear()
   }
   publicKeys() {
     const keys = new Set(this.targets.keys())
@@ -120,7 +122,8 @@ export class PlayerWorkspace {
   forget(key: string) {
     this.targets.delete(key)
     this.peers.delete(key)
-    this.versions.set(key, (this.versions.get(key) ?? 0) + 1)
+    this.versions.delete(key)
+    this.profiles.delete(key)
     for (const id of this.pages.keys())
       if (id.startsWith(key + ':')) this.pages.delete(id)
   }
@@ -177,11 +180,14 @@ export class PlayerWorkspace {
     })
   }
   async profile(selection: LobbySelection, key: unknown) {
+    if (typeof key !== 'string') return invalid
     const target = this.resolve(key)
     if (key !== 'self' && !target) return hidden
-    if (target && typeof key === 'string') this.keep(key, target)
-    return this.run((signal) =>
-      withLobby(
+    if (target) this.keep(key, target)
+    return this.run(async (signal) => {
+      const generation = Symbol()
+      this.profiles.set(key, generation)
+      const result = await withLobby(
         signal,
         async (read) => {
           const player = target ?? profile(await read(current))
@@ -190,17 +196,23 @@ export class PlayerWorkspace {
           return loadProfile(read, selection, player)
         },
         selection.connection,
-      ),
-    )
+      )
+      if (signal.aborted || this.profiles.get(key) !== generation)
+        return { state: 'cancelled' } as const
+      this.profiles.delete(key)
+      if (result.state === 'hidden' || result.state === 'region')
+        this.forget(key)
+      return result
+    })
   }
   async page(selection: LobbySelection, key: unknown, index: unknown) {
     if (!validPage(index) || typeof key !== 'string') return invalid
     const target = this.resolve(key)
     if (key !== 'self' && !target) return hidden
-    const generation = (this.versions.get(key) ?? 0) + 1
-    this.versions.set(key, generation)
     if (target) this.keep(key, target)
     return this.run(async (signal) => {
+      const generation = Symbol()
+      this.versions.set(key, generation)
       const result = await withLobby(
         signal,
         async (read) => {
@@ -216,6 +228,7 @@ export class PlayerWorkspace {
       )
       if (signal.aborted || this.versions.get(key) !== generation)
         return { state: 'cancelled' } as const
+      this.versions.delete(key)
       const pageKey = key + ':' + index
       if (result.state === 'ready') {
         this.pages.delete(pageKey)

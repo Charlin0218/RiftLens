@@ -18,6 +18,7 @@ function setup() {
   const state = {
     owner,
     page: all,
+    info: alias,
     detail: root,
     timeline: { gameId: 21, frames: [] },
   }
@@ -35,7 +36,7 @@ function setup() {
         if (path.includes('/matches?')) return state.page
         if (path.includes('/games/')) return state.detail
         if (path.includes('/game-timelines/')) return state.timeline
-        if (path.includes('/summoners/puuid/')) return alias
+        if (path.includes('/summoners/puuid/')) return state.info
         if (path.includes('mastery')) return []
         if (path.includes('ranked')) return { queues: [] }
         throw new Error('未授权的请求')
@@ -123,4 +124,25 @@ test('过期、隐藏、换号和迟到响应不得变为受信详情', async ()
   assert.equal((await workspace.page(selection, key, 0)).state, 'changed')
   workspace.close()
   assert.equal(workspace.publicKeys().size, 0)
+})
+
+test('分页撤销目标或关闭玩家页后，先前的资料响应不再有效', async () => {
+  for (const action of ['denied', 'closed']) {
+    const { workspace, selection, state, root } = setup()
+    const { playerKey: key } = await workspace.find(selection, '目标玩家#123')
+    const allowedInfo = state.info
+    const gate = Promise.withResolvers()
+    state.info = gate.promise
+    const late = workspace.profile(selection, key)
+    await new Promise((resolve) => setImmediate(resolve))
+    if (action === 'denied') {
+      root.participantIdentities.find(
+        (member) => member.participantId === 6,
+      ).player.isHidden = true
+      assert.equal((await workspace.page(selection, key, 0)).state, 'hidden')
+    } else workspace.forget(key)
+    gate.resolve(allowedInfo)
+    assert.equal((await late).state, 'cancelled')
+    assert.ok(!workspace.publicKeys().has(key))
+  }
 })
