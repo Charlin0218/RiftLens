@@ -4,6 +4,7 @@ import { z } from 'zod'
 
 import { matchesAccount, profile, type Selection } from './history.cjs'
 import type { Read } from './lobby.cjs'
+import { LobbyError } from './lobby-provider.cjs'
 
 const CURRENT = '/lol-summoner/v1/current-summoner'
 const PHASE = '/lol-gameflow/v1/gameflow-phase'
@@ -414,6 +415,34 @@ async function prepare(reader: Reader, expected: Snapshot, plan: Plan) {
   return { baseline, previous }
 }
 
+// 写端抛错时，请求可能已经生效。只认适配器明确识别的拒绝，不解析异常文本。
+function writeFailure(error: unknown): State {
+  if (error instanceof LobbyError) {
+    if (error.issue === 'denied' || error.issue === 'limited') return error.issue
+    if (error.issue === 'badRequest' || error.issue === 'missing') return 'write-failed'
+  }
+  return 'unverified'
+}
+
+function canReadBack(command: ConfigCommand, response: unknown) {
+  // 适配器直接返回资源。混有状态或错误的响应不能仅凭其中的页号或技能判定成功。
+  if (response && typeof response === 'object' &&
+    ['error', 'errorCode', 'state', 'status', 'success', 'ok'].some((key) => Object.hasOwn(response, key)))
+    return false
+  // 新建必须取得新页 ID，其他写端可以成功返回空正文。所有成功路径仍须独立回读。
+  if (command.kind === 'createRunePage')
+    return id.safeParse(response).success || page.partial().extend({ id }).safeParse(response).success
+  if (response === undefined || response === '' || response === true) return true
+  if (command.kind === 'setSummonerSpells') {
+    const receipt = selectionSpells.safeParse(response).data
+    return receipt?.spell1Id === command.spell1Id && receipt.spell2Id === command.spell2Id
+  }
+  if (command.kind === 'selectRunePage' && response === command.pageId) return true
+  const receipt = page.safeParse(response).data
+  return receipt?.id === command.pageId && receipt.isValid === true &&
+    (command.kind === 'selectRunePage' || sameRunes(receipt, command))
+}
+
 async function execute(reader: Reader, write: Write, expected: Snapshot, plan: Plan,
   initial: Awaited<ReturnType<typeof prepare>>) {
   let { baseline } = initial
@@ -461,15 +490,16 @@ async function execute(reader: Reader, write: Write, expected: Snapshot, plan: P
     try {
       response = await write(command)
     } catch (error) {
-      result.verification = 'write-failed'
-      reader.guard()
-      throw new Halt('write-failed', { cause: error })
+      const state = writeFailure(error)
+      if (state !== 'unverified') result.verification = 'write-failed'
+      throw new Halt(state, { cause: error })
     }
     reader.guard()
     if (response === false) {
       result.verification = 'write-failed'
       throw new Halt('write-failed')
     }
+    check(canReadBack(command, response), 'unverified')
     await reader.context()
     let manualChange = false
     if (kind === 'setSummonerSpells') {
@@ -546,9 +576,13 @@ async function run(read: Read, request: ConfigRequest, write?: Write): Promise<P
     if (write) await execute(reader, write, expected, plan, initial)
   } catch (error) {
     const reason = error instanceof Halt ? error.state : 'unverified'
-    if (!(error instanceof Halt) || reason === 'write-failed')
+    if (!(error instanceof Halt) || error.cause !== undefined || reason === 'write-failed')
       console.warn('英雄配置已中止', reason)
-    interrupted(plan, gate(request) ?? reason)
+    // 提交后的超时既可能表现为网络异常，也可能先由 AbortSignal 中断回读。
+    const pending = plan.runes.verification === 'unverified' || plan.spells.verification === 'unverified'
+    const timedOut = request?.signal?.aborted && request.signal.reason?.name === 'TimeoutError'
+    const uncertain = pending && (reason === 'unverified' || timedOut)
+    interrupted(plan, uncertain ? 'unverified' : gate(request) ?? reason)
   }
   return plan
 }

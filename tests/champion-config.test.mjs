@@ -22,19 +22,22 @@ async function compile() {
     })
     const diagnostics = [...errors, ...ts.getPreEmitDiagnostics(program)]
     assert.equal(diagnostics.length, 0, ts.formatDiagnostics(diagnostics, ts.createCompilerHost(options)))
-    for (const module of ['boxscore', 'history', 'champion-config']) {
+    for (const module of ['boxscore', 'history', 'lobby-provider', 'champion-config']) {
       const source = program.getSourceFile(join(root, 'desktop', module + '.cts'))
       assert.ok(source)
       const emitted = program.emit(source)
       assert.equal(emitted.emitSkipped, false)
       assert.deepEqual(emitted.diagnostics, [])
     }
-    return await import(pathToFileURL(join(outDir, 'champion-config.cjs')))
+    const { LobbyError } = await import(pathToFileURL(join(outDir, 'lobby-provider.cjs')))
+    const { applyChampionConfig: apply, buildChampionConfigPlan: preview, pageGrant } =
+      await import(pathToFileURL(join(outDir, 'champion-config.cjs')))
+    return { apply, preview, pageGrant, LobbyError }
   } finally {
     rmSync(outDir, { recursive: true, force: true })
   }
 }
-const { applyChampionConfig: apply, buildChampionConfigPlan: preview, pageGrant } = await compile()
+const { apply, preview, pageGrant, LobbyError } = await compile()
 const current = '/lol-summoner/v1/current-summoner'
 const phase = '/lol-gameflow/v1/gameflow-phase'
 const flow = '/lol-gameflow/v1/session'
@@ -46,7 +49,8 @@ const inventory = '/lol-perks/v1/inventory'
 const pages = '/lol-perks/v1/pages'
 const active = '/lol-perks/v1/currentpage'
 const puuid = 'fixture-only'
-const account = createHash('sha256').update(JSON.stringify(['NA1', puuid])).digest('hex')
+const digest = (identity) => createHash('sha256').update(JSON.stringify(['NA1', identity])).digest('hex')
+const account = digest(puuid)
 const runes = {
   primaryStyleId: 8000, subStyleId: 8100,
   selectedPerkIds: [8005, 9111, 9104, 8014, 8139, 8105, 5008, 5008, 5001],
@@ -65,24 +69,24 @@ const style = (id, allowed, key, first, second, third) => ({
   ],
 })
 let nextGame = 100
-function fixture({ newPage = false, ...patch } = {}) {
-  const gameId = ++nextGame
+function fixture({ newPage = false, identity = puuid, gameId = ++nextGame, ...patch } = {}) {
+  const owner = digest(identity)
   const signal = new AbortController()
   const request = {
-    selection: { id: account, server: 'NA1', match: { gameId: '88' } },
-    account, gameId: String(gameId), queueId: 420, phase: 'ChampSelect',
+    selection: { id: owner, server: 'NA1', match: { gameId: '88' } },
+    account: owner, gameId: String(gameId), queueId: 420, phase: 'ChampSelect',
     position: 'middle', championId: 103,
     preset: structuredClone({ runes, spells: pair }),
     enabled: true, authorized: true, runesEnabled: true, spellsEnabled: true,
     stop: false, manualOverride: false, signal: signal.signal, isActive: () => true,
     ...(newPage ? {} : { pageId: 19 }), ...patch,
   }
-  const own = { cellId: 0, assignedPosition: 'MIDDLE', puuid, summonerId: 7, championId: 103 }
+  const own = { cellId: 0, assignedPosition: 'MIDDLE', puuid: identity, summonerId: 7, championId: 103 }
   const pick = { actorCellId: 0, type: 'pick', completed: true, championId: 103 }
   const userPage = { id: 1, name: '个人页', isEditable: true, isTemporary: false, isValid: true }
   const dedicated = { ...userPage, id: 19, name: 'RiftLens', primaryStyleId: 8100 }
   const data = {
-    [current]: { puuid, summonerId: 7, accountId: 8, summonerLevel: 30 },
+    [current]: { puuid: identity, summonerId: 7, accountId: 8, summonerLevel: 30 },
     [phase]: 'ChampSelect',
     [flow]: { phase: 'ChampSelect', gameData: { gameId, queue: { id: 420, gameMode: 'CLASSIC' } } },
     [draft]: { gameId, queueId: 420, localPlayerCellId: 0, myTeam: [own], actions: [[pick]] },
@@ -354,12 +358,12 @@ test('写前专页内容、选页、D/F 被手动调整或空位消失均零写'
   }
 })
 
-test('各步骤写失败只尝试一次，保留分项成功与部分生效，无重试', async () => {
+test('各步被明确拒绝只尝试一次，保留分项成功与部分生效，无重试', async () => {
   const order = [create, update, select, set]
   for (const [index, fail] of order.entries()) {
     const mock = fixture({ newPage: true })
     mock.hooks.write = (command) => {
-      if (command.kind === fail) throw new Error('sensitive')
+      if (command.kind === fail) throw new LobbyError('badRequest', new Error('sensitive'))
       return mock.commit(command)
     }
     const result = await mock.run()
@@ -652,5 +656,158 @@ test('实时地图与队列模式冲突或模式在写前发生变化，即使�
     onThirdRead(mock, mine, change)
     await mock.run()
     assert.deepEqual(mock.kinds(), [])
+  }
+})
+
+for (const [step, expected, state] of [
+  [create, [create], 'unverified'],
+  [update, [create, update], 'partial'],
+  [select, [create, update, select], 'partial'],
+  [set, [create, update, select, set], 'unverified'],
+]) {
+  test(step + ' 已发送后回执不明，仅保留此前核实的步骤，不重试', async () => {
+    for (const reason of [
+      'timeout', 'unreachable', 'unavailable', 'reset', 'unknown', 'payload', 'conflict',
+    ]) {
+      const mock = fixture({ newPage: true })
+      mock.hooks.write = (command) => {
+        const response = mock.commit(command)
+        if (command.kind !== step) return response
+        if (reason === 'payload') return { state: 'unknown', detail: 'sensitive' }
+        if (reason === 'conflict') {
+          const echo = command.kind === set ? pair : mock.data[pages].at(-1)
+          return { ...echo, state: 'unknown', errorCode: 'sensitive' }
+        }
+        if (reason === 'unknown') throw new Error('sensitive')
+        if (reason === 'reset') throw Object.assign(new Error('sensitive'), { code: 'ECONNRESET' })
+        throw new LobbyError(reason, new Error('sensitive'))
+      }
+      const result = await mock.run()
+      const affected = step === set ? result.spells : result.runes
+      assert.deepEqual(affected, {
+        state, verification: 'unverified', applied: state === 'partial',
+      }, reason)
+      if (step === set)
+        assert.deepEqual(result.runes, { state: 'ready', applied: true, verification: 'verified' })
+      else assert.equal(result.spells.state, 'stopped')
+      assert.doesNotMatch(JSON.stringify(result), /sensitive|ECONNRESET/)
+      assert.equal((await mock.run()).runes.state, 'stopped')
+      assert.deepEqual(mock.kinds(), expected, reason)
+    }
+  })
+}
+
+test('单开符文或技能超时，已发出的命令不误报失败，不重试', async () => {
+  for (const isSpells of [true, false]) {
+    const mock = fixture({ runesEnabled: !isSpells, spellsEnabled: isSpells })
+    mock.hooks.write = () => {
+      mock.signal.abort(new DOMException('操作超时', 'TimeoutError'))
+      throw new LobbyError('timeout')
+    }
+    const result = await mock.run()
+    assert.deepEqual(isSpells ? result.spells : result.runes,
+      { state: 'unverified', applied: false, verification: 'unverified' })
+    assert.equal((isSpells ? result.runes : result.spells).state, 'disabled')
+    await apply(mock.read, mock.write, { ...mock.request, signal: new AbortController().signal })
+    assert.deepEqual(mock.kinds(), isSpells ? [set] : [update])
+  }
+})
+
+test('单开技能区分明确拒绝、限流和未知异常，只有明确拒绝才标记写入失败', async () => {
+  for (const [issue, state] of [
+    ['denied', 'denied'], ['limited', 'limited'], ['badRequest', 'write-failed'],
+    ['missing', 'write-failed'], ['false', 'write-failed'], ['certificate', 'unverified'],
+    ['unexpected', 'unverified'], ['empty-object', 'unverified'],
+  ]) {
+    const mock = fixture({ runesEnabled: false })
+    mock.hooks.write = (command) => {
+      if (issue === 'false') return false
+      if (issue === 'unexpected') throw new Error('denied')
+      if (issue === 'empty-object') {
+        mock.commit(command)
+        return {}
+      }
+      throw new LobbyError(issue)
+    }
+    const result = await mock.run()
+    assert.deepEqual(result.spells, {
+      state, verification: state === 'unverified' ? 'unverified' : 'write-failed', applied: false,
+    }, issue)
+    await mock.run()
+    assert.deepEqual(mock.kinds(), [set])
+  }
+})
+
+test('两个账号锁定同一局时申请互不影响，原账号换回调仍不能重发', async () => {
+  const gameId = ++nextGame
+  const first = fixture({ identity: 'fixture-alpha', gameId, runesEnabled: false })
+  const second = fixture({ identity: 'fixture-beta', gameId, runesEnabled: false })
+  const entered = Promise.withResolvers()
+  const release = Promise.withResolvers()
+  first.hooks.write = async () => {
+    entered.resolve()
+    await release.promise
+    throw new LobbyError('timeout')
+  }
+  const pending = first.run()
+  await entered.promise
+  try {
+    const other = await second.run()
+    assert.equal(other.spells.verification, 'verified')
+    assert.equal((await first.run()).spells.state, 'stopped')
+  } finally {
+    release.resolve()
+  }
+  assert.equal((await pending).spells.state, 'unverified')
+  for (const mock of [first, second]) {
+    const repeat = await apply(mock.read, (command) => mock.write(command),
+      { ...mock.request, gameId: String(gameId) })
+    assert.equal(repeat.spells.state, 'stopped')
+    assert.deepEqual(mock.kinds(), [set])
+  }
+})
+
+test('写端返回或等待回读时已超时，保留未核实状态并阻止后续写入', async () => {
+  for (const stage of ['receipt', 'readback']) {
+    const mock = fixture()
+    const expire = () => mock.signal.abort(new DOMException('deadline', 'TimeoutError'))
+    mock.hooks.write = (command) => {
+      mock.commit(command)
+      if (stage === 'receipt') expire()
+    }
+    mock.hooks.read = (path) => {
+      if (stage === 'readback' && mock.calls.length && path === pages) expire()
+    }
+    const result = await mock.run()
+    assert.deepEqual(result.runes, { state: 'unverified', applied: false, verification: 'unverified' })
+    assert.equal(result.spells.state, 'stopped')
+    assert.equal(mock.events.at(-1), stage === 'receipt' ? update : pages)
+    assert.deepEqual(mock.kinds(), [update])
+  }
+})
+
+test('空正文、成功标志或对应资源回执仍需独立回读，拒绝矛盾与无法识别的回执', async () => {
+  for (const receipt of ['echo', 'empty', 'success', 'wrong-page', 'no-change', 'unknown']) {
+    const mock = fixture()
+    mock.hooks.write = (command) => {
+      if (receipt !== 'no-change') mock.commit(command)
+      if (receipt === 'unknown') return null
+      if (receipt === 'empty') return ''
+      if (receipt === 'success') return true
+      if (receipt === 'wrong-page') return { ...mock.dedicated, id: 7 }
+      if (command.kind === select) return command.pageId
+      if (command.kind === set) return { ...pair }
+      return { ...mock.dedicated, ...runes }
+    }
+    const result = await mock.run()
+    if (['echo', 'empty', 'success'].includes(receipt)) {
+      assert.deepEqual(mock.kinds(), [update, select, set], receipt)
+      assert.equal(result.runes.verification, 'verified')
+      assert.equal(result.spells.verification, 'verified')
+    } else {
+      assert.deepEqual(mock.kinds(), [update], receipt)
+      assert.equal(result.runes.verification, 'unverified')
+      assert.equal(result.spells.state, 'stopped')
+    }
   }
 })
