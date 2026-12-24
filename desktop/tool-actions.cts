@@ -5,6 +5,7 @@ import type { Selection } from './history.cjs'
 import type { Read } from './lobby.cjs'
 import { LobbyError } from './lobby-provider.cjs'
 import {
+  confirmBackground,
   currentBackground,
   loadBackgrounds,
   loadReplay,
@@ -100,7 +101,7 @@ export async function runToolAction(
   if (!isActive() || !isDeepStrictEqual(verified, initial))
     return { state: 'stale' }
   if (action === 'background') {
-    const latest = await currentBackground(read, selection)
+    const latest = await confirmBackground(read, selection)
     if (latest.state !== 'ready') return latest
     if (!isActive() || latest.skinId !== initial.previous)
       return { state: 'stale' }

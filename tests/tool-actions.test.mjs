@@ -132,18 +132,23 @@ test('背景操作只使用永久拥有的条目，拒绝修改、用户取消�
   assert.equal((await run('background', '103001')).state, 'invalid')
   assert.deepEqual(writes, [])
 })
-test('末次账号复核期间用户手动修改背景，提交前保留用户选择', async () => {
-  const { state, run, writes } = fixture()
-  let reads = 0
-  state.onRead = (path) => {
-    if (path.endsWith('/summoner-profile')) reads++
-    if (reads === 2 && path.endsWith('/current-summoner')) state.skinId = 45
-  }
-  const response = await run('background', 103001)
-  assert.equal(response.state, 'stale')
-  assert.equal(state.skinId, 45)
-  assert.equal(writes.length, 0)
-})
+for (const turn of [2, 3])
+  test(
+    '第 ' + turn + ' 次账号复核期间手动修改背景，提交前保留用户选择',
+    async () => {
+      const { state, run, writes } = fixture()
+      let reads = 0
+      state.onRead = (path) => {
+        if (path.endsWith('/summoner-profile')) reads++
+        if (reads === turn && path.endsWith('/current-summoner'))
+          state.skinId = 45
+      }
+      const response = await run('background', 103001)
+      assert.equal(response.state, 'stale')
+      assert.equal(state.skinId, 45)
+      assert.equal(writes.length, 0)
+    },
+  )
 test('生涯背景回读，未确认不报成功，异常不会重复写入', async () => {
   for (const [apply, fail, expected] of [
     [true, null, 'verified'],

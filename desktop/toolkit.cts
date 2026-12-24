@@ -108,15 +108,36 @@ async function withAccount<Result>(
   }
 }
 
+type BackgroundState = Failure | { state: 'ready'; skinId: number }
+async function readSkin(read: Read, selection: Selection, self: Player): Promise<BackgroundState> {
+  const currentProfile = row(await read(current + '/summoner-profile'))
+  const blocked = conflict(currentProfile, self, selection.server)
+  if (blocked) return blocked
+  const skinId = currentProfile.backgroundSkinId
+  return typeof skinId === 'number' && Number.isSafeInteger(skinId) && skinId >= 0
+    ? { state: 'ready', skinId } : { state: 'unsupported' }
+}
+
 export async function currentBackground(read: Read, selection: Selection) {
-  return withAccount<Failure | { state: 'ready'; skinId: number }>(read, selection, async self => {
-    const currentProfile = row(await read(current + '/summoner-profile'))
-    const blocked = conflict(currentProfile, self, selection.server)
-    if (blocked) return blocked
-    const skinId = currentProfile.backgroundSkinId
-    return typeof skinId === 'number' && Number.isSafeInteger(skinId) && skinId >= 0
-      ? { state: 'ready', skinId } : { state: 'unsupported' }
+  return withAccount(read, selection, self => readSkin(read, selection, self))
+}
+
+// Resolve the background again after the final account check. The caller must
+// also respect profile events, since the client offers no conditional update.
+export async function confirmBackground(read: Read, selection: Selection) {
+  const checked = await withAccount(read, selection, async self => {
+    const snapshot = await readSkin(read, selection, self)
+    return snapshot.state === 'ready' ? { ...snapshot, self } : snapshot
   })
+  if (checked.state !== 'ready') return checked
+  try {
+    const latest = await readSkin(read, selection, checked.self)
+    if (latest.state === 'ready' && latest.skinId !== checked.skinId)
+      return { state: 'stale' } as const
+    return latest
+  } catch (reason) {
+    return failure(reason)
+  }
 }
 
 type IndexPlan = {
