@@ -319,3 +319,32 @@ test('同一账号重连后的新确认不受上一轮迟到同意影响', async
   await ctx.tick(5000)
   assert.deepEqual(ctx.actions, ['startMatchmaking'])
 })
+
+test('授权框已在选人中打开时绑定该局，确认后不同局零写', async () => {
+  const ctx = fixture()
+  const gate = Promise.withResolvers()
+  ctx.state.phase = 'ChampSelect'
+  ctx.state.confirm = gate.promise
+  const pending = ctx.service.change('preset', plan)
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(ctx.questions.length, 1)
+  ctx.state.gameId++
+  gate.resolve(true)
+  await pending
+  await ctx.tick()
+  assert.deepEqual(ctx.actions, [])
+  assert.equal(ctx.timers.size, 0)
+  assert.match(operationQuestion(ctx.questions[0]).detail, /仅当前选人/)
+})
+
+test('不同受邀玩家策略在原生确认里写明', async () => {
+  for (const waitForInvitees of [true, false]) {
+    const ctx = fixture()
+    await ctx.service.change('queue', { ...solo, waitForInvitees })
+    assert.match(
+      operationQuestion(ctx.questions[0]).detail,
+      waitForInvitees ? /等待受邀玩家回应/ : /无需等待受邀玩家/,
+    )
+    ctx.service.close()
+  }
+})

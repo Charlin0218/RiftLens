@@ -117,6 +117,12 @@ export type Grant = (
   gameId?: string
   isConsumed?: boolean
 }
+const draftIdentity = z.object({
+  gameId: z
+    .union([z.int().positive(), z.string().regex(/^[1-9]\d{0,19}$/)])
+    .transform(String),
+})
+
 export async function inspectGrant(
   read: Read,
   selection: Selection,
@@ -129,13 +135,25 @@ export async function inspectGrant(
     plan.account !== selection.id
   )
     return { state: 'changed' } as const
-  if (!plan.runesEnabled)
-    return { state: 'ready', grant: { kind: 'skills' } } as const
-  const grant = pageGrant(await read('/lol-perks/v1/pages'))
+  const phase = await read('/lol-gameflow/v1/gameflow-phase')
+  if (typeof phase !== 'string' || !phase)
+    return { state: 'unsupported' } as const
+  const activeDraft =
+    phase === 'ChampSelect'
+      ? draftIdentity.safeParse(await read('/lol-champ-select/v1/session')).data
+      : undefined
+  if (phase === 'ChampSelect' && !activeDraft)
+    return { state: 'unsupported' } as const
+  const grant = plan.runesEnabled
+    ? pageGrant(await read('/lol-perks/v1/pages'))
+    : { kind: 'skills' as const }
   if (!sameProfile(before, profile(await read(current))))
     return { state: 'changed' } as const
   if (!grant) return { state: 'conflict' } as const
-  return { state: 'ready', grant } as const
+  return {
+    state: 'ready',
+    grant: { ...grant, gameId: activeDraft?.gameId },
+  } as const
 }
 export type PresetUpdate =
   | { state: 'idle' | 'selecting' | 'changed' | 'stopped' | 'unsupported' }
@@ -166,14 +184,7 @@ export async function applyLockedPreset(
   if ((await read('/lol-gameflow/v1/gameflow-phase')) !== 'ChampSelect')
     return { state: grant.gameId ? 'stopped' : 'idle' }
   const raw = await read('/lol-champ-select/v1/session')
-  const currentId = z
-    .object({
-      gameId: z.union([
-        z.int().positive(),
-        z.string().regex(/^[1-9]\d{0,19}$/),
-      ]),
-    })
-    .safeParse(raw).data?.gameId
+  const currentId = draftIdentity.safeParse(raw).data?.gameId
   if (
     !currentId ||
     grant.isConsumed ||

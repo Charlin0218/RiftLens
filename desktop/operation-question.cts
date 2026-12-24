@@ -14,7 +14,8 @@ export function operationQuestion(input: OperationQuestion) {
       detail: [
         '按实际英雄、模式和分路匹配已保存的 ' + input.count + ' 条预设。',
         ...actions,
-        '仅本次或下一次选人有效，30 分钟后过期。不会删除其他符文页。停止后已提交的变更需要手动恢复。',
+        (input.isCurrentDraft ? '仅当前选人有效' : '仅下一次选人有效') +
+          '，30 分钟后过期。不会删除其他符文页。停止后已提交的变更需要手动恢复。',
       ].join('\n'),
     }
   }
@@ -32,6 +33,11 @@ export function operationQuestion(input: OperationQuestion) {
         ' 时，等待 ' +
         input.delay +
         ' 秒后开始匹配。',
+    )
+    details.push(
+      input.waitForInvitees
+        ? '等待受邀玩家回应后再匹配。'
+        : '无需等待受邀玩家，房间满足人数要求即可匹配。',
     )
     if (input.estimated || input.timeout)
       details.push(

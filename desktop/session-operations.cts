@@ -43,6 +43,7 @@ export type OperationQuestion =
       spells: boolean
       pageId?: number
       count: number
+      isCurrentDraft: boolean
     }
   | {
       kind: 'queue'
@@ -52,6 +53,7 @@ export type OperationQuestion =
       delay: number
       mode?: 'solo' | 'party'
       minimum: number
+      waitForInvitees: boolean
       timeout?: number
       estimated: boolean
     }
@@ -210,6 +212,7 @@ export class SessionOperations {
       runes: plan.runesEnabled,
       spells: plan.spellsEnabled,
       count: plan.entries.length,
+      isCurrentDraft: !!grant.gameId,
       pageId: grant.kind === 'reuse' ? grant.pageId : undefined,
     })
     if (!allowed || !this.valid(entry)) return { state: 'cancelled' }
@@ -242,6 +245,7 @@ export class SessionOperations {
       delay: plan.delaySeconds,
       mode: plan.mode,
       minimum: plan.minimumMembers,
+      waitForInvitees: plan.waitForInvitees,
       estimated: plan.requeue === 'estimated-duration',
       timeout:
         plan.requeue === 'fixed-duration' ? plan.timeoutSeconds : undefined,

@@ -119,6 +119,7 @@ test('只授权单一明确专页，拿到目录后重查登录人', async () =>
   let loaded = false
   const result = await inspectGrant(
     async (path) => {
+      if (path.endsWith('/gameflow-phase')) return 'Lobby'
       if (path.endsWith('/pages')) {
         loaded = true
         return [page]
