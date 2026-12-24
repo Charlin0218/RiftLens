@@ -5,6 +5,7 @@ import { version } from '../package.json'
 import { date, demo, hero } from './matches.ts'
 import { Automation } from './Automation.tsx'
 import { useAutomation, type FlowBridge } from './useAutomation.ts'
+import { Toolkit } from './Toolkit.tsx'
 import { Navigation } from './Navigation.tsx'
 import { Ongoing } from './Ongoing.tsx'
 import { PlayerInspector } from './PlayerHistory.tsx'
@@ -69,6 +70,7 @@ function App() {
   const [source, setSource] = useState(sample)
   const playedAwards = useRef(new Set<string>())
   const [entries, setEntries] = useState<Entry[]>([])
+  const [replayId, setReplayId] = useState<string>()
   const [page, setPage] = useState('战绩中心')
   const [reviewLatest, setReviewLatest] = useState(false)
   const [initial, setInitial] = useState(0)
@@ -138,6 +140,7 @@ function App() {
       })
   }, [bridge])
   function changePage(name: string, champion = 0, review = false) {
+    if (name !== '工具集') setReplayId(undefined)
     setReviewLatest(review)
     setInitial(champion)
     if (page !== name) window.scrollTo(0, 0)
@@ -241,7 +244,7 @@ function App() {
           source.id &&
           bridge && (
             <button disabled={busy} onClick={() => access(source.id!, true)}>
-              保存到本机
+              {page === '玩家查询' ? '保存本人战绩' : '保存到本机'}
             </button>
           )}
         <label
@@ -387,6 +390,10 @@ function App() {
                   : sync.link
                     ? {
                         kind: 'lobby',
+                        openReplay: (id) => {
+                          setReplayId(id)
+                          changePage('工具集')
+                        },
                         loader: sync.link.loader,
                         errors: sync.link.errors,
                       }
@@ -406,6 +413,20 @@ function App() {
           automation={automation}
           connected={!!sync.link}
           connect={() => changePage('连接与同步')}
+        />
+      ) : page === '工具集' ? (
+        <Toolkit
+          key={revision + '-' + (sync.link?.id ?? source.kind)}
+          access={
+            sync.link && bridge ? { bridge, account: sync.link.id } : undefined
+          }
+          matches={source.matches}
+          initial={replayId}
+          connect={() => changePage('连接与同步')}
+          open={(key, name) => {
+            playerTabs.open({ key, name, page: 0 })
+            changePage('玩家查询')
+          }}
         />
       ) : page === '连接与同步' ? (
         <Connections

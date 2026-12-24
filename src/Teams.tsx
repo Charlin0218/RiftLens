@@ -11,6 +11,7 @@ export type TeamSource = { viewer?: PlayerView } & (
   | { kind: 'demo' }
   | {
       kind: 'lobby'
+      openReplay?: (gameId: string) => void
       loader: ReturnType<typeof rosterLoader>
       errors: Record<string, string>
     }

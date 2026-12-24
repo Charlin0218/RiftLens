@@ -169,9 +169,19 @@ export function MatchDetail({
           <Report match={match} matches={matches} {...plan} />
         </div>
       )}
-      <button className="match-close" onClick={close}>
-        收起本局 <span aria-hidden="true">⌃</span>
-      </button>
+      <div className="detail-actions">
+        {source.kind === 'lobby' && isPersonal && source.openReplay && (
+          <button
+            className="match-replay"
+            onClick={() => source.openReplay?.(String(match.gameId))}
+          >
+            查看本局录像
+          </button>
+        )}
+        <button className="match-close" onClick={close}>
+          收起本局 <span aria-hidden="true">⌃</span>
+        </button>
+      </div>
     </div>
   )
 }

@@ -3,12 +3,14 @@ import './navigation.css'
 const pages = {
   战绩中心: 'M4 20V11H8V20ZM10 20V4H14V20ZM16 20V8H20V20Z',
   对局: 'm4 3 4 1 12 13-3 3L4 7Zm12 12-3 3m1-9 5-5 2-1-1 4-4 4m-7 3-5 5m1-5 5 5',
+  玩家查询: 'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 6 6',
   数据总览: 'M11 3a9 9 0 1 0 10 10H11ZM15 3v6h6a8 8 0 0 0-6-6Z',
   自动化: 'M5 6h14v12H5zM12 6V2M2 10v4m20-4v4M9 10v2m6-2v2m-6 3h6M8 18v3m8-3v3',
+  工具集:
+    'M4 7h16a1 1 0 0 1 1 1v11H3V8a1 1 0 0 1 1-1ZM8 7V4h8v3M3 12h18m-12-1v3m6-3v3',
   连接与同步:
     'M4 10a8 8 0 0 1 14-4l2 3m0-5v5h-5m5 5a8 8 0 0 1-14 4l-2-3m0 5v-5h5',
   本地档案: 'M3 4h18v5H3zM5 9v11h14V9m-10 4h6',
-  玩家查询: 'M4 5h16v14H4zM8 9h8M8 13h5',
 }
 export function Navigation({
   current,
