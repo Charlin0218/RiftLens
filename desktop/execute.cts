@@ -136,10 +136,12 @@ export function actionCycle(
   selection: Selection,
   plan: ActionPlan,
   now = Date.now,
+  currentRound: () => number = () => 0,
 ) {
   const sent = new Set<string>()
   const schedule = draftSchedule(plan, now)
   const hasDraft = hasCandidates(plan, 'pick') || hasCandidates(plan, 'ban')
+  let round = currentRound()
   let acceptAt: number | undefined
   let end: { gameId: string; at: number } | undefined
   async function propose(
@@ -171,6 +173,13 @@ export function actionCycle(
     return null
   }
   return async (read: Read, submit: Submit) => {
+    // Phase transitions can fall entirely between two HTTP snapshots.
+    const observed = currentRound()
+    if (observed !== round) {
+      round = observed
+      sent.delete('accept')
+      acceptAt = undefined
+    }
     const self = profile(await read(current))
     if (
       !self ||
@@ -225,6 +234,10 @@ export function actionCycle(
       self.account !== after.account
     )
       return changed
+    if (first.move.kind === 'accept' && observed !== currentRound()) {
+      acceptAt = undefined
+      return next({ message: '确认轮次已变，本次未提交' })
+    }
     sent.add(key)
     acceptAt = undefined
     end = undefined
@@ -240,7 +253,8 @@ export function startActions(
   publish: (status: ActionNotice) => void,
 ) {
   const controller = new AbortController()
-  const run = actionCycle(selection, plan)
+  let round = 0
+  const run = actionCycle(selection, plan, Date.now, () => round)
   let timer: NodeJS.Timeout | undefined
   let previous = ''
   function shutdown() {
@@ -292,6 +306,36 @@ export function startActions(
       })
     }
   }
-  void check()
+  function lostPhaseFeed() {
+    if (controller.signal.aborted) return
+    shutdown()
+    publish({
+      stopped: true,
+      message: '阶段监听已断开，已停止自动操作。请手动确认对局。',
+    })
+  }
+  async function start() {
+    if (plan.accept && selection.connection.observePhases) {
+      try {
+        await selection.connection.observePhases(
+          controller.signal,
+          (phase) => {
+            if (phase !== 'ReadyCheck') round++
+          },
+          lostPhaseFeed,
+        )
+      } catch (reason) {
+        if (controller.signal.aborted) return
+        console.warn(
+          '启动阶段监听失败',
+          reason instanceof Error ? reason.name : '未知错误',
+        )
+        lostPhaseFeed()
+        return
+      }
+    }
+    if (!controller.signal.aborted) await check()
+  }
+  void start()
   return shutdown
 }

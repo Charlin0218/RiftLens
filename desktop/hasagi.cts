@@ -48,7 +48,8 @@ function translate(reason: unknown, isConnecting = false): LobbyError {
   else if (statusCode === 401 || statusCode === 403) issue = 'denied'
   else if (statusCode === 429) issue = 'limited'
   else if (statusCode === 404) issue = 'missing'
-  else if (/TIMEOUT|TIMEDOUT|ECONNABORTED/.test(errorCode ?? '')) issue = 'timeout'
+  else if (/TIMEOUT|TIMEDOUT|ECONNABORTED/.test(errorCode ?? ''))
+    issue = 'timeout'
   else if (/CERT|TLS|SSL|ISSUER|VERIFY/.test(errorCode ?? ''))
     issue = 'certificate'
   else if (isConnecting) issue = discoveryIssue(reason)
@@ -56,13 +57,20 @@ function translate(reason: unknown, isConnecting = false): LobbyError {
     issue = 'unreachable'
   else issue = 'unavailable'
   const elevation =
-    isConnecting && reason instanceof DetectionError ? reason.elevation : undefined
+    isConnecting && reason instanceof DetectionError
+      ? reason.elevation
+      : undefined
   return new LobbyError(issue, reason, elevation)
 }
 
-function connectTarget(client: HasagiClient, target: ConnectionTarget) {
+function connectTarget(
+  client: HasagiClient,
+  target: ConnectionTarget,
+  useWebSocket = false,
+) {
   const options = {
-    useWebSocket: false,
+    useWebSocket,
+    ...(useWebSocket ? { webSocketTimeoutMs: 4000 } : {}),
     readinessCheck: false as const,
     maxConnectionAttempts: 1,
   }
@@ -133,5 +141,41 @@ export const createHasagiProvider: LobbyProviderFactory = (directory) => {
       return discovery.viaFolder
     },
     createSession: (signal) => createSession(discovery, signal),
+    async observePhases(signal, changed, disconnected) {
+      signal.throwIfAborted()
+      const client = new HasagiClient()
+      const stop = () => {
+        client.removeAllLCUEventListeners()
+        client.disconnect()
+      }
+      const lost = () => {
+        if (!signal.aborted) disconnected()
+      }
+      client.addLCUEventListener({
+        name: 'OnJsonApiEvent_lol-gameflow_v1_gameflow-phase',
+        callback(event) {
+          if (!signal.aborted)
+            changed(
+              event.eventType !== 'Delete' && typeof event.data === 'string'
+                ? event.data
+                : 'None',
+            )
+        },
+      })
+      signal.addEventListener('abort', stop, { once: true })
+      try {
+        await discovery.connect(
+          { connect: (target) => connectTarget(client, target, true) },
+          signal,
+        )
+        signal.throwIfAborted()
+        client.once('disconnected', lost)
+        client.once('websocket-error', lost)
+      } catch (reason) {
+        signal.removeEventListener('abort', stop)
+        if (!signal.aborted) stop()
+        throw translate(reason, true)
+      }
+    },
   }
 }

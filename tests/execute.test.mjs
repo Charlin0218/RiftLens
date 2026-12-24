@@ -382,3 +382,99 @@ test('禁用目标或所在回合改变时重置延迟，倒计时内换号不�
   assert.equal((await tick(8500)).state, 'changed')
   assert.equal(moves.length, 1)
 })
+
+test('两次轮询均为 ReadyCheck 时，新一轮独立倒计时且提交后仍可重新匹配', async () => {
+  let now = 0
+  let round = 0
+  const actions = []
+  const cycle = actionCycle(
+    selection,
+    plan,
+    () => now,
+    () => round,
+  )
+  const read = async (url) =>
+    ({ [current]: user, [phase]: 'ReadyCheck', [ready]: pending })[url]
+  const tick = () =>
+    cycle(read, async (action) => actions.push([action.kind, now]))
+  await tick()
+  now = 1900
+  round++
+  assert.match((await tick()).notice.message, /2 秒/)
+  now = 2000
+  await tick()
+  assert.deepEqual(actions, [])
+  now = 3900
+  await tick()
+  await tick()
+  round++
+  now = 4200
+  await tick()
+  now = 6200
+  await tick()
+  assert.deepEqual(actions, [
+    ['accept', 3900],
+    ['accept', 6200],
+  ])
+})
+
+test('最终身份核对间出现下一轮确认时不提交，即使延迟为零', async () => {
+  let round = 0
+  let profiles = 0
+  const cycle = actionCycle(
+    selection,
+    { ...plan, delay: 0 },
+    Date.now,
+    () => round,
+  )
+  const result = await cycle(
+    async (url) => {
+      if (url === current && ++profiles === 2) round++
+      return { [current]: user, [phase]: 'ReadyCheck', [ready]: pending }[url]
+    },
+    async () => assert.fail('轮次已变化'),
+  )
+  assert.match(result.notice.message, /轮次已变/)
+})
+
+test('仅自动接受开启时订阅阶段，断开事件流后不再执行', async (context) => {
+  context.mock.timers.enable({ apis: ['setTimeout'] })
+  let events
+  let closed
+  let writes = 0
+  let signal
+  const notices = []
+  lobby(
+    context,
+    (url) =>
+      ({ [current]: user, [phase]: 'ReadyCheck', [ready]: pending })[url],
+    () => writes++,
+  )
+  const connection = {
+    ...createHasagiProvider(),
+    async observePhases(input, changed, lost) {
+      signal = input
+      events = changed
+      closed = lost
+    },
+  }
+  const stop = startActions(
+    { ...selection, connection },
+    { ...plan, delay: 0 },
+    (notice) => notices.push(notice),
+  )
+  await setImmediate()
+  assert.equal(writes, 1)
+  for (const phaseName of ['Matchmaking', 'ReadyCheck', 'ReadyCheck'])
+    events(phaseName)
+  context.mock.timers.tick(1000)
+  await setImmediate()
+  assert.equal(writes, 2)
+  closed()
+  assert.equal(signal.aborted, true)
+  assert.equal(notices.at(-1).stopped, true)
+  context.mock.timers.tick(20000)
+  await setImmediate()
+  assert.equal(writes, 2)
+  stop()
+})

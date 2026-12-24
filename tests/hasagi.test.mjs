@@ -56,7 +56,9 @@ test('默认适配器保留只读请求约束及写入不重试策略', async (c
 })
 
 test('预选与亮出均不确认锁定，只有最终动作提交 completed=true', async (context) => {
-  const session = createHasagiProvider().createSession(new AbortController().signal)
+  const session = createHasagiProvider().createSession(
+    new AbortController().signal,
+  )
   const calls = []
   context.mock.method(HasagiClient.prototype, 'connect', async () => {})
   context.mock.method(HasagiClient.prototype, 'disconnect', () => {})
@@ -75,11 +77,14 @@ test('预选与亮出均不确认锁定，只有最终动作提交 completed=tru
     assert.equal(request.url, '/lol-champ-select/v1/session/actions/3')
     assert.equal(request.retryOptions.maxRetries, 0)
   }
-  assert.deepEqual(calls.map(request => request.data), [
-    { championId: 103 },
-    { type: 'pick', championId: 103, completed: false },
-    { type: 'pick', championId: 103, completed: true },
-  ])
+  assert.deepEqual(
+    calls.map((request) => request.data),
+    [
+      { championId: 103 },
+      { type: 'pick', championId: 103, completed: false },
+      { type: 'pick', championId: 103, completed: true },
+    ],
+  )
 })
 
 test('适配器将请求异常转换为稳定状态，错误消息不复制 SDK 原文', async (context) => {
@@ -128,4 +133,39 @@ test('大厅连接库的根证书与内置 Riot 证书一致', async () => {
     new X509Certificate(RIOT_GAMES_CERTIFICATE).fingerprint256,
     certificate.fingerprint256,
   )
+})
+
+test('独立阶段流只订阅 gameflow-phase，主动取消不会误报掉线', async (context) => {
+  const phases = []
+  let disconnects = 0
+  let listener
+  let options
+  context.mock.method(
+    HasagiClient.prototype,
+    'connect',
+    async (configuration) => {
+      options = configuration
+    },
+  )
+  context.mock.method(
+    HasagiClient.prototype,
+    'addLCUEventListener',
+    (entry) => {
+      listener = entry
+    },
+  )
+  const controller = new AbortController()
+  await createHasagiProvider().observePhases(
+    controller.signal,
+    (phase) => phases.push(phase),
+    () => disconnects++,
+  )
+  assert.equal(options.useWebSocket, true)
+  assert.equal(listener.name, 'OnJsonApiEvent_lol-gameflow_v1_gameflow-phase')
+  listener.callback({ eventType: 'Update', data: 'ReadyCheck' })
+  listener.callback({ eventType: 'Delete', data: 'ReadyCheck' })
+  controller.abort()
+  listener.callback({ eventType: 'Update', data: 'Matchmaking' })
+  assert.deepEqual(phases, ['ReadyCheck', 'None'])
+  assert.equal(disconnects, 0)
 })

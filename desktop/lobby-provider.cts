@@ -11,6 +11,11 @@ export const LOBBY_READ_TIMEOUT_MS = 6000
 export interface LobbyProvider {
   readonly viaFolder: boolean
   createSession(signal: AbortSignal): LobbySession
+  observePhases?(
+    signal: AbortSignal,
+    changed: (phase: string) => void,
+    disconnected: () => void,
+  ): Promise<void>
 }
 
 export type LobbyProviderFactory = (directory?: string) => LobbyProvider
