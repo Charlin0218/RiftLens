@@ -4,6 +4,16 @@ import { history, profile } from './lobby.fixture.mjs'
 import { fullGame } from './rosters.mjs'
 
 export async function verifyIdentityRefresh(page, app) {
+  // The lobby only knows the personal summary. A later self-page fetch
+  // supplies a verified board for the same match before the first mark.
+  const overlap = fullGame(80, 64)
+  const summary = {
+    ...overlap,
+    participants: [overlap.participants[0]],
+    participantIdentities: overlap.participantIdentities.filter(
+      (entry) => entry.participantId === 5,
+    ),
+  }
   await app.evaluate(
     ({ app }, sample) => {
       const local = process
@@ -21,7 +31,11 @@ export async function verifyIdentityRefresh(page, app) {
           return sample.owner
         }
         if (url.includes('begIndex=20&endIndex=39')) return sample.older
-        if (url.endsWith('/games/80')) return sample.older.games.games[0]
+        if (url.endsWith('/games/80')) {
+          return app.allowOverlap
+            ? sample.older.games.games[0]
+            : sample.games.games.games[1]
+        }
         if (url.endsWith('/games/79')) return sample.older.games.games[1]
         if (url.includes('/matches?'))
           return app.ownerState === 'other' ? sample.empty : sample.games
@@ -30,8 +44,8 @@ export async function verifyIdentityRefresh(page, app) {
     },
     {
       owner: profile,
-      games: history([fullGame(1001, 103)]),
-      older: history([fullGame(80, 64), fullGame(79, 86)]),
+      games: history([fullGame(1001, 103), summary]),
+      older: history([overlap, fullGame(79, 86)]),
       empty: history([]),
     },
   )
@@ -50,6 +64,13 @@ export async function verifyIdentityRefresh(page, app) {
   }
   const original = { note: '合成标记', tags: ['未更改'], favorite: false }
   let key = await selectPlayer()
+  assert.equal(
+    (await page.evaluate(() => window.riftlens.teams('80'))).state,
+    'incomplete',
+  )
+  await app.evaluate(({ app }) => {
+    app.allowOverlap = true
+  })
   const ownDetail = (id) =>
     page.evaluate(
       (game) => window.riftlens.playerDetail('self', 1, game, false),

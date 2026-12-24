@@ -112,10 +112,14 @@ function registerSources(
     return scope && entry ? { ...scope, match: entry.match } : undefined
   }
   function* tagBoards() {
-    for (const { board, until } of boards.values())
-      if (until > Date.now()) yield board
+    const processed = new Set<string>()
+    for (const { board, until } of boards.values()) {
+      if (until <= Date.now()) continue
+      processed.add(board.gameId)
+      yield board
+    }
     for (const board of players.ownBoards())
-      if (!recent.has(board.gameId)) yield board
+      if (!processed.has(board.gameId)) yield board
   }
   function createTags() {
     return new TagSession(
