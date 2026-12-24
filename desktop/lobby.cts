@@ -59,6 +59,65 @@ export function monitorIdentity(
   }
 }
 
+// All sessions created for a verified selection share the same loss signal.
+// Individual resources (including another player's history) can be denied
+// without invalidating the owner. Never promote an old reply to a new link.
+export function linkedProvider(
+  provider: LobbyProvider,
+  selection: Selection,
+  onLoss: () => void,
+): LobbyProvider {
+  const lifetime = new AbortController()
+  return {
+    get viaFolder() {
+      return provider.viaFolder
+    },
+    observePhases: provider.observePhases?.bind(provider),
+    observeBackground: provider.observeBackground?.bind(provider),
+    createSession(signal) {
+      const guard = AbortSignal.any([lifetime.signal, signal])
+      const session = provider.createSession(guard)
+      function invalidate() {
+        if (guard.aborted) return
+        lifetime.abort()
+        onLoss()
+      }
+      const read = monitorIdentity(
+        session.read.bind(session),
+        selection,
+        invalidate,
+      )
+      return {
+        async connect(trace) {
+          guard.throwIfAborted()
+          try {
+            await session.connect(trace)
+          } catch (reason) {
+            const issue = failure(reason)
+            if (
+              issue !== 'timeout' &&
+              issue !== 'limited' &&
+              issue !== 'unavailable'
+            )
+              invalidate()
+            throw reason
+          }
+        },
+        async read(path) {
+          guard.throwIfAborted()
+          const result = await read(path)
+          guard.throwIfAborted()
+          return result
+        },
+        lookup: session.lookup?.bind(session),
+        write: session.write?.bind(session),
+        submit: session.submit.bind(session),
+        disconnect: session.disconnect.bind(session),
+      }
+    },
+  }
+}
+
 export function sameProfile(
   before: NonNullable<ReturnType<typeof profile>>,
   after: ReturnType<typeof profile>,
@@ -85,9 +144,14 @@ export async function loadHistory(
       !matchesPlatform(current, previous.server))
   )
     return { state: 'changed' } as const
-  const isSame = (value: unknown) =>
-    sameProfile(self, profile(value)) &&
-    (!previous || matchesPlatform(value, previous.server))
+  const profiles = [current]
+  const isSame = (value: unknown) => {
+    profiles.push(value)
+    return (
+      sameProfile(self, profile(value)) &&
+      (!previous || matchesPlatform(value, previous.server))
+    )
+  }
   let raw: unknown
   try {
     raw = await read(HISTORY + self.puuid + '/matches?begIndex=0&endIndex=19')
@@ -105,6 +169,11 @@ export async function loadHistory(
   )
     return { state: 'changed' } as const
   const result = historyFor(raw, self)
+  if (
+    result.state === 'ready' &&
+    ![...profiles, raw].every((value) => matchesPlatform(value, result.server))
+  )
+    return { state: 'changed' } as const
   return result.state === 'ready'
     ? { ...result, boards: historyBoards(raw, self, result, register) }
     : result

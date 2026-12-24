@@ -18,6 +18,7 @@ import {
   type LobbyProviderFactory,
 } from './lobby-provider.cjs'
 import {
+  linkedProvider,
   readLobby,
   readTeams,
   type Board,
@@ -41,6 +42,7 @@ function registerSources(
   let active: AbortController | undefined
   let linkedId: string | undefined
   let connection: LobbyProvider | undefined
+  let guarded: LobbyProvider | undefined
   let recent = new Map<string, LobbySelection>()
   const boards = new Map<string, { board: Board; until: number }>()
   function remember(gameId: string, board: Board) {
@@ -69,7 +71,7 @@ function registerSources(
       game === undefined ? recent.values().next().value : recent.get(game)
     return selected &&
       selected.id === linkedId &&
-      selected.connection === connection
+      selected.connection === guarded
       ? selected
       : undefined
   }
@@ -203,6 +205,7 @@ function registerSources(
     interval = undefined
     linkedId = undefined
     connection = undefined
+    guarded = undefined
     timelines.clear()
     recent.clear()
     boards.clear()
@@ -387,6 +390,17 @@ function registerSources(
         connection = target
       if (result.state === 'ready') {
         connection = target
+        if (!guarded) {
+          const bound = linkedProvider(
+            target,
+            { id: result.id, server: result.server, match: result.matches[0] },
+            () => {
+              if (guarded === bound) stopForChange()
+            },
+          )
+          guarded = bound
+        }
+        const linked = guarded
         for (const match of result.matches) {
           const previous = recent.get(match.gameId)?.match
           if (!previous || !sameMatch(previous, match)) {
@@ -400,7 +414,7 @@ function registerSources(
         recent = new Map(
           result.matches.map((match) => [
             match.gameId,
-            { match, id: result.id, server: result.server, connection: target },
+            { match, id: result.id, server: result.server, connection: linked },
           ]),
         )
       }
@@ -491,7 +505,7 @@ function registerSources(
       typeof gameId === 'string' ? recent.get(gameId) : undefined
     if (!selection || selection.id !== linkedId) return { state: 'missing' }
     const result = await timelines.get(selection)
-    if (selection.connection !== connection || selection.id !== linkedId)
+    if (selection.connection !== guarded || selection.id !== linkedId)
       return { state: 'cancelled' }
     if (result.state === 'changed') stopForChange()
     if (result.state !== 'ready' && result.state !== 'cancelled')

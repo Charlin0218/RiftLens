@@ -24,12 +24,18 @@ export async function verifyIdentityRefresh(page, app) {
       HasagiClient.prototype.request = async ({ method, url }) => {
         if (method !== 'get') throw new Error('unexpected write')
         if (url.endsWith('/current-summoner')) {
+          if (app.ownerState === 'denied')
+            throw Object.assign(new Error('denied'), { statusCode: 403 })
+          if (app.ownerState === 'otherRegion')
+            return { ...sample.owner, currentPlatformId: 'HN11' }
           if (app.ownerState === 'logout')
             throw Object.assign(new Error('logged out'), { statusCode: 404 })
           if (app.ownerState === 'other')
             return { ...sample.owner, puuid: 'second-owner' }
           return sample.owner
         }
+        if (url.includes('/test-ally-6/matches'))
+          throw Object.assign(new Error('player denied'), { statusCode: 403 })
         if (url.includes('begIndex=20&endIndex=39')) return sample.older
         if (url.endsWith('/games/80')) {
           return app.allowOverlap
@@ -132,6 +138,52 @@ export async function verifyIdentityRefresh(page, app) {
     )
     key = fresh
   }
+  for (const [method, state] of [
+    ['ongoing', 'denied'],
+    ['playerHistory', 'denied'],
+    ['ongoing', 'otherRegion'],
+    ['playerHistory', 'otherRegion'],
+  ]) {
+    await app.evaluate(({ app }, next) => {
+      app.ownerState = next
+    }, state)
+    const result = await page.evaluate(
+      async ([method, key]) => {
+        const bridge = window.riftlens
+        let notifications = 0
+        const remove = bridge.onLobbyTick(() => notifications++)
+        await bridge[method](key)
+        const oldTag = await bridge.playerTag(key)
+        const linked = await bridge.teams('1001')
+        remove()
+        return { oldTag, notifications, status: linked.state }
+      },
+      [method, key],
+    )
+    assert.deepEqual(
+      result,
+      { oldTag: null, notifications: 1, status: 'missing' },
+      method + ' ' + state,
+    )
+    await page.locator('header .connected').waitFor({ state: 'detached' })
+    await app.evaluate(({ app }) => {
+      app.ownerState = 'owner'
+    })
+    key = await selectPlayer()
+  }
+  assert.equal(
+    (
+      await page.evaluate(
+        (target) => window.riftlens.playerHistory(target),
+        key,
+      )
+    ).state,
+    'denied',
+  )
+  assert.equal(
+    (await page.evaluate(() => window.riftlens.teams('1001'))).state,
+    'ready',
+  )
   console.log(
     'Account switch and logout invalidate old tag keys; original records preserved',
   )

@@ -150,3 +150,19 @@ test('首次请求被取消后不再启动备用请求', async (context) => {
   assert.deepEqual(calls, [current, selfPage])
   assert.deepEqual(result, { state: 'timeout' })
 })
+
+test('首次同步拒绝与本人任一回读大区冲突的记录，缺大区仍允许', async () => {
+  const { loadHistory } = await import('../desktop-build/lobby.cjs')
+  for (const [first, second, expected] of [
+    [{ platformId: 'HN11' }, {}, 'changed'],
+    [{}, { currentPlatformId: 'HN11' }, 'changed'],
+    [{}, {}, 'ready'],
+    [{ platformId: 'hn10' }, { currentPlatformId: 'HN10' }, 'ready'],
+  ]) {
+    const samples = [first, second]
+    const result = await loadHistory(async (url) =>
+      url === current ? { ...profile, ...samples.shift() } : history([game()]),
+    )
+    assert.equal(result.state, expected)
+  }
+})
