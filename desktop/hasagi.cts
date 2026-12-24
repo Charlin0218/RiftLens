@@ -137,7 +137,7 @@ function createSession(
       signal.throwIfAborted()
       const request = clientRequest(operation)
       try {
-        return await client.request({
+        const result = await client.request({
           ...request,
           signal,
           timeout: 4500,
@@ -146,6 +146,8 @@ function createSession(
           maxContentLength: 1024 * 1024,
           retryOptions: { maxRetries: 0 },
         })
+        // The client cannot attribute a concurrent user cancellation to this request.
+        return operation.kind === 'cancelMatchmaking' ? undefined : result
       } catch (reason) {
         throw translate(reason)
       }

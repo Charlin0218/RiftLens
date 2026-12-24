@@ -1,6 +1,7 @@
 import { z } from 'zod'
 
 import type { ConfigCommand } from './champion-config.cjs'
+import type { QueueCommand } from './queue-flow.cjs'
 
 export type ToolCommand =
   | {
@@ -14,9 +15,12 @@ export type ToolCommand =
   | { kind: 'watchReplay' | 'downloadReplay'; gameId: string }
   | { kind: 'setBackground'; skinId: number }
 
-export type ClientCommand = ConfigCommand | ToolCommand
+export type ClientCommand = ConfigCommand | ToolCommand | QueueCommand
 const id = z.int().positive()
 const commandSchema = z.discriminatedUnion('kind', [
+  z.strictObject({
+    kind: z.enum(['reconnect', 'startMatchmaking', 'cancelMatchmaking']),
+  }),
   z.strictObject({
     kind: z.literal('prepareReplay'),
     gameId: z.string().regex(/^[1-9]\d{0,19}$/),
@@ -57,6 +61,12 @@ export function clientRequest(input: ClientCommand) {
   if (!result.success) throw new Error('大厅操作参数不合法')
   const command = result.data
   switch (command.kind) {
+    case 'reconnect':
+      return { method: 'post', url: '/lol-gameflow/v1/reconnect' }
+    case 'startMatchmaking':
+      return { method: 'post', url: '/lol-lobby/v2/lobby/matchmaking/search' }
+    case 'cancelMatchmaking':
+      return { method: 'delete', url: '/lol-lobby/v2/lobby/matchmaking/search' }
     case 'prepareReplay': {
       const { gameVersion, gameType, queueId, gameEnd } = command
       return {

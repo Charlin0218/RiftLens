@@ -36,6 +36,33 @@ const planSchema = z.strictObject({
 })
 
 export type QueuePlan = z.input<typeof planSchema>
+export type QueueSettings = Omit<QueuePlan, 'version' | 'expiresAt'>
+
+export function queueRequest(input: unknown, account: string, version: number, expiresAt: number) {
+  if (!input || typeof input !== 'object' || Array.isArray(input) ||
+    'version' in input || 'expiresAt' in input) return null
+  const plan = planSchema.safeParse({ ...input, version, expiresAt }).data
+  if (!plan || plan.account !== account || !(plan.start || plan.reconnect)) return null
+  return plan
+}
+
+// Hold only the private room identifier while a native confirmation is open.
+export async function startingRoom(read: Read, selection: Selection, plan: Plan) {
+  const self = profile(await read(current))
+  if (!self || !matchesAccount(self, selection) || plan.account !== selection.id)
+    return { state: 'changed' } as const
+  if (!plan.start) return { state: 'ready', party: null } as const
+  if (await read(phasePath) !== 'Lobby') return { state: 'room' } as const
+  try {
+    const lobby = inspectLobby(await read(lobbyPath), plan, self)
+    if (!sameProfile(self, profile(await read(current)))) return { state: 'changed' } as const
+    return { state: 'ready', party: lobby.room.party } as const
+  } catch (reason) {
+    if (reason instanceof Halt || reason instanceof z.ZodError) return { state: 'room' } as const
+    throw new Error('核对当前匹配房间失败', { cause: reason })
+  }
+}
+
 export type QueueCommand = { kind: 'reconnect' | 'startMatchmaking' | 'cancelMatchmaking' }
 type Write = (command: QueueCommand) => Promise<unknown>
 type State = 'disabled' | 'invalid' | 'expired' | 'stopped' | 'manual' | 'changed'
@@ -285,7 +312,7 @@ export class QueueFlow {
   constructor(private readonly now: () => number = Date.now) {}
 
   /** 配置变更会废弃旧轮次。重新启用须使用更高版本，不能用旧计划恢复。 */
-  configure(input: QueuePlan): boolean {
+  configure(input: QueuePlan, party?: string): boolean {
     this.disarm('invalid')
     const plan = planSchema.safeParse(input).data
     if (!plan || plan.version <= this.version) return false
@@ -296,7 +323,7 @@ export class QueueFlow {
       return false
     }
     if (plan.start || plan.reconnect) {
-      this.run = { plan, stage: plan.start ? 'initial' : 'done' }
+      this.run = { plan, stage: plan.start ? 'initial' : 'done', party }
     } else {
       this.disarm('disabled')
     }

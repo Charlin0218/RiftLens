@@ -80,6 +80,32 @@ test('固定的配置、回放和背景操作沿用现有连接，禁止重试�
   assert.equal(requests.length, 7)
 })
 
+test('匹配、取消和重连只有固定接口，普通回包不是本请求取消的证据', async (context) => {
+  const requests = []
+  context.mock.method(HasagiClient.prototype, 'request', async (options) => {
+    requests.push([
+      options.method,
+      options.url,
+      options.retryOptions.maxRetries,
+    ])
+    return { cancelledByThisRequest: true }
+  })
+  const session = createHasagiProvider().createSession(
+    new AbortController().signal,
+  )
+  await session.write({ kind: 'startMatchmaking' })
+  assert.equal(await session.write({ kind: 'cancelMatchmaking' }), undefined)
+  await session.write({ kind: 'reconnect' })
+  await assert.rejects(
+    session.write({ kind: 'startMatchmaking', extra: 'ignored' }),
+  )
+  assert.deepEqual(requests, [
+    ['post', '/lol-lobby/v2/lobby/matchmaking/search', 0],
+    ['delete', '/lol-lobby/v2/lobby/matchmaking/search', 0],
+    ['post', '/lol-gameflow/v1/reconnect', 0],
+  ])
+})
+
 test('畸形输入、非专页和已撤销会话不会发出请求', async (context) => {
   const { session, controller, requests } = fixture(context)
   for (const input of [

@@ -3,7 +3,7 @@ import test from 'node:test'
 
 import { historyFor, profile } from '../desktop-build/history.cjs'
 import { LobbyError } from '../desktop-build/lobby-provider.cjs'
-import { QueueFlow } from '../desktop-build/queue-flow.cjs'
+import { QueueFlow, queueRequest, startingRoom } from '../desktop-build/queue-flow.cjs'
 import { game, history, profile as self } from './lobby.fixture.mjs'
 
 const current = '/lol-summoner/v1/current-summoner'
@@ -19,6 +19,21 @@ const base = { account: id, version: 1, expiresAt: 120000 }
 const solo = { ...base, start: true, leaderConfirmed: true, queueId: 420, mode: 'solo' }
 const timed = { ...solo, requeue: 'fixed-duration', timeoutSeconds: 20 }
 const teammate = { puuid: 'sample-ally', summonerId: 88, isLeader: false }
+test('只有主进程能设定版本和期限，用户确认的房间变更后不得发起匹配',async()=>{
+ const input={account:id,start:true,queueId:420,mode:'solo',leaderConfirmed:true}
+ for(const patch of [{version:1},{expiresAt:90},{account:'other'},{leaderConfirmed:false},{queueId:undefined},{extra:1}])assert.equal(queueRequest({...input,...patch},id,1,120000),null)
+ const plan=queueRequest(input,id,1,120000)
+ const selection={id,server,match:matches[0]}
+ const mock=fixture(solo)
+ const started=await startingRoom(mock.read,selection,plan)
+ assert.equal(started.state,'ready')
+ const other=new QueueFlow(()=>1000)
+ assert.equal(other.configure(plan,'different-party'),true)
+ const result=await other.tick(mock.read,mock.write,selection,new AbortController().signal)
+ assert.equal(result.state,'manual')
+ assert.equal(mock.writes.length,0)
+})
+
 const confirmed = { cancelledByThisRequest: true }
 
 function fixture(plan) {
@@ -84,7 +99,7 @@ function fixture(plan) {
     status.searchState = 'Canceled'
   }
   if (plan) assert.equal(flow.configure(plan), true)
-  return { flow, tick, controller, selection, data, room, status, match, reads, writes,
+  return { flow, tick, controller, selection, data, room, status, match, read, write, reads, writes,
     hooks, advance, checkWrites, beginSearch, backToLobby }
 }
 
