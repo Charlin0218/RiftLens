@@ -41,6 +41,16 @@ function exposeReview() {
     connectLobby: () => ipcRenderer.invoke('lobby:start'),
     chooseLobbyFolder: () => ipcRenderer.invoke('lobby:folder'),
     refreshLobby: () => ipcRenderer.invoke('lobby:refresh'),
+    setPreset: (plan: unknown) => ipcRenderer.invoke('lobby:preset', plan),
+    setQueue: (plan: unknown) => ipcRenderer.invoke('lobby:queue', plan),
+    onOperationNotice: (receive: (notice: unknown) => void) => {
+      const listener = (_event: Electron.IpcRendererEvent, notice: unknown) =>
+        receive(notice)
+      ipcRenderer.on('lobby:operation-notice', listener)
+      return () => {
+        ipcRenderer.removeListener('lobby:operation-notice', listener)
+      }
+    },
     setActions: (plan: unknown) => ipcRenderer.invoke('lobby:actions', plan),
     onActionNotice: (receive: (notice: unknown) => void) => {
       const listener = (_event: Electron.IpcRendererEvent, notice: unknown) =>

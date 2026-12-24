@@ -3,6 +3,8 @@ import { join } from 'node:path'
 import { app, BrowserWindow, dialog, ipcMain, Menu } from 'electron'
 
 import { createHasagiProvider } from './hasagi.cjs'
+import { SessionOperations } from './session-operations.cjs'
+import { operationQuestion } from './operation-question.cjs'
 import { ToolSession } from './tool-session.cjs'
 import { TimelineStore, type TimelineReply } from './timeline-store.cjs'
 import { PlayerWorkspace } from './player-workspace.cjs'
@@ -102,6 +104,34 @@ function registerSources(
         if (member.playerKey) allowed.add(member.playerKey)
     return allowed
   }
+  const operations = new SessionOperations(
+    () => {
+      const selection = recent.values().next().value
+      return selection &&
+        selection.id === linkedId &&
+        selection.connection === connection
+        ? selection
+        : undefined
+    },
+    async (input) => {
+      if (window.isDestroyed()) return false
+      const { response } = await dialog.showMessageBox(window, {
+        type: 'question',
+        title: 'RiftLens · 本次授权',
+        ...operationQuestion(input),
+        buttons: ['取消', '确认启用'],
+        defaultId: 0,
+        cancelId: 0,
+        noLink: true,
+      })
+      return response === 1
+    },
+    (notice) => {
+      if (!window.isDestroyed() && !window.webContents.isDestroyed())
+        window.webContents.send('lobby:operation-notice', notice)
+    },
+    stopForChange,
+  )
   let interval: NodeJS.Timeout | undefined
   let stopFlow: (() => void) | undefined
   let cancelActions: (() => void) | undefined
@@ -121,6 +151,7 @@ function registerSources(
     clearFlash()
   }
   function stop() {
+    operations.close()
     stopActions()
     stopReminders()
     if (interval) clearInterval(interval)
@@ -179,6 +210,8 @@ function registerSources(
       log.failure('game', game.state)
     return game
   })
+  handle('lobby:preset', (input) => operations.change('preset', input))
+  handle('lobby:queue', (input) => operations.change('queue', input))
   handle('lobby:actions', (input) => {
     if (input === null) {
       stopActions()
@@ -504,7 +537,10 @@ function registerSources(
   handle('lobby:stop', stop)
   window.on('closed', stop)
   window.webContents.on('render-process-gone', stop)
-  window.webContents.on('did-start-loading', stopActions)
+  window.webContents.on('did-start-loading', () => {
+    stopActions()
+    operations.close()
+  })
   window.webContents.on('did-navigate', stop)
 }
 

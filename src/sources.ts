@@ -1,5 +1,8 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 
+import type { OperationNotice } from '../desktop/session-operations.cts'
+import type { PresetPlan } from '../desktop/preset-plan.cts'
+import type { QueueSettings } from '../desktop/queue-flow.cts'
 import type { ToolSession } from '../desktop/tool-session.cts'
 import type { ToolAction } from '../desktop/tool-actions.cts'
 import type { TimelineReply } from '../desktop/timeline-store.cts'
@@ -38,6 +41,9 @@ export type SourceBridge = ToolBridge & {
   onPlayerRevoked: (
     receive: (key: string, reason: AccessLoss) => void,
   ) => () => void
+  setPreset: (plan: PresetPlan | null) => Promise<OperationNotice['state']>
+  setQueue: (plan: QueueSettings | null) => Promise<OperationNotice['state']>
+  onOperationNotice: (receive: (notice: OperationNotice) => void) => () => void
   findPlayer: (input: string) => PlayerReply<'find'>
   playerProfile: (key: string) => PlayerReply<'profile'>
   playerPage: (key: string, page: number) => PlayerReply<'page'>

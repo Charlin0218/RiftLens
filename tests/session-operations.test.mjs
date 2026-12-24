@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import { historyFor, profile } from '../desktop-build/history.cjs'
+import { operationQuestion } from '../desktop-build/operation-question.cjs'
 import { SessionOperations } from '../desktop-build/session-operations.cjs'
 import { game, history, profile as self } from './lobby.fixture.mjs'
 
@@ -227,4 +228,27 @@ test('已提交未返回时接管只报未核实，迟到响应不再通知或�
   await result
   assert.equal(ctx.events.at(-1).state, 'unverified')
   assert.equal(ctx.timers.size, 0)
+})
+
+test('授权对话说明范围、专页编号与取消限制，不回显账号', async () => {
+  const ctx = fixture()
+  await ctx.service.change('queue', {
+    ...solo,
+    requeue: 'fixed-duration',
+    timeoutSeconds: 120,
+  })
+  assert.match(
+    operationQuestion(ctx.questions[0]).detail,
+    /420.*5 秒[\s\S]*120 秒.*停止/,
+  )
+  const warn = operationQuestion({
+    kind: 'preset',
+    count: 2,
+    runes: true,
+    spells: true,
+    pageId: 36,
+  })
+  assert.match(warn.detail, /2 条[\s\S]*36[\s\S]*D \/ F[\s\S]*30 分钟/)
+  assert.doesNotMatch(warn.detail, /sample|puuid|account/)
+  ctx.service.close()
 })
