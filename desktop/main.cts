@@ -4,6 +4,7 @@ import { app, BrowserWindow, dialog, ipcMain, Menu } from 'electron'
 
 import { createHasagiProvider } from './hasagi.cjs'
 import { TimelineStore, type TimelineReply } from './timeline-store.cjs'
+import { PlayerWorkspace } from './player-workspace.cjs'
 import { PlayerDirectory } from './players.cjs'
 import { sameMatch } from './history.cjs'
 import {
@@ -42,8 +43,9 @@ function registerSources(
     string,
     { controller: AbortController; request: Promise<unknown> }
   >()
-  function listedPlayers() {
-    const allowed = new Set<string>()
+  let players = new PlayerWorkspace(directory, listedPlayers)
+  function listedPlayers(): Set<string> {
+    const allowed = players.publicKeys()
     for (const { board } of boards.values())
       for (const member of board.members)
         if (member.playerKey) allowed.add(member.playerKey)
@@ -79,8 +81,10 @@ function registerSources(
     boards.clear()
     for (const pending of details.values()) pending.controller.abort()
     details.clear()
+    players.close()
     directory.close()
     directory = new PlayerDirectory()
+    players = new PlayerWorkspace(directory, listedPlayers)
     active?.abort()
     active = undefined
   }
@@ -365,6 +369,46 @@ function registerSources(
     if (result.state === 'changed' || result.state === 'login') stopForChange()
     else if (result.state !== 'cancelled') current.retain(listedPlayers())
     return result
+  })
+  async function playerRequest<Result extends { state: string }>(
+    query: (
+      workspace: PlayerWorkspace,
+      selection: LobbySelection,
+    ) => Promise<Result>,
+  ) {
+    const selection = recent.values().next().value
+    if (!selection || selection.id !== linkedId) return { state: 'offline' }
+    const current = players
+    const reply = await query(current, selection)
+    if (players !== current) return { state: 'offline' }
+    if (reply.state === 'changed' || reply.state === 'login') stopForChange()
+    return reply
+  }
+  handle('players:find', (input) =>
+    playerRequest((workspace, selection) => workspace.find(selection, input)),
+  )
+  handle('players:profile', (key) =>
+    playerRequest((workspace, selection) => workspace.profile(selection, key)),
+  )
+  handle('players:page', (input) =>
+    Array.isArray(input) && input.length === 2
+      ? playerRequest((workspace, selection) =>
+          workspace.page(selection, input[0], input[1]),
+        )
+      : { state: 'invalid' },
+  )
+  handle('players:detail', (input) =>
+    Array.isArray(input) && input.length === 4 && typeof input[3] === 'boolean'
+      ? playerRequest((workspace, selection) =>
+          workspace.detail(selection, input[0], input[1], input[2], input[3]),
+        )
+      : { state: 'invalid' },
+  )
+  handle('players:close', (key) => {
+    if (typeof key === 'string' && players.publicKeys().has(key)) {
+      players.forget(key)
+      directory.retain(listedPlayers())
+    }
   })
   handle('lobby:player', async (key) => {
     const selection = recent.values().next().value
