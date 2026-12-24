@@ -54,7 +54,11 @@ function describeFlow(
   if (flow.phase !== 'ChampSelect' || !settings.reminders.select) return ''
   const id = flow.championId
   if (!id || !heroes[id])
-    return plan?.pick.length ? '' : '已进入选人阶段，请回到大厅选择英雄。'
+    return plan &&
+      (plan.pick.length ||
+        Object.values(plan.lanes ?? {}).some((pool) => pool?.pick.length))
+      ? ''
+      : '已进入选人阶段，请回到大厅选择英雄。'
   const result = matchPreset(settings, id)
   return (
     heroes[id] +

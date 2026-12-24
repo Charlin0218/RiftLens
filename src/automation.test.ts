@@ -7,10 +7,13 @@ import {
   resolveChampionPresetKey,
 } from './akari.ts'
 import {
+  draftMode,
+  liveSelection,
   matchPreset,
   newResult,
   readSettings,
   rehearsal,
+  strategyFor,
   updatedPreset,
 } from './automation.ts'
 
@@ -101,6 +104,101 @@ test('阶段延迟受剩余时间约束，过期延迟归零', () => {
     }),
     0,
   )
+})
+test('旧版单路优先级可回读，选禁类型分别回退，关闭时清空对应分路候选', () => {
+  const settings = readSettings(null)
+  assert.equal(draftMode(settings.profile), 'ranked-default')
+  assert.equal(strategyFor(settings).lockMode, 'instant')
+  const flags = { ...settings, pick: true, ban: true }
+  const original = liveSelection(settings, flags)
+  assert.deepEqual(original.request.lanes, {
+    middle: { pick: [103, 61, 134], ban: [238, 7] },
+  })
+  assert.equal(original.error, '')
+  settings.choices['ranked-default'] = { pick: [103], ban: [7] }
+  settings.choices['ranked-top'] = { pick: [7], ban: [] }
+  assert.match(liveSelection(settings, flags).error, /上路.*乐芙兰/)
+  const onlyPick = liveSelection(settings, { ...flags, ban: false })
+  assert.equal(onlyPick.error, '')
+  assert.deepEqual(onlyPick.request.lanes?.middle?.ban, [])
+  assert.deepEqual(onlyPick.request.ban, [])
+  assert.deepEqual(onlyPick.request.lanes?.top?.pick, [7])
+  const normal = liveSelection({ ...settings, profile: 'normal-top' }, flags)
+  assert.match(normal.error, /选用英雄/)
+  assert.equal(normal.request.lanes, undefined)
+  assert.equal(normal.request.profile, 'normal')
+  const random = liveSelection({ ...settings, profile: 'aram' }, settings)
+  assert.equal(random.error, '')
+  assert.deepEqual(random.request.pick, [])
+  assert.deepEqual(random.request.ban, [])
+})
+test('选禁策略在各模式独立保存，演练只亮出或按指定秒数锁定，不禁队友预选', () => {
+  const settings = readSettings(null)
+  const strategy = {
+    ...strategyFor(settings),
+    preselect: true,
+    ignoreAllyIntent: true,
+    lockMode: 'hover',
+    banDelay: 3,
+  }
+  const config = (patch: Record<string, unknown>) =>
+    readSettings(
+      JSON.stringify({
+        ...settings,
+        pick: true,
+        ban: true,
+        strategies: { 'ranked-default': { ...strategy, ...patch } },
+      }),
+    )
+  const loaded = config({})
+  const plan = liveSelection(loaded, loaded)
+  assert.equal(plan.request.lockMode, 'hover')
+  assert.equal(plan.request.preselect, true)
+  assert.equal(strategyFor({ ...loaded, profile: 'normal' }).preselect, false)
+  assert.equal(strategyFor({ ...loaded, profile: 'ranked-top' }).banDelay, 3)
+  const shown = rehearsal(loaded, 0, 103)
+  assert.equal(shown.filter((step) => step.label === '选用').length, 0)
+  assert.equal(shown.find((step) => step.label === '亮出')?.result, '阿狸')
+  const delayed = rehearsal(config({ lockMode: 'delay', lockDelay: 4 }), 0, 238)
+  assert.match(delayed[0].result, /队友预选/)
+  assert.equal(delayed[1].delayMs, 3000)
+  assert.equal(delayed.find((step) => step.label === '选用')?.delayMs, 4000)
+  for (const patch of [
+    { lockDelay: 11 },
+    { banDelay: -1 },
+    { preselect: 'yes' },
+    { lockMode: 'fast' },
+  ])
+    assert.throws(() => config(patch))
+})
+test('普通模式分路预设优先于默认，新模式的英雄预设互相隔离', () => {
+  const base = readSettings(null)
+  const preset = matchPreset(base, 103)!.config
+  for (const profile of [
+    'normal',
+    'arena',
+    'one-for-all',
+    'ultimate',
+    'bot',
+  ] as const) {
+    const next = updatedPreset({ ...base, profile }, 103, preset)
+    assert.equal(matchPreset(next, 103)?.key, profile)
+    assert.equal(
+      matchPreset({ ...next, profile: 'normal-top' }, 103)?.key,
+      profile === 'normal' ? 'normal' : undefined,
+    )
+    if (profile === 'normal') {
+      const top = updatedPreset({ ...next, profile: 'normal-top' }, 103, {
+        ...preset,
+        second: '传送',
+      })
+      assert.equal(matchPreset(top, 103)?.config.second, '传送')
+      assert.equal(
+        matchPreset(updatedPreset(top, 103, null), 103)?.config.second,
+        '点燃',
+      )
+    }
+  }
 })
 test('首轮、同局更新、历史回退不作为新战绩', () => {
   const latest = { gameId: 3, creation: 100 }

@@ -17,10 +17,52 @@ export const profiles = {
   'ranked-bottom': '排位 · 下路',
   'ranked-utility': '排位 · 辅助',
   normal: '普通匹配',
+  'normal-top': '普通 · 上路',
+  'normal-jungle': '普通 · 打野',
+  'normal-middle': '普通 · 中路',
+  'normal-bottom': '普通 · 下路',
+  'normal-utility': '普通 · 辅助',
   aram: '极地大乱斗',
   urf: '无限火力',
+  arena: '斗魂竞技场',
+  'one-for-all': '克隆模式',
+  ultimate: '终极魔典',
+  bot: '人机模式',
 }
 export type Profile = keyof typeof profiles
+export const draftModes = {
+  'ranked-default': '排位模式',
+  normal: '普通模式',
+  aram: '大乱斗类',
+  arena: '斗魂竞技场',
+  urf: '无限火力',
+  'one-for-all': '克隆模式',
+  ultimate: '终极魔典',
+  bot: '人机模式',
+}
+export type DraftMode = keyof typeof draftModes
+export const lanes = {
+  top: '上路',
+  jungle: '打野',
+  middle: '中路',
+  bottom: '下路',
+  utility: '辅助',
+}
+export type Lane = keyof typeof lanes
+export const laneKeys = Object.keys(lanes) as Lane[]
+
+export function draftMode(profile: Profile): DraftMode {
+  if (profile.startsWith('ranked-')) return 'ranked-default'
+  if (profile.startsWith('normal-')) return 'normal'
+  return profile as DraftMode
+}
+
+export function laneProfile(
+  mode: 'ranked-default' | 'normal',
+  lane: Lane,
+): Profile {
+  return mode === 'normal' ? `normal-${lane}` : `ranked-${lane}`
+}
 export const spells = [
   '闪现',
   '点燃',
@@ -44,6 +86,8 @@ export const runes = [
   '召唤：艾黎',
   '奥术彗星',
   '相位猛冲',
+  '风暴掠袭者的狂涌',
+  '冥火之触',
   '不灭之握',
   '余震',
   '守护者',
@@ -68,9 +112,23 @@ const getSettingsSchemas = browserSchemas(() => {
       first: z.enum(spells),
       second: z.enum(spells),
       rune: z.enum(runes),
+      runePage: z
+        .object({
+          primary: z.int().positive(),
+          secondary: z.int().positive(),
+          slots: z.array(z.int().nonnegative()).length(9),
+        })
+        .optional(),
     })
     .refine((row) => row.first !== row.second)
   const profile = z.enum(Object.keys(profiles) as Profile[])
+  const strategy = z.object({
+    preselect: z.boolean(),
+    ignoreAllyIntent: z.boolean(),
+    lockMode: z.enum(['hover', 'delay', 'instant']),
+    lockDelay: z.int().min(0).max(10),
+    banDelay: z.int().min(0).max(10),
+  })
   const settingsSchema = z.object({
     profile,
     reminders: z.object({
@@ -84,6 +142,9 @@ const getSettingsSchemas = browserSchemas(() => {
     pick: z.boolean(),
     ban: z.boolean(),
     playAgain: z.boolean(),
+    strategies: z
+      .partialRecord(z.enum(Object.keys(draftModes) as DraftMode[]), strategy)
+      .optional(),
     choices: z.partialRecord(
       profile,
       z.object({ pick: choices, ban: choices }),
@@ -96,12 +157,13 @@ const getSettingsSchemas = browserSchemas(() => {
       z.partialRecord(profile, preset),
     ),
   })
-  return { settingsSchema, preset }
+  return { settingsSchema, preset, strategy }
 })
 
 type SettingsSchemas = ReturnType<typeof getSettingsSchemas>
 export type Settings = z.infer<SettingsSchemas['settingsSchema']>
 export type Preset = z.infer<SettingsSchemas['preset']>
+export type DraftStrategy = z.infer<SettingsSchemas['strategy']>
 
 export function readSettings(raw: string | null): Settings {
   if (raw !== null)
@@ -125,15 +187,92 @@ export function readSettings(raw: string | null): Settings {
 export function candidates(settings: Settings) {
   return settings.choices[settings.profile] ?? { pick: [], ban: [] }
 }
+
+export function strategyFor(settings: Settings): DraftStrategy {
+  return (
+    settings.strategies?.[draftMode(settings.profile)] ?? {
+      preselect: false,
+      ignoreAllyIntent: false,
+      lockMode: 'instant',
+      lockDelay: 2,
+      banDelay: 0,
+    }
+  )
+}
+
+export type LiveOptions = Pick<
+  Settings,
+  'accept' | 'playAgain' | 'pick' | 'ban' | 'delay'
+>
+type Pool = ReturnType<typeof candidates>
+
+function effectivePool(pool: Pool | undefined, fallback: Pool): Pool {
+  return {
+    pick: pool?.pick.length ? pool.pick : fallback.pick,
+    ban: pool?.ban.length ? pool.ban : fallback.ban,
+  }
+}
+
+export function liveSelection(settings: Settings, flags: LiveOptions) {
+  const profile = draftMode(settings.profile)
+  function enabled(key: Profile): Pool {
+    const pool = settings.choices[key]
+    return {
+      pick: flags.pick && profile !== 'aram' ? (pool?.pick ?? []) : [],
+      ban: flags.ban && profile !== 'aram' ? (pool?.ban ?? []) : [],
+    }
+  }
+  const defaults = enabled(profile)
+  const pools: Partial<Record<Lane, Pool>> = {}
+  const rows = [{ name: '默认', ...defaults }]
+  if (profile === 'ranked-default' || profile === 'normal') {
+    for (const lane of laneKeys) {
+      const pool = enabled(laneProfile(profile, lane))
+      if (!pool.pick.length && !pool.ban.length) continue
+      pools[lane] = pool
+      rows.push({ name: lanes[lane], ...effectivePool(pool, defaults) })
+    }
+  }
+  let error = ''
+  for (const { name, pick, ban } of rows) {
+    const conflict = pick.find((id) => ban.includes(id))
+    if (conflict) {
+      error =
+        name + '选用和禁用中都有' + heroes[conflict] + '，请移除其中一个。'
+      break
+    }
+  }
+  const hasPick = rows.some((row) => row.pick.length)
+  const hasBan = rows.some((row) => row.ban.length)
+  if (!error && flags.pick && !hasPick) error = '请添加至少一名选用英雄。'
+  if (!error && flags.ban && !hasBan) error = '请添加至少一名禁用英雄。'
+  return {
+    error,
+    rows,
+    hasPick,
+    hasBan,
+    request: {
+      profile,
+      accept: flags.accept,
+      playAgain: flags.playAgain,
+      delay: flags.delay,
+      ...defaults,
+      ...(Object.keys(pools).length ? { lanes: pools } : {}),
+      ...strategyFor(settings),
+    },
+  }
+}
+
 export function matchPreset(settings: Settings, championId: number) {
   const presets = settings.presets[String(championId)]
   const key = settings.profile
-  const ranked = key.startsWith('ranked-')
-  const mode = ranked || key === 'normal' ? 'CLASSIC' : key.toUpperCase()
+  if (presets?.[key]) return { key, config: presets[key] }
+  const mode = draftMode(key)
+  if (mode !== 'ranked-default' && mode !== 'normal') return null
   const matched = resolveChampionPresetKey(
     presets,
-    mode,
-    ranked ? 'RANKED_SOLO_5x5' : '',
+    'CLASSIC',
+    mode === 'ranked-default' ? 'RANKED_SOLO_5x5' : '',
     key.slice(7),
   ) as Profile | null
   if (!matched || !presets?.[matched]) return null
@@ -169,7 +308,11 @@ export function rehearsal(
   teammate: number,
 ): Step[] {
   const steps: Step[] = []
-  const pool = candidates(settings)
+  const pool = effectivePool(
+    candidates(settings),
+    candidates({ ...settings, profile: draftMode(settings.profile) }),
+  )
+  const strategy = strategyFor(settings)
   const grid = new Map(
     [...pool.ban, ...pool.pick].map((id) => [
       id,
@@ -182,13 +325,31 @@ export function rehearsal(
   )
   function choose(intent: 'pick' | 'ban') {
     const label = intent === 'pick' ? '选用' : '禁用'
+    if (intent === 'pick' && strategy.ignoreAllyIntent) {
+      const ally = grid.get(teammate)
+      if (ally) grid.set(teammate, { ...ally, isTeammateIntent: false })
+    }
     for (const { id, status } of expectedChampions(
       intent,
       pool[intent],
       grid,
     )) {
       if (status === 'pickable' || status === 'bannable') {
-        steps.push({ label, result: heroes[id], delayMs: 450 })
+        if (intent === 'pick' && strategy.lockMode !== 'instant')
+          steps.push({ label: '亮出', result: heroes[id], delayMs: 450 })
+        if (intent === 'ban' || strategy.lockMode !== 'hover') {
+          const delay =
+            intent === 'ban'
+              ? strategy.banDelay
+              : strategy.lockMode === 'delay'
+                ? strategy.lockDelay
+                : 0
+          steps.push({
+            label,
+            result: heroes[id],
+            delayMs: delay * 1000 || 450,
+          })
+        }
         return id
       }
       steps.push({
