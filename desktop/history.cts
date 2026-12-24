@@ -203,6 +203,20 @@ function loadout(player: Row, stats: Row) {
   }
 }
 
+// An interrupted game still has useful player statistics. The client's win
+// flag alone is not a result for these rows, even when it is true.
+export function interruptions(
+  game: Row,
+  stats: Row,
+): { abort?: true; remake?: true } {
+  const end =
+    typeof game.endOfGameResult === 'string' ? game.endOfGameResult : ''
+  if (/^abort/i.test(end)) return { abort: true }
+  if (/remake/i.test(end) || stats.gameEndedInEarlySurrender === true)
+    return { remake: true }
+  return {}
+}
+
 function matchFrom(game: Row, self: Self, server: string) {
   const gameId = id(game.gameId)
   const creation = count(game.gameCreation)
@@ -212,8 +226,7 @@ function matchFrom(game: Row, self: Self, server: string) {
     !creation ||
     creation > 8640000000000000 ||
     !durationSec ||
-    (game.platformId && region(game.platformId) !== server) ||
-    /^abort|remake/i.test(String(game.endOfGameResult))
+    (game.platformId && region(game.platformId) !== server)
   )
     return null
   const identities = rows(game.participantIdentities)
@@ -233,6 +246,7 @@ function matchFrom(game: Row, self: Self, server: string) {
   const player = matches[0]
   const championId = count(player.championId)
   const stats = object(player.stats)
+  const flags = interruptions(game, stats)
   const kills = count(stats.kills)
   const deaths = count(stats.deaths)
   const assists = count(stats.assists)
@@ -242,8 +256,9 @@ function matchFrom(game: Row, self: Self, server: string) {
     deaths === null ||
     assists === null ||
     typeof stats.win !== 'boolean' ||
-    stats.gameEndedInEarlySurrender ||
-    (stats.teamEarlySurrendered && stats.win)
+    (stats.gameEndedInEarlySurrender != null &&
+      typeof stats.gameEndedInEarlySurrender !== 'boolean') ||
+    (!flags.remake && !flags.abort && stats.teamEarlySurrendered && stats.win)
   )
     return null
   const minions = count(stats.totalMinionsKilled)
@@ -255,6 +270,7 @@ function matchFrom(game: Row, self: Self, server: string) {
     queueId: count(game.queueId),
     championId,
     win: stats.win,
+    ...flags,
     kills,
     deaths,
     assists,
@@ -335,6 +351,8 @@ export function sameMatch(left: Selection['match'], right: Selection['match']) {
     left.durationSec === right.durationSec &&
     left.championId === right.championId &&
     left.win === right.win &&
+    left.remake === right.remake &&
+    left.abort === right.abort &&
     left.kills === right.kills &&
     left.deaths === right.deaths &&
     left.assists === right.assists &&
@@ -509,6 +527,8 @@ export function scoreboard(
   const teams = new Set(members.map((member) => member.team))
   if (teams.size < 2 || (!arena && teams.size !== 2)) return null
   const hasVerifiedRoster =
+    !owned.remake &&
+    !owned.abort &&
     !arena &&
     players.length === 10 &&
     identities.size === 10 &&

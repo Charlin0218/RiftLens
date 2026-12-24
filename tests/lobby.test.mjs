@@ -2,7 +2,12 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import { LobbyError } from '../desktop-build/lobby-provider.cjs'
-import { historyFor, profile } from '../desktop-build/history.cjs'
+import {
+  historyFor,
+  profile,
+  sameMatch,
+  scoreboard,
+} from '../desktop-build/history.cjs'
 import { loadHistory } from '../desktop-build/lobby.cjs'
 import { game, history, profile as user } from './lobby.fixture.mjs'
 
@@ -33,20 +38,20 @@ test('国服摘要按参赛者编号定位本人，补刀包含野怪，缺失�
   assert.match(result.id, /^[0-9a-f]{64}$/)
 })
 
-test('拒绝身份冲突、重复参赛者、异区、重开、异常中止及无效数据', () => {
+test('拒绝身份冲突、重复参赛者、异区、损坏的重开标识及无效数据', () => {
   const other = game()
   other.participantIdentities[0].player.puuid = 'someone-else'
   const duplicate = game()
   duplicate.participants.push(duplicate.participants[0])
   const remake = game()
-  remake.participants[0].stats.gameEndedInEarlySurrender = true
+  remake.participants[0].stats.gameEndedInEarlySurrender = 'false'
   for (const row of [
     null,
     other,
     duplicate,
     remake,
     game(1, 64, 'HN1'),
-    { ...game(), endOfGameResult: 'Abort_Unexpected' },
+    { ...game(), participants: [], endOfGameResult: 'Abort_Unexpected' },
   ]) {
     assert.equal(historyFor(history([row]), self).state, 'invalid')
   }
@@ -200,4 +205,31 @@ test('主请求返回 400 时如果已切号，停止查询，不请求另一个
   })
   assert.deepEqual(result, { state: 'changed' })
   assert.deepEqual(calls, [current, summary, current])
+})
+
+test('重开和中止保留已核实的参与数据，结算标识不同不能复用完整局', () => {
+  const valid = fullGame()
+  const normal = historyFor(history([valid]), self)
+  const remade = fullGame()
+  remade.participants.find(
+    (row) => row.participantId === 5,
+  ).stats.gameEndedInEarlySurrender = true
+  for (const [input, flag] of [
+    [remade, 'remake'],
+    [{ ...valid, endOfGameResult: 'Remake' }, 'remake'],
+    [{ ...valid, endOfGameResult: 'Abort_Unexpected' }, 'abort'],
+    [{ ...remade, endOfGameResult: 'Abort_TooFewPlayers' }, 'abort'],
+  ]) {
+    const result = historyFor(history([input]), self)
+    assert.equal(result.state, 'ready')
+    const match = result.matches[0]
+    assert.equal(match[flag], true)
+    assert.equal(match[flag === 'abort' ? 'remake' : 'abort'], undefined)
+    assert.equal(sameMatch(normal.matches[0], match), false)
+    const selected = { id: result.id, server: result.server, match }
+    assert.equal(scoreboard(valid, self, selected), null)
+    const board = scoreboard(input, self, selected)
+    assert.equal(board.members.length, 10)
+    assert.equal(board.hasVerifiedRoster, false)
+  }
 })

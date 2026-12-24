@@ -183,3 +183,25 @@ test('稀疏技能槽发生互换时不拼出相同的两个技能', () => {
     library.close()
   }
 })
+
+test('同局从中止更正为有效结算时不沿用旧状态和统计', () => {
+  const library = new MatchLibrary(':memory:')
+  try {
+    assert.throws(
+      () => library.save(first, [{ ...sample, abort: true, remake: true }]),
+      /同时/,
+    )
+    assert.throws(
+      () => library.save(first, [{ ...sample, abort: 'false' }]),
+      /布尔值/,
+    )
+    library.save(first, [{ ...sample, abort: true, goldEarned: 130 }])
+    assert.equal(library.load(first)[0].abort, true)
+    library.save(first, [{ ...sample, remake: true }])
+    assert.deepEqual(library.load(first), [{ ...sample, remake: true }])
+    library.save(first, [sample])
+    assert.deepEqual(library.load(first), [sample])
+  } finally {
+    library.close()
+  }
+})

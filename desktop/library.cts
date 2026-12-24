@@ -91,12 +91,15 @@ function sanitizeMatch(input: unknown) {
     if (value !== undefined)
       optional[field] = value === null ? null : integer(value, field)
   }
-  for (const field of ['remake', 'abort']) {
+  const flags: { remake?: boolean; abort?: boolean } = {}
+  for (const field of ['remake', 'abort'] as const) {
     const value = read(field)
     if (value === undefined) continue
     if (typeof value !== 'boolean') throw new TypeError(`${field} 必须是布尔值`)
-    optional[field] = value
+    flags[field] = value
   }
+  if (flags.remake && flags.abort)
+    throw new TypeError('同一局不能同时为重开和中止')
   const result = read('result')
   if (result !== undefined) {
     if (result !== 'win' && result !== 'loss')
@@ -127,6 +130,7 @@ function sanitizeMatch(input: unknown) {
     win,
     ...sanitizeLoadout(read('loadout')),
     ...optional,
+    ...flags,
   }
 }
 
@@ -138,6 +142,8 @@ function mergeSummary(previous: StoredMatch | undefined, current: StoredMatch) {
     previous.championId !== current.championId ||
     previous.durationSec !== current.durationSec ||
     previous.win !== current.win ||
+    !!previous.remake !== !!current.remake ||
+    !!previous.abort !== !!current.abort ||
     previous.kills !== current.kills ||
     previous.deaths !== current.deaths ||
     previous.assists !== current.assists
