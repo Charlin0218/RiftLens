@@ -2,7 +2,7 @@ import { useState } from 'react'
 
 import { ChampionArt } from './ChampionArt.tsx'
 import { Portrait } from './MatchIcons.tsx'
-import { date, duration, hero, kda, mode } from './matches.ts'
+import { date, duration, hero, kda, mode, outcome } from './matches.ts'
 import type { Match } from './review.ts'
 import { toolText, type ToolAccess } from './toolQueries.ts'
 import { useToolAction, useToolRead } from './useTools.ts'
@@ -35,9 +35,7 @@ function ReplayStatus({ match, access }: { match: Match; access: ToolAccess }) {
         </small>
         <h2>
           {hero(match)}{' '}
-          <span className={match.win ? 'win' : 'loss'}>
-            {match.win ? '胜利' : '失败'}
-          </span>
+          <span className={outcome(match).style}>{outcome(match).label}</span>
         </h2>
         <span>
           {kda(match)}　·　{duration(match)}
@@ -148,8 +146,8 @@ export function ReplayTools({
                   {date(game)} · {mode(game)}
                 </small>
               </span>
-              <small className={game.win ? 'win' : 'loss'}>
-                {game.win ? '胜利' : '失败'}
+              <small className={outcome(game).style}>
+                {outcome(game).label}
               </small>
             </button>
           ))}

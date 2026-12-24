@@ -12,7 +12,7 @@ import { summarize } from './analytics.ts'
 import { heroes } from './champions.ts'
 import { Items, Portrait, Spells } from './MatchIcons.tsx'
 import { compact, Kda, percent } from './MatchNumbers.tsx'
-import { date, duration, hero, mode } from './matches.ts'
+import { date, duration, hero, mode, outcome } from './matches.ts'
 import {
   loadPlayer,
   statusLabel,
@@ -122,10 +122,7 @@ export function RecordList({
         const id = String(match.gameId)
         const open = expanded === id
         return (
-          <div
-            key={id}
-            className={'record ' + (match.win ? 'record-win' : 'record-loss')}
-          >
+          <div key={id} className={'record record-' + outcome(match).style}>
             <button
               type="button"
               className="record-summary"
@@ -143,7 +140,7 @@ export function RecordList({
                 <Kda stats={match} />
                 <small>{date(match)}</small>
               </span>
-              <b>{match.win ? '胜利' : '失败'}</b>
+              <b>{outcome(match).label}</b>
               <span aria-hidden="true">{open ? '⌃' : '⌄'}</span>
             </button>
             {open && (

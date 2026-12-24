@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 
 import { version } from '../package.json'
-import { date, demo, hero } from './matches.ts'
+import { date, demo, hero, outcome } from './matches.ts'
 import { OperationNotices } from './SessionControls.tsx'
 import { Automation } from './Automation.tsx'
 import { useAutomation, type FlowBridge } from './useAutomation.ts'
@@ -119,7 +119,7 @@ function App() {
           return current
         const matches = current.matches.map((match) =>
           String(match.gameId) === id
-            ? enrichMatch(match, summarizeBoard(board, match.win))
+            ? enrichMatch(match, summarizeBoard(board, match.win, false, match))
             : match,
         )
         return { ...current, matches }
@@ -130,7 +130,11 @@ function App() {
     revision + '-' + (sync.link?.id ?? source.kind),
     source.kind === '演示数据',
   )
-  const automation = useAutomation(sync.link?.id, source.matches[0], sync.stop)
+  const automation = useAutomation(
+    sync.link?.id,
+    source.matches.find((row) => outcome(row).counted),
+    sync.stop,
+  )
   const games = centerGames(
     source.matches,
     source.kind === '演示数据' ? source.boards : sync.link?.boards,

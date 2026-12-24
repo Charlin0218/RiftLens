@@ -98,6 +98,10 @@ body:has(.history-dialog[open]) {
   border-radius: 7px;
   margin-bottom: 6px;
 }
+.record-neutral {
+  --outcome: #b9cfdf;
+  background: #172635;
+}
 .record-loss {
   --outcome: #ff8a98;
   background: linear-gradient(95deg, #33232e, #172635 57%);
