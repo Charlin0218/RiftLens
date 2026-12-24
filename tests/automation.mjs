@@ -166,7 +166,16 @@ export async function checkAutomation(page, app) {
     'true',
   )
   await mock('ReadyCheck', { ...profile, puuid: 'account-changed' })
-  await page.getByText(/登录状态已变更/).waitFor({ timeout: 12000 })
+  await page
+    .getByText(/账号或大区已改变，已停止同步/)
+    .waitFor({ timeout: 12000 })
+  assert.equal(await page.locator('header .connected').count(), 0)
+  assert.equal(
+    await page.evaluate(
+      async () => (await window.riftlens.refreshLobby()).state,
+    ),
+    'unavailable',
+  )
   assert.equal(await page.locator('.flow-notice').count(), 0)
   assert.equal(
     await page.evaluate(() => window.riftlens.watchFlow([true, false, false])),

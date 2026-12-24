@@ -8,6 +8,7 @@ import electron from 'electron'
 import { _electron } from 'playwright-core'
 
 import { checkActions } from './actions.mjs'
+import { verifyAdvancedFilters } from './advanced-filters.mjs'
 import { checkAutomation } from './automation.mjs'
 import { verifyConnections } from './connections.mjs'
 import { checkDiagnostics } from './diagnostics.mjs'
@@ -176,22 +177,31 @@ async function verifyDesktop() {
       await page.getByText(/已删除本地档案/).waitFor()
       assert.equal(await page.locator('.entry').count(), 0)
     })
-    await withWindow(directory, verifyLongList)
-    await withWindow(directory, verifyRosters)
-    await withWindow(directory, verifyPlayers)
-    await withWindow(directory, verifyPanelWindow)
-    await withWindow(directory, verifyPlayerPage)
-    await withWindow(directory, verifyPlayerSession)
-    await withWindow(directory, verifyIdentityRefresh)
-    await withWindow(directory, verifyPanels)
-    await withWindow(directory, verifyTimelineIPC)
-    await withWindow(directory, verifyToolkit)
-    await withWindow(directory, verifySessionControls)
-    await withWindow(directory, checkAutomation)
-    await withWindow(directory, checkActions)
-    await withWindow(directory, checkFolder)
-    await withWindow(directory, checkDiagnostics)
-    await withWindow(directory, verifySettings)
+    // Only the two archive windows above intentionally reuse userData. The
+    // remaining scenarios may persist marks, preferences and window positions.
+    const scenarios = [
+      verifyLongList,
+      verifyAdvancedFilters,
+      verifyRosters,
+      verifyPlayers,
+      verifyPanelWindow,
+      verifyPlayerPage,
+      verifyPlayerSession,
+      verifyIdentityRefresh,
+      verifyPanels,
+      verifyTimelineIPC,
+      verifyToolkit,
+      verifySessionControls,
+      checkAutomation,
+      checkActions,
+      checkFolder,
+      checkDiagnostics,
+      verifySettings,
+    ]
+    for (const scenario of scenarios) {
+      const profile = mkdtempSync(join(directory, scenario.name + '-'))
+      await withWindow(profile, scenario)
+    }
     console.log('Electron integration OK')
   } finally {
     server.close()
