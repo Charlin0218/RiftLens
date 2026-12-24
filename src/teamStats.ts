@@ -3,7 +3,7 @@ import { summarize } from './analytics.ts'
 import { isFiveAside, matchMvp } from './mvp.ts'
 import type { Loadout, Match } from './review.ts'
 
-export type Member = Board['members'][number]
+export type Member = Board['members'][number] & { viewLabel?: 'TA' }
 type Metric = 'gold' | 'damage' | 'damageTaken' | 'kills' | 'deaths' | 'assists'
 
 export function fraction(value: number | null, total: number | null) {
@@ -25,8 +25,16 @@ function teamTotals(members: Member[], isComplete: boolean) {
   }
 }
 
-export function summarizeBoard(board: Board, win: boolean) {
-  const self = board.members.find((row) => row.isSelf)
+export function summarizeBoard(input: Board, win: boolean, isOther = false) {
+  const board = isOther
+    ? {
+        ...input,
+        members: input.members.map((row) =>
+          row.isSelf ? { ...row, viewLabel: 'TA' as const } : row,
+        ),
+      }
+    : input
+  const self: Member | undefined = board.members.find((row) => row.isSelf)
   if (!self || board.members.filter((row) => row.isSelf).length !== 1)
     return null
   const teams = new Map<number, Member[]>([[self.team, []]])
@@ -41,10 +49,14 @@ export function summarizeBoard(board: Board, win: boolean) {
     const placement = players.find((row) => row.placement)?.placement
     const title = board.arena
       ? isOwn
-        ? '我的小队'
+        ? isOther
+          ? 'TA 的小队'
+          : '我的小队'
         : '对手 · 小队 ' + team
       : isOwn
-        ? '我方'
+        ? isOther
+          ? 'TA 方'
+          : '我方'
         : '敌方'
     const result = board.arena
       ? placement
@@ -108,11 +120,15 @@ export function enrichMatch(match: Match, board: BoardSummary | null): Match {
   }
 }
 
-export function centerGames(matches: Match[], boards?: Record<string, Board>) {
+export function centerGames(
+  matches: Match[],
+  boards?: Record<string, Board>,
+  isOther = false,
+) {
   return matches.map((match) => {
     const id = String(match.gameId)
     const snapshot = boards?.[id]
-    const board = snapshot ? summarizeBoard(snapshot, match.win) : null
+    const board = snapshot ? summarizeBoard(snapshot, match.win, isOther) : null
     return { id, board, match: enrichMatch(match, board) }
   })
 }

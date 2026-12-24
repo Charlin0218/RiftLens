@@ -111,7 +111,7 @@ function Roster({
                   title,
                   name,
                   champion,
-                  player.isSelf && '我',
+                  player.isSelf && (player.viewLabel ?? '我'),
                   isMvp && mvpExplanation,
                 ]
                   .filter(Boolean)

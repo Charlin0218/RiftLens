@@ -35,7 +35,7 @@ function Summoner({
         <small title={champion}>
           {champion}
           {member.level != null && ' · Lv.' + member.level}
-          {member.isSelf && <span> · 我</span>}
+          {member.isSelf && <span> · {member.viewLabel ?? '我'}</span>}
           {member.detail?.firstBlood && (
             <span className="score-first"> · 一血</span>
           )}

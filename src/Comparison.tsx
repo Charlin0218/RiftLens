@@ -121,7 +121,7 @@ export function MetricBars({
               <PlayerLink player={player} className="metric-name">
                 <Portrait id={player.championId} />
                 <span>{name(player)}</span>
-                {player.isSelf && <strong>我</strong>}
+                {player.isSelf && <strong>{player.viewLabel ?? '我'}</strong>}
               </PlayerLink>
               <div className="metric-track" aria-hidden="true">
                 {value !== null && (
@@ -217,7 +217,11 @@ export function MetricTable({ board }: { board: BoardSummary }) {
                 >
                   <PlayerLink player={player} className="measure-player">
                     <Portrait id={player.championId} />
-                    <span>{player.isSelf ? '我' : name(player)}</span>
+                    <span>
+                      {player.isSelf
+                        ? (player.viewLabel ?? '我')
+                        : name(player)}
+                    </span>
                   </PlayerLink>
                 </th>
               ))}

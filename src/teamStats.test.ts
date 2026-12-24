@@ -127,3 +127,27 @@ test('同会话过期重载保留已核对的本人详情，局次变化不补�
     )
   assert.deepEqual(refreshMatches([original], []), [])
 })
+
+test('对手视角不会改变原始结算、获选者或混用两方参团率', () => {
+  const match = demo()[0]
+  const raw = demoBoard(match)
+  const local = summarizeBoard(raw, match.win)!
+  const opponent = raw.members.find(
+    (member) => member.team !== local.self.team,
+  )!
+  const flipped = {
+    ...raw,
+    members: raw.members.map((member) => ({
+      ...member,
+      isSelf: member === opponent,
+    })),
+  }
+  const other = summarizeBoard(flipped, !match.win, true)!
+  assert.equal(other.self.viewLabel, 'TA')
+  assert.equal(other.groups[0].title, 'TA 方')
+  assert.equal(other.groups[0].result, '失败')
+  assert.equal(other.groups[0].totals.kills, local.groups[1].totals.kills)
+  assert.equal(other.mvp?.playerKey, local.mvp?.playerKey)
+  assert.equal(local.self.viewLabel, undefined)
+  assert.ok(!('viewLabel' in opponent))
+})
