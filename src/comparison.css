@@ -1,0 +1,192 @@
+.data-compare,
+.analysis-pane {
+  padding: 14px;
+  font-size: 13px;
+}
+.report-options,
+.metric-caption,
+.metric-line,
+.metric-name,
+.report-options label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.report-options {
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.report-options label {
+  cursor: pointer;
+  gap: 5px;
+  color: #b6c8d6;
+  white-space: nowrap;
+}
+.report-options input {
+  margin: 0;
+  accent-color: var(--mint);
+}
+.report-options button,
+.report-options select {
+  font-size: 13px;
+  padding: 5px 10px;
+  border-radius: 6px;
+}
+.report-options select {
+  max-width: 100%;
+}
+.options-gap {
+  flex: 1;
+}
+.metric-group {
+  background: #0b1723;
+  border: 1px solid #203243;
+  border-radius: 9px;
+  margin: 0 0 10px;
+  padding: 0 10px 7px;
+}
+.is-ally {
+  --side: #67deca;
+  --wash: #123334;
+}
+.is-enemy {
+  --side: #ff899e;
+  --wash: #352330;
+}
+.metric-caption {
+  padding: 8px 6px;
+  color: var(--dim);
+  font-size: 12px;
+}
+.metric-caption b {
+  color: var(--side);
+  font-size: 14px;
+  min-width: 18%;
+}
+.metric-caption span + span {
+  margin-left: auto;
+}
+.metric-line {
+  display: grid;
+  grid-template-columns: minmax(120px, 19%) 1fr 82px 55px;
+  gap: 12px;
+  text-align: right;
+  padding: 5px 7px;
+  border-radius: 6px;
+}
+.metric-line.self {
+  background: var(--wash);
+}
+.metric-line:hover {
+  background: #ffffff0a;
+}
+.metric-line > span,
+.metric-name strong {
+  color: var(--side);
+  font-size: 12px;
+}
+.metric-name,
+.measure-player {
+  min-width: 0;
+  text-align: left;
+}
+.metric-name span:not(.portrait),
+.measure-player span:not(.portrait) {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.data-compare .portrait {
+  --icon-size: 26px;
+}
+.metric-track {
+  background: #1a2a39;
+  border-radius: 3px;
+  overflow: hidden;
+}
+.metric-track i {
+  display: block;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--side), #071828 37%),
+    var(--side)
+  );
+  height: 11px;
+  border-radius: 3px;
+}
+.measure-scroll {
+  overflow: auto;
+  max-height: min(60vh, 600px);
+  border-radius: 8px;
+  isolation: isolate;
+}
+.measure-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+  font-size: 12px;
+  margin: 0;
+}
+.measure-table :is(td, th) {
+  text-align: center;
+  padding: 6px 4px;
+  white-space: nowrap;
+  border-bottom: 1px solid #1d2f40;
+}
+.measure-table thead {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: #102131;
+}
+.measure-table th[scope='colgroup'] {
+  background: var(--wash);
+  color: var(--side);
+}
+.measure-table th[rowspan],
+.measure-table th[scope='row'] {
+  width: 146px;
+  position: sticky;
+  left: 0;
+  text-align: left;
+  background: #132334;
+  padding-left: 9px;
+  z-index: 1;
+}
+.measure-table th[scope='rowgroup'] {
+  color: #9eb2c6;
+  text-align: left;
+  background: #091521;
+  padding-left: 9px;
+}
+.measure-table tr:hover {
+  background: #ffffff08;
+}
+.measure-table .self {
+  background: #143737;
+}
+.measure-table td b {
+  color: #f3cc83;
+}
+.measure-table .measure-player {
+  display: grid;
+  justify-items: center;
+  width: 100%;
+  gap: 2px;
+}
+.measure-player span {
+  max-width: 100%;
+}
+@container results (max-width:720px) {
+  .metric-line {
+    grid-template-columns: 110px 1fr 68px 37px;
+    gap: 6px;
+  }
+  .report-options {
+    gap: 5px;
+  }
+  .report-options button {
+    padding: 4px 6px;
+  }
+}
