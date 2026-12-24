@@ -50,6 +50,7 @@ function fixture() {
         },
         disconnect() {},
         async read(path) {
+          if (state.onRead) await state.onRead(path)
           if (path.endsWith(state.denyPath ?? '/forbidden'))
             throw new LobbyError('denied')
           if (path.endsWith('current-summoner')) return state.owner
@@ -69,15 +70,17 @@ function fixture() {
               },
             }
           if (path.endsWith('/search'))
-            return {
-              isCurrentlyInQueue: false,
-              searchState: 'Invalid',
-              errors: [],
-              lowPriorityData: { penaltyTime: 0, penaltyTimeRemaining: 0 },
-              readyCheck: { state: 'Invalid' },
-              lobbyId: '',
-              queueId: 0,
-            }
+            return (
+              state.search ?? {
+                isCurrentlyInQueue: false,
+                searchState: 'Invalid',
+                errors: [],
+                lowPriorityData: { penaltyTime: 0, penaltyTimeRemaining: 0 },
+                readyCheck: { state: 'Invalid' },
+                lobbyId: '',
+                queueId: 0,
+              }
+            )
           if (path.endsWith('my-selection')) return { ...mine }
           if (path.endsWith('summoner-spells.json'))
             return [4, 14].map((id) => ({ id, gameModes: ['CLASSIC'] }))
@@ -347,4 +350,108 @@ test('不同受邀玩家策略在原生确认里写明', async () => {
     )
     ctx.service.close()
   }
+})
+
+for (const [first, nth] of [
+  ['queue', 1],
+  ['preset', 2],
+]) {
+  test(
+    first + ' 内部本人请求拒绝立即撤销两项授权，恢复后不会执行',
+    async () => {
+      const ctx = fixture()
+      ctx.state.gameId = first === 'queue' ? 13301 : 13302
+      const reconnect = { account: id, reconnect: true }
+      const permissions =
+        first === 'queue'
+          ? [
+              ['queue', solo],
+              ['preset', plan],
+            ]
+          : [
+              ['preset', plan],
+              ['queue', reconnect],
+            ]
+      for (const [kind, input] of permissions)
+        assert.equal(await ctx.service.change(kind, input), 'armed')
+      let count = 0
+      ctx.state.phase = first === 'queue' ? 'Lobby' : 'ChampSelect'
+      ctx.state.onRead = (path) => {
+        if (path.endsWith('current-summoner') && ++count === nth)
+          throw new LobbyError('denied')
+      }
+      await ctx.tick()
+      ctx.state.onRead = null
+      ctx.state.phase = first === 'queue' ? 'ChampSelect' : 'Reconnect'
+      await ctx.tick()
+      await ctx.tick(10000)
+      assert.deepEqual(ctx.actions, [])
+      assert.equal(ctx.timers.size, 0)
+      assert.equal(ctx.state.changed, 1)
+    },
+  )
+}
+
+test('排队提醒到期仅结束计时，保留单独确认的断局重连', async () => {
+  const ctx = fixture()
+  const input = {
+    ...solo,
+    reconnect: true,
+    delaySeconds: 0,
+    requeue: 'fixed-duration',
+    timeoutSeconds: 60,
+  }
+  assert.equal(await ctx.service.change('queue', input), 'armed')
+  await ctx.tick(0)
+  ctx.state.phase = 'Matchmaking'
+  ctx.state.search = {
+    isCurrentlyInQueue: true,
+    searchState: 'Searching',
+    errors: [],
+    lobbyId: ctx.state.party,
+    queueId: 420,
+  }
+  for (let i = 1; i <= 60; i++) {
+    ctx.state.search.timeInQueue = i
+    await ctx.tick()
+  }
+  assert.equal(
+    ctx.events.filter((event) => event.state === 'queue-timeout').length,
+    1,
+  )
+  for (const phase of [
+    'Matchmaking',
+    'ReadyCheck',
+    'ChampSelect',
+    'InProgress',
+    'Reconnect',
+  ]) {
+    ctx.state.phase = phase
+    await ctx.tick()
+  }
+  await ctx.tick(9999)
+  assert.deepEqual(ctx.actions, ['startMatchmaking'])
+  await ctx.tick(1)
+  assert.deepEqual(ctx.actions, ['startMatchmaking', 'reconnect'])
+  assert.equal(ctx.timers.size, 0)
+})
+
+test('旧连接在重新授权后才返回身份拒绝，不影响新任务', async () => {
+  const ctx = fixture()
+  const delayed = Promise.withResolvers()
+  await ctx.service.change('queue', solo)
+  ctx.state.onRead = (path) =>
+    path.endsWith('current-summoner') ? delayed.promise : undefined
+  const first = ctx.tick(0)
+  await new Promise((resolve) => setImmediate(resolve))
+  ctx.service.close()
+  ctx.state.onRead = null
+  assert.equal(await ctx.service.change('queue', solo), 'armed')
+  delayed.reject(new LobbyError('denied'))
+  await first
+  await ctx.tick(0)
+  await ctx.tick(5000)
+  assert.deepEqual(ctx.actions, ['startMatchmaking'])
+  assert.equal(ctx.state.changed, 0)
+  assert.equal(ctx.timers.size, 0)
 })

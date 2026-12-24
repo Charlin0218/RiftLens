@@ -26,6 +26,34 @@ function failure(reason: unknown) {
 
 export type Board = NonNullable<ReturnType<typeof scoreboard>>
 
+// 任务会把大厅异常转成各自的结果。在转换前同步停止同一连接上的其他授权。
+export function monitorIdentity(
+  read: Read,
+  selection: Selection,
+  onLoss: (state: 'login' | 'changed' | LobbyError['issue']) => void,
+): Read {
+  return async (path) => {
+    let raw: unknown
+    try {
+      raw = await read(path)
+    } catch (reason) {
+      const state = failure(reason)
+      if (state === 'certificate' || state === 'offline') onLoss(state)
+      else if (path === CURRENT) {
+        if (state === 'missing') onLoss('login')
+        else if (state === 'denied' || state === 'unreachable') onLoss(state)
+      }
+      throw reason
+    }
+    if (path === CURRENT) {
+      const person = profile(raw)
+      if (!person) onLoss('login')
+      else if (!matchesAccount(person, selection)) onLoss('changed')
+    }
+    return raw
+  }
+}
+
 export function sameProfile(
   before: NonNullable<ReturnType<typeof profile>>,
   after: ReturnType<typeof profile>,

@@ -364,6 +364,11 @@ export class QueueFlow {
     this.inactive = state
   }
 
+  private reconnectKey(run: Run, gameId: string) {
+    // 账号摘要已包含大区，不同账号或大区可能出现同一局号。
+    return JSON.stringify([run.plan.account, gameId])
+  }
+
   private async propose(
     read: Read, run: Run, self: Self, phase: string,
   ): Promise<Candidate | QueueResult> {
@@ -381,7 +386,7 @@ export class QueueFlow {
       return result(run.plan.reconnect ? 'idle' : 'done')
     }
     const target = reconnectTarget(await read(sessionPath), self)
-    if (this.reconnectAttempts.has(target.gameId)) return result('done')
+    if (this.reconnectAttempts.has(this.reconnectKey(run, target.gameId))) return result('done')
     return countdown(run, { kind: 'reconnect', target }, this.now(), 10)
   }
 
@@ -452,7 +457,7 @@ export class QueueFlow {
       }
       action = first.kind
       // 在调用写端之前占用重连机会，异常和回读失败均不自动重试。
-      if (first.kind === 'reconnect') this.reconnectAttempts.add(first.target.gameId)
+      if (first.kind === 'reconnect') this.reconnectAttempts.add(this.reconnectKey(run, first.target.gameId))
       const receipt = await write({ kind: first.kind })
       returned = true
       check()

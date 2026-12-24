@@ -726,3 +726,27 @@ test('发出命令后回执超时不能报确定失败，明确拒绝和限流�
     client.checkWrites(start)
   }
 })
+
+test('重连按账号、大区、局号隔离，同一账号切回仍只重连一次', async () => {
+  const client = fixture()
+  const peer = { ...self, puuid: 'sample-alternate' }
+  client.data[phase] = 'Reconnect'
+  let version = 0
+  for (const [owner, region, expected] of [
+    [self, 'HN10', 1], [peer, 'HN10', 2], [self, 'HN1', 3], [self, 'HN10', 3],
+  ]) {
+    const sample = game(10,103,region)
+    Object.assign(sample.participantIdentities[0].player, owner)
+    const scoped = historyFor(history([sample],region),profile(owner))
+    assert.equal(scoped.state,'ready')
+    Object.assign(client.selection, { id:scoped.id, server:region,match:scoped.matches[0] })
+    client.data[current] = owner
+    client.match.teamTwo = [owner]
+    assert.equal(client.flow.configure({...base,version:++version,account:scoped.id,reconnect:true}),true)
+    await client.tick()
+    client.advance(10000)
+    await client.tick()
+    client.checkWrites(...Array(expected).fill(reconnect))
+    client.flow.stop()
+  }
+})

@@ -1,7 +1,12 @@
 import { isDeepStrictEqual } from 'node:util'
 
 import type { ClientCommand } from './client-commands.cjs'
-import { withLobby, type LobbySelection } from './lobby.cjs'
+import {
+  monitorIdentity,
+  withLobby,
+  type Read,
+  type LobbySelection,
+} from './lobby.cjs'
 import type { LobbyIssue } from './lobby-provider.cjs'
 import {
   parsePresets,
@@ -192,6 +197,18 @@ export class SessionOperations {
       return 'unavailable'
     }
   }
+  private monitored(kind: OperationKind, entry: Entry, read: Read) {
+    return monitorIdentity(read, entry.selection, (state) => {
+      if (this.tasks.get(kind) !== entry || entry.controller.signal.aborted)
+        return
+      this.publish(
+        entry,
+        { kind, active: false, state: entry.writing ? 'unverified' : state },
+        true,
+      )
+    })
+  }
+
   private async armPreset(entry: Entry, input: unknown): Promise<ArmResult> {
     const { selection } = entry
     const plan = parsePresets(input, selection.id)
@@ -200,7 +217,7 @@ export class SessionOperations {
       AbortSignal.any([entry.controller.signal, AbortSignal.timeout(12000)]),
       async (read, _submit, session) =>
         session.write
-          ? inspectGrant(read, selection, plan)
+          ? inspectGrant(this.monitored('preset', entry, read), selection, plan)
           : ({ state: 'unsupported' } as const),
       selection.connection,
     )
@@ -231,7 +248,7 @@ export class SessionOperations {
       AbortSignal.any([entry.controller.signal, AbortSignal.timeout(12000)]),
       async (read, _submit, session) =>
         session.write
-          ? startingRoom(read, selection, plan)
+          ? startingRoom(this.monitored('queue', entry, read), selection, plan)
           : ({ state: 'unsupported' } as const),
       selection.connection,
     )
@@ -275,7 +292,8 @@ export class SessionOperations {
     try {
       const reply = await withLobby<QueueResult | PresetUpdate>(
         signal,
-        async (read, _submit, session) => {
+        async (source, _submit, session) => {
+          const read = this.monitored(kind, entry, source)
           if (!session.write) return { state: 'unsupported' }
           const write = async (command: ClientCommand) => {
             if (!isActive()) throw new Error('大厅操作授权已失效')
@@ -319,6 +337,9 @@ export class SessionOperations {
           'searching',
           'busy',
         ].includes(reply.state) ||
+        (permission.kind === 'queue' &&
+          permission.plan.reconnect &&
+          reply.state === 'queue-timeout') ||
         (permission.kind === 'queue' &&
           reply.state === 'submitted' &&
           action !== 'reconnect' &&
