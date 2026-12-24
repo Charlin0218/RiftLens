@@ -258,6 +258,17 @@ export function MatchCenter({
                 />
                 {isExpanded && (
                   <MatchDetail
+                    key={[
+                      id,
+                      match.creation,
+                      match.durationSec,
+                      match.championId,
+                      match.queueId,
+                      match.win,
+                      match.kills,
+                      match.deaths,
+                      match.assists,
+                    ].join(':')}
                     match={match}
                     matches={matches}
                     source={source}

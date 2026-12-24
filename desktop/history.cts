@@ -247,6 +247,7 @@ export function sameMatch(left: Selection['match'], right: Selection['match']) {
   return (
     left.gameId === right.gameId &&
     left.creation === right.creation &&
+    left.durationSec === right.durationSec &&
     left.championId === right.championId &&
     left.win === right.win &&
     left.kills === right.kills &&

@@ -11,6 +11,9 @@ export async function verifyTimelineIPC(page, app) {
         .createRequire(app.getAppPath() + '/package.json')
       const { HasagiClient } = local('@hasagi/core')
       const counts = []
+      app.on('test:timeline-correct', () => {
+        data.list.games.games[1].gameDuration += 180
+      })
       app.on('test:timeline-requests', (read) => read(counts))
       const hold = new Promise((resolve) =>
         app.once('test:timeline-release', resolve),
@@ -45,7 +48,7 @@ export async function verifyTimelineIPC(page, app) {
               participantFrames,
               events: [
                 {
-                  timestamp: 43000,
+                  timestamp: game.gameDuration > 1250 ? 49000 : 43000,
                   type: 'CHAMPION_KILL',
                   killerId: 5,
                   victimId: 6,
@@ -112,6 +115,12 @@ export async function verifyTimelineIPC(page, app) {
     JSON.stringify(response),
     /puuid|test-ally|sample-self|峡谷召唤师/,
   )
+  await app.evaluate(({ app, BrowserWindow }) => {
+    app.emit('test:timeline-correct')
+    BrowserWindow.getAllWindows()[0].webContents.send('lobby:tick')
+  })
+  await page.locator('.event-line').getByText('0:49', { exact: true }).waitFor()
+  assert.deepEqual(await requests(), [31, 30, 30, 30])
   await page.evaluate(() => window.riftlens.stopLobby())
   assert.deepEqual(await page.evaluate(() => window.riftlens.timeline('30')), {
     state: 'missing',

@@ -380,7 +380,7 @@ function App() {
                     : { kind: 'offline' }
               }
               sourceLabel={
-                sync.link ? sync.link.server + ' · 国服大厅' : source.kind
+                sync.link ? sync.link.server + ' · 大厅' : source.kind
               }
               games={games}
               initial={initial}
@@ -402,7 +402,8 @@ function App() {
         />
       ) : page === '玩家查询' ? (
         <PlayersPage
-          bridge={bridge}
+          key={revision + '-' + (sync.link?.id ?? source.kind)}
+          bridge={sync.link ? bridge : undefined}
           demoMode={source.kind === '演示数据'}
           own={games.map((game) => game.match)}
         />
