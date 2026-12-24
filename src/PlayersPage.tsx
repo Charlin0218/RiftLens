@@ -4,7 +4,8 @@ import type { SourceBridge } from './sources.ts'
 import { demo } from './matches.ts'
 import { demoBoard } from './demoBoard.ts'
 import { date, duration, hero, kda, mode } from './matches.ts'
-import type { Match } from './review.ts'
+import { parseSaved, type Match } from './review.ts'
+import { exampleHistory } from './playerHistory.ts'
 import './players-page.css'
 
 type Profile = {
@@ -141,8 +142,7 @@ export function PlayersPage({ bridge, demoMode, own }: Props) {
     if (!demoMode) return []
     const board = demoBoard(demo()[0])
     return board.members
-      .filter((member) => member.name)
-      .slice(0, 5)
+      .filter((member) => member.name && !member.isSelf)
       .map((member) => ({
         key: member.playerKey!,
         name: member.name!,
@@ -159,31 +159,16 @@ export function PlayersPage({ bridge, demoMode, own }: Props) {
       setMatches([])
     }
     if (demoMode) {
-      const source = demo()
-      const nextMatches: Match[] = next.isSelf
-        ? own
-        : (source
-            .map((match) => {
-              const member = demoBoard(match).members.find(
-                (row) => row.playerKey === next.key || row.name === next.name,
-              )
-              return member
-                ? {
-                    ...match,
-                    championId: member.championId,
-                    kills: member.kills ?? 0,
-                    deaths: member.deaths ?? 0,
-                    assists: member.assists ?? 0,
-                    win: match.win,
-                    cs: member.cs ?? null,
-                    goldEarned: member.gold ?? null,
-                    damageDealt: member.damage ?? null,
-                    damageTaken: member.damageTaken ?? null,
-                  }
-                : null
-            })
-            .filter((match) => match !== null) as Match[])
-      setMatches(nextMatches)
+      setMatches(
+        next.isSelf
+          ? own
+          : exampleHistory({
+              playerKey: next.key,
+              championId: next.championId ?? null,
+              isSelf: false,
+              name: next.name,
+            }),
+      )
       setProfile({
         state: 'ready',
         name: next.name,
@@ -209,7 +194,7 @@ export function PlayersPage({ bridge, demoMode, own }: Props) {
         return
       }
       setProfile(info as Profile)
-      setMatches(pageResult.matches as Match[])
+      setMatches(parseSaved(pageResult.matches))
       setHasMore(pageResult.hasMore)
     } catch (error) {
       console.warn(
@@ -380,7 +365,7 @@ export function PlayersPage({ bridge, demoMode, own }: Props) {
                   setPage((value) => value + 1)
                   setMatches((current) => [
                     ...current,
-                    ...(result.matches as Match[]).filter(
+                    ...parseSaved(result.matches).filter(
                       (item) =>
                         !current.some(
                           (row) => String(row.gameId) === String(item.gameId),
@@ -389,6 +374,12 @@ export function PlayersPage({ bridge, demoMode, own }: Props) {
                   ])
                   setHasMore(result.hasMore)
                 } else setStatus(result.state)
+              } catch (error) {
+                console.warn(
+                  '玩家翻页失败',
+                  error instanceof Error ? error.name : '未知异常',
+                )
+                setStatus('unavailable')
               } finally {
                 setLoading(false)
               }
