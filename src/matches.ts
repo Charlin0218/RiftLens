@@ -7,6 +7,15 @@ const modes: Record<number, string> = {
   450: '极地大乱斗',
   400: '匹配',
   430: '匹配',
+  0: '自定义',
+  490: '快速匹配',
+  900: '随机无限火力',
+  1020: '克隆模式',
+  1700: '斗魂竞技场',
+  1710: '斗魂竞技场',
+  1750: '斗魂竞技场',
+  1900: '无限火力',
+  1400: '终极魔典',
 }
 const lanes: Record<string, string> = {
   TOP: '上路',
@@ -24,8 +33,8 @@ export function lane(match: Match) {
 export function hero(match: Match) {
   return heroes[match.championId] ?? '英雄 #' + match.championId
 }
-export function mode(match: Match) {
-  return modes[match.queueId ?? 0] ?? '队列 ' + (match.queueId ?? '未知')
+export function mode(match: Pick<Match, 'queueId'>) {
+  return modes[match.queueId ?? -1] ?? '队列 ' + (match.queueId ?? '未知')
 }
 export function kda(match: Match) {
   return [match.kills, match.deaths, match.assists].join(' / ')
