@@ -5,6 +5,7 @@ import { rosterLoader, rosterError } from './rosterLoader.ts'
 import type { Board, readLobby } from '../desktop/lobby.cts'
 import type { ExportResult } from '../desktop/diagnostics.cts'
 import type { ElevationComparison } from '../desktop/windows-client.cts'
+import { centerGames } from './teamStats.ts'
 import { parseSaved } from './review.ts'
 import type { checkGame } from '../desktop/live.cts'
 import type { ImportResult } from './import.worker.ts'
@@ -149,6 +150,7 @@ type Link = {
 }
 export function useLobbySync(
   apply: (data: ImportResult, first: boolean) => void,
+  complete: (account: string, id: string, board: Board) => void,
 ) {
   const [link, setLink] = useState<Link | null>(null)
   const [pendingSource, setPendingSource] = useState<
@@ -226,7 +228,10 @@ export function useLobbySync(
         setError(errors.changed)
         return
       }
-      const matches = parseSaved(result.matches)
+      const matches = centerGames(
+        parseSaved(result.matches),
+        result.boards,
+      ).map((game) => game.match)
       setPendingSource(null)
       apply(
         { matches, id: result.id, skipped: result.skipped, truncated: false },
@@ -247,6 +252,7 @@ export function useLobbySync(
             setError(errors[reply.state])
             return
           }
+          if (reply.state === 'ready') complete(result.id, id, reply.board)
           setLink((current) => {
             if (!current || current.loader !== loader) return current
             const boards =

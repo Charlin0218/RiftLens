@@ -109,3 +109,55 @@ test('拒绝数据库降级', (context) => {
   databaseFile.close()
   assert.throws(() => new MatchLibrary(path), /版本过新/)
 })
+
+test('同局摘要不会清空已保存的详情，保留真实零值，账号与不同局次严格隔离', () => {
+  const library = new MatchLibrary(':memory:')
+  const loadout = {
+    items: [3020, null, 0, null, 0, 0, 3340],
+    spell1Id: 4,
+    spell2Id: 14,
+    keystoneId: 8112,
+    secondaryStyleId: 8200,
+  }
+  try {
+    library.save(first, [
+      {
+        ...sample,
+        queueId: 420,
+        killParticipation: 0.62,
+        loadout,
+        visionScore: 21,
+      },
+    ])
+    const sparse = {
+      ...sample,
+      gameId: '1',
+      killParticipation: null,
+      loadout: {
+        ...loadout,
+        items: [null, 3040, 0, null, 0, 0, 3340],
+        spell1Id: null,
+      },
+      visionScore: 0,
+    }
+    library.save(first, [sparse])
+    const saved = library.load(first)[0]
+    assert.equal(saved.killParticipation, 0.62)
+    assert.deepEqual(saved.loadout.items, [3020, 3040, 0, null, 0, 0, 3340])
+    assert.equal(saved.loadout.spell1Id, 4)
+    assert.equal(saved.visionScore, 0)
+    library.save(second, [sparse])
+    assert.equal(library.load(second)[0].killParticipation, null)
+    library.save(first, [{ ...sparse, queueId: 450 }])
+    assert.equal(library.load(first)[0].killParticipation, null)
+    library.save(first, [
+      { ...sample, killParticipation: 0.9 },
+      { ...sample, killParticipation: 0 },
+    ])
+    assert.equal(library.load(first)[0].killParticipation, 0)
+    library.save(first, [{ ...sparse, creation: 99 }])
+    assert.equal(library.load(first)[0].killParticipation, null)
+  } finally {
+    library.close()
+  }
+})

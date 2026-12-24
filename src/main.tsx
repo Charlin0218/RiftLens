@@ -20,7 +20,7 @@ import {
   type SourceBridge,
 } from './sources.ts'
 import { parseSaved, type Match } from './review.ts'
-import { centerGames } from './teamStats.ts'
+import { centerGames, enrichMatch, summarizeBoard } from './teamStats.ts'
 import './style.css'
 import './connections.css'
 
@@ -71,24 +71,38 @@ function App() {
   const [problem, setProblem] = useState('')
   const bridge = window.riftlens
   const game = useGame()
-  const sync = useLobbySync((data, first) => {
-    setSource({ matches: data.matches, id: data.id, kind: '大厅快照' })
-    if (first) {
-      setRevision((value) => value + 1)
-      setInitial(0)
-    }
-    if (first)
-      setMessage(
-        '已读取 ' +
-          data.matches.length +
-          ' 局，最新一局 ' +
-          hero(data.matches[0]) +
-          ' · ' +
-          date(data.matches[0]) +
-          '。本次仅在内存中查看。',
-      )
-    setProblem('')
-  })
+  const sync = useLobbySync(
+    (data, first) => {
+      setSource({ matches: data.matches, id: data.id, kind: '大厅快照' })
+      if (first) {
+        setRevision((value) => value + 1)
+        setInitial(0)
+      }
+      if (first)
+        setMessage(
+          '已读取 ' +
+            data.matches.length +
+            ' 局，最新一局 ' +
+            hero(data.matches[0]) +
+            ' · ' +
+            date(data.matches[0]) +
+            '。本次仅在内存中查看。',
+        )
+      setProblem('')
+    },
+    (account, id, board) => {
+      setSource((current) => {
+        if (current.kind !== '大厅快照' || current.id !== account)
+          return current
+        const matches = current.matches.map((match) =>
+          String(match.gameId) === id
+            ? enrichMatch(match, summarizeBoard(board, match.win))
+            : match,
+        )
+        return { ...current, matches }
+      })
+    },
+  )
   const automation = useAutomation(sync.link?.id, source.matches[0], sync.stop)
   const games = centerGames(
     source.matches,

@@ -130,6 +130,43 @@ function sanitizeMatch(input: unknown) {
   }
 }
 
+type StoredMatch = ReturnType<typeof sanitizeMatch>
+function mergeSummary(previous: StoredMatch | undefined, current: StoredMatch) {
+  if (
+    !previous ||
+    previous.creation !== current.creation ||
+    previous.championId !== current.championId ||
+    previous.durationSec !== current.durationSec ||
+    previous.win !== current.win ||
+    previous.kills !== current.kills ||
+    previous.deaths !== current.deaths ||
+    previous.assists !== current.assists
+  )
+    return current
+  const next: Record<string, unknown> = current
+  const saved: Record<string, unknown> = previous
+  if (
+    next.queueId != null &&
+    saved.queueId != null &&
+    next.queueId !== saved.queueId
+  )
+    return current
+  // Both inputs passed the same whitelist. A partial sync cannot erase a confirmed value.
+  for (const [field, value] of Object.entries(saved)) {
+    if (next[field] == null && value != null) next[field] = value
+  }
+  const loadout = current.loadout
+  const old = previous.loadout
+  if (loadout && old) {
+    loadout.items = loadout.items.map((item, index) => item ?? old.items[index])
+    loadout.keystoneId ??= old.keystoneId
+    loadout.secondaryStyleId ??= old.secondaryStyleId
+    loadout.spell1Id ??= old.spell1Id
+    loadout.spell2Id ??= old.spell2Id
+  }
+  return current
+}
+
 export class MatchLibrary {
   private readonly database: DatabaseSync
 
@@ -198,6 +235,9 @@ export class MatchLibrary {
     assertAccountId(id)
     if (!Array.isArray(matches)) throw new TypeError('对局列表必须是数组')
     this.transaction(() => {
+      const known = new Map(
+        this.load(id).map((match) => [String(match.gameId), match]),
+      )
       const upsert = this.database.prepare(`
         INSERT INTO matches (account_id, game_id, creation, payload)
         VALUES (?, ?, ?, ?)
@@ -205,7 +245,10 @@ export class MatchLibrary {
           creation = excluded.creation, payload = excluded.payload
       `)
       for (const input of matches) {
-        const match = sanitizeMatch(input)
+        const summary = sanitizeMatch(input)
+        const key = String(summary.gameId)
+        const match = mergeSummary(known.get(key), summary)
+        known.set(key, match)
         upsert.run(
           id,
           String(match.gameId),
@@ -226,7 +269,7 @@ export class MatchLibrary {
     })
   }
 
-  load(id: string): unknown[] {
+  load(id: string): StoredMatch[] {
     assertAccountId(id)
     const rows = this.database
       .prepare(
