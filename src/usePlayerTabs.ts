@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import type { Board } from '../desktop/lobby.cts'
 import {
@@ -38,10 +38,16 @@ export function usePlayerTabs(scope: string, isDemo: boolean) {
   const [session, save] = useState(() => initial(scope, isDemo))
   const current = session.scope === scope ? session : initial(scope, isDemo)
   if (current !== session) save(current)
+  // A lookup can finish after a background tab was closed, without changing active.
+  const latest = useRef(current)
+  useLayoutEffect(() => {
+    latest.current = current
+  }, [current])
   const tab =
     current.tabs.find((item) => item.key === current.active) ?? current.tabs[0]
   function open(target: PlayerTab) {
-    const tabs = current.tabs.slice()
+    if (latest.current.scope !== scope) return
+    const tabs = latest.current.tabs.slice()
     if (!tabs.some((item) => item.key === target.key)) {
       if (tabs.length >= 10) release(tabs.splice(1, 1)[0].key)
       tabs.push(target)
@@ -53,6 +59,7 @@ export function usePlayerTabs(scope: string, isDemo: boolean) {
     if (key === 'self') return
     const index = current.tabs.findIndex((item) => item.key === key)
     const tabs = current.tabs.filter((item) => item.key !== key)
+    if (index < 0) return
     if (!isDemo) release(key)
     save({
       scope,

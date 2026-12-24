@@ -18,6 +18,9 @@ export async function verifyPlayerSession(page, app) {
       const other = new Promise((resolve) =>
         app.once('start:test-query', resolve),
       )
+      const pendingSearch = new Promise((resolve) =>
+        app.once('finish:test-search', resolve),
+      )
       const change = { owner: sample.profile }
       app.once('change:test-user', () => {
         change.owner = { puuid: 'other-account' }
@@ -36,6 +39,12 @@ export async function verifyPlayerSession(page, app) {
           tagLine: '123',
         }
         if (method === 'post' && url.endsWith('/summoners/aliases')) {
+          if (data[0].gameName === '队友丙') {
+            await pendingSearch
+            return [
+              { puuid: 'test-ally-3', gameName: '队友丙', tagLine: '321' },
+            ]
+          }
           return [peer, ally].filter(
             (row) =>
               row.gameName === data[0].gameName &&
@@ -45,6 +54,13 @@ export async function verifyPlayerSession(page, app) {
         if (method !== 'get') throw new Error('非预期写入')
         if (url.includes('/summoners/puuid/')) {
           if (url.endsWith('test-ally-1')) return null
+          if (url.endsWith('test-ally-3'))
+            return {
+              puuid: 'test-ally-3',
+              gameName: '队友丙',
+              tagLine: '321',
+              summonerLevel: 37,
+            }
           return {
             ...(url.endsWith('test-ally-6')
               ? peer
@@ -176,7 +192,18 @@ export async function verifyPlayerSession(page, app) {
   await app.evaluate(({ app }) => app.emit('start:test-query'))
   await rows.first().waitFor()
   assert.match(await rows.first().innerText(), /胜利/)
+  await click('对手甲')
+  await rows.nth(19).waitFor()
+  await search('队友丙#321')
+  await page.getByRole('button', { name: '查询中…' }).waitFor()
   await click('关闭 队友乙')
+  await app.evaluate(({ app }) => app.emit('finish:test-search'))
+  await page.locator('.profile-identity h2').getByText('队友丙').waitFor()
+  assert.deepEqual(
+    await page.locator('.player-tab button:first-child').allTextContents(),
+    ['本人', '对手甲', '队友丙'],
+  )
+  await click('关闭 队友丙')
   await rows.nth(19).waitFor()
   await page.locator('.profile-identity h2').getByText('对手甲').waitFor()
   await page.locator('.players-page .match-roster').nth(19).waitFor()
