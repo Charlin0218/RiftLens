@@ -139,6 +139,8 @@ export async function verifyIdentityRefresh(page, app) {
     key = fresh
   }
   for (const [method, state] of [
+    ['ongoing', 'logout'],
+    ['playerHistory', 'logout'],
     ['ongoing', 'denied'],
     ['playerHistory', 'denied'],
     ['ongoing', 'otherRegion'],
@@ -151,20 +153,37 @@ export async function verifyIdentityRefresh(page, app) {
       async ([method, key]) => {
         const bridge = window.riftlens
         let notifications = 0
-        const remove = bridge.onLobbyTick(() => notifications++)
+        let reason
+        const remove = bridge.onLobbyTick((_id, cause) => {
+          notifications++
+          reason = cause
+        })
         await bridge[method](key)
         const oldTag = await bridge.playerTag(key)
         const linked = await bridge.teams('1001')
         remove()
-        return { oldTag, notifications, status: linked.state }
+        return { oldTag, notifications, reason, status: linked.state }
       },
       [method, key],
     )
     assert.deepEqual(
       result,
-      { oldTag: null, notifications: 1, status: 'missing' },
+      {
+        oldTag: null,
+        notifications: 1,
+        reason: { denied: 'denied', otherRegion: 'changed', logout: 'login' }[
+          state
+        ],
+        status: 'missing',
+      },
       method + ' ' + state,
     )
+    const expected = {
+      denied: /客户端拒绝访问/,
+      otherRegion: /账号或大区已改变/,
+      logout: /请登录国服/,
+    }
+    await page.getByText(expected[state]).first().waitFor()
     await page.locator('header .connected').waitFor({ state: 'detached' })
     await app.evaluate(({ app }) => {
       app.ownerState = 'owner'

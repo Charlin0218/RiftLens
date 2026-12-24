@@ -12,7 +12,7 @@ import type { TimelineReply } from '../desktop/timeline-store.cts'
 import type { PlayerWorkspace } from '../desktop/player-workspace.cts'
 import type { AccessLoss, PlayerDirectory } from '../desktop/players.cts'
 import { rosterLoader, rosterError } from './rosterLoader.ts'
-import type { Board, readLobby } from '../desktop/lobby.cts'
+import type { Board, ConnectionLoss, readLobby } from '../desktop/lobby.cts'
 import type { ExportResult } from '../desktop/diagnostics.cts'
 import type { ElevationComparison } from '../desktop/windows-client.cts'
 import { centerGames } from './teamStats.ts'
@@ -79,7 +79,9 @@ export type SourceBridge = ToolBridge & {
   connectLobby: () => Promise<LobbyResult>
   chooseLobbyFolder: () => Promise<LobbyResult | { state: 'cancelled' }>
   refreshLobby: () => Promise<LobbyResult>
-  onLobbyTick: (refresh: (expiredId?: string) => void) => () => void
+  onLobbyTick: (
+    refresh: (expiredId?: string, reason?: ConnectionLoss) => void,
+  ) => () => void
   stopLobby: () => Promise<void>
 }
 
@@ -353,16 +355,20 @@ export function useLobbySync(
       setBusy(false)
     }
   }
-  const onTick = useEffectEvent((expiredId?: string) => {
-    if (!expiredId) return void refresh(false)
-    if (expiredId === link?.id) {
-      stop()
-      setError(errors.changed)
-    }
-  })
+  const onTick = useEffectEvent(
+    (expiredId?: string, reason: ConnectionLoss = 'changed') => {
+      if (!expiredId) return void refresh(false)
+      if (expiredId === link?.id) {
+        stop()
+        setError(errors[reason] ?? errors.changed)
+      }
+    },
+  )
   useEffect(() => {
     if (!link?.id) return
-    return window.riftlens?.onLobbyTick((expiredId) => onTick(expiredId))
+    return window.riftlens?.onLobbyTick((expiredId, reason) =>
+      onTick(expiredId, reason),
+    )
   }, [link?.id])
   return {
     link,

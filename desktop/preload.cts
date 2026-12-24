@@ -1,5 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron'
 
+import type { ConnectionLoss } from './lobby.cjs'
+
 function exposeReview() {
   contextBridge.exposeInMainWorld('riftlens', {
     manageTray: (command: 'status' | boolean) =>
@@ -99,11 +101,14 @@ function exposeReview() {
         ipcRenderer.removeListener('lobby:flow', listener)
       }
     },
-    onLobbyTick: (refresh: (expiredId?: string) => void) => {
+    onLobbyTick: (
+      refresh: (expiredId?: string, reason?: ConnectionLoss) => void,
+    ) => {
       const callback = (
         _event: Electron.IpcRendererEvent,
         expiredId?: string,
-      ) => refresh(expiredId)
+        reason?: ConnectionLoss,
+      ) => refresh(expiredId, reason)
       ipcRenderer.on('lobby:tick', callback)
       return () => {
         ipcRenderer.removeListener('lobby:tick', callback)

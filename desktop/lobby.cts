@@ -28,11 +28,13 @@ function failure(reason: unknown) {
 
 export type Board = NonNullable<ReturnType<typeof scoreboard>>
 
+export type ConnectionLoss = 'login' | 'changed' | LobbyError['issue']
+
 // 任务会把大厅异常转成各自的结果。在转换前同步停止同一连接上的其他授权。
 export function monitorIdentity(
   read: Read,
   selection: Selection,
-  onLoss: (state: 'login' | 'changed' | LobbyError['issue']) => void,
+  onLoss: (state: ConnectionLoss) => void,
 ): Read {
   return async (path) => {
     let raw: unknown
@@ -66,7 +68,7 @@ export function monitorIdentity(
 export function linkedProvider(
   provider: LobbyProvider,
   selection: Selection,
-  onLoss: () => void,
+  onLoss: (state: ConnectionLoss) => void,
 ): LobbyProvider {
   const lifetime = new AbortController()
   return {
@@ -78,10 +80,10 @@ export function linkedProvider(
     createSession(signal) {
       const guard = AbortSignal.any([lifetime.signal, signal])
       const session = provider.createSession(guard)
-      function invalidate() {
+      function invalidate(state: ConnectionLoss) {
         if (guard.aborted) return
         lifetime.abort()
-        onLoss()
+        onLoss(state)
       }
       const read = monitorIdentity(
         session.read.bind(session),
@@ -100,7 +102,7 @@ export function linkedProvider(
               issue !== 'limited' &&
               issue !== 'unavailable'
             )
-              invalidate()
+              invalidate(issue)
             throw reason
           }
         },

@@ -22,6 +22,7 @@ import {
   readLobby,
   readTeams,
   type Board,
+  type ConnectionLoss,
   type LobbySelection,
 } from './lobby.cjs'
 import { checkGame, gameReader } from './live.cjs'
@@ -222,11 +223,12 @@ function registerSources(
     active?.abort()
     active = undefined
   }
-  function stopForChange() {
+  function stopForChange(reason: ConnectionLoss = 'changed') {
     const previous = linkedId
+    if (previous) log.failure('verify', reason)
     stop()
     if (previous && !window.isDestroyed() && !window.webContents.isDestroyed())
-      window.webContents.send('lobby:tick', previous)
+      window.webContents.send('lobby:tick', previous, reason)
   }
   let read: ReturnType<typeof gameReader> | undefined
   function handle(channel: string, action: (input: unknown) => unknown) {
@@ -405,8 +407,8 @@ function registerSources(
           const bound = linkedProvider(
             target,
             { id: result.id, server: result.server, match: result.matches[0] },
-            () => {
-              if (guarded === bound) stopForChange()
+            (reason) => {
+              if (guarded === bound) stopForChange(reason)
             },
           )
           guarded = bound
@@ -509,7 +511,7 @@ function registerSources(
       } else {
         log.failure('detail', result.state)
         if (result.state === 'changed' || result.state === 'login')
-          stopForChange()
+          stopForChange(result.state)
       }
       return result
     })
@@ -538,7 +540,8 @@ function registerSources(
     const current = directory
     const result = await current.roster(selection)
     if (current !== directory) return { state: 'offline' }
-    if (result.state === 'changed' || result.state === 'login') stopForChange()
+    if (result.state === 'changed' || result.state === 'login')
+      stopForChange(result.state)
     else if (result.state !== 'cancelled') {
       current.retain(listedPlayers())
       panel.mirror.roster(
@@ -559,7 +562,8 @@ function registerSources(
     const current = players
     const reply = await query(current, selection)
     if (players !== current) return { state: 'offline' }
-    if (reply.state === 'changed' || reply.state === 'login') stopForChange()
+    if (reply.state === 'changed' || reply.state === 'login')
+      stopForChange(reply.state)
     return reply
   }
   handle('tools:champion', (input) =>
@@ -682,7 +686,8 @@ function registerSources(
     const revision = panel.mirror.revision
     const result = await current.history(selection, key, listedPlayers())
     if (current !== directory) return { state: 'offline' }
-    if (result.state === 'changed' || result.state === 'login') stopForChange()
+    if (result.state === 'changed' || result.state === 'login')
+      stopForChange(result.state)
     else panel.mirror.history(revision, key, result)
     return result
   })
