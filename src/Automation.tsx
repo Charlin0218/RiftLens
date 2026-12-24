@@ -13,6 +13,7 @@ import { Switch, ChampionSelect, Priority } from './AutomationControls.tsx'
 import { ChampionArt } from './ChampionArt.tsx'
 import { heroes } from './champions.ts'
 import { HeroPresets } from './HeroPresets.tsx'
+import { ApplyPresets, QueueSettingsPanel } from './SessionControls.tsx'
 import { LobbyActions } from './LobbyActions.tsx'
 import type { useAutomation } from './useAutomation.ts'
 import './automation.css'
@@ -49,7 +50,9 @@ function PresetSummary({
         <ChampionSelect label="选择预设英雄" value={hero} update={setHero} />
       </div>
       <p>{selected ? describePreset(selected.config) : '未保存预设。'}</p>
-      <small>进入选人阶段时显示预设，符文和技能需在大厅手动应用。</small>
+      <small>
+        选人提醒仅展示预设，自动应用需在「自动英雄配置」里单独授权。
+      </small>
       <div className="actions">
         <button onClick={edit}>管理英雄预设</button>
       </div>
@@ -227,7 +230,7 @@ export function Automation({
   connected: boolean
   connect: () => void
 }) {
-  const { settings, save, error } = automation
+  const { settings, save, error, operations } = automation
   const [tab, setTab] = useState<keyof typeof tabs>('live')
   const [hero, setHero] = useState(103)
   const active = automation.actions.plan
@@ -257,7 +260,9 @@ export function Automation({
           </label>
         )}
         <small>
-          {active
+          {active ||
+          operations.updates.queue?.active ||
+          operations.updates.preset?.active
             ? '本次连接已启用'
             : tab === 'practice'
               ? '本地模拟 · 不会操作游戏客户端'
@@ -289,7 +294,17 @@ export function Automation({
           edit={() => setTab('draft')}
         />
       ) : tab === 'presets' ? (
-        <HeroPresets settings={settings} save={save} initialHero={hero} />
+        <>
+          <ApplyPresets settings={settings} operations={operations} />
+          <fieldset
+            className="preset-area"
+            disabled={
+              operations.updates.preset?.active || operations.pending.preset
+            }
+          >
+            <HeroPresets settings={settings} save={save} initialHero={hero} />
+          </fieldset>
+        </>
       ) : tab === 'practice' ? (
         <Rehearsal key={settings.profile} settings={settings} save={save} />
       ) : (
@@ -339,10 +354,11 @@ export function Automation({
           />
         </div>
       )}
+      {visibleTab === 'live' && <QueueSettingsPanel operations={operations} />}
       <footer>
         {tab === 'presets'
-          ? '预设仅保存在本机，各账号共用。开启选人提醒后可查看预设，符文和技能需在大厅手动应用。'
-          : '方案和英雄预设保存在本机，各账号共用。实际大厅操作需手动启用，断开即停，不会自动排队。'}
+          ? '预设保存在本机，各账号共用。确认后仅对本人锁定的英雄应用，专页空间不足时不会覆盖个人符文页。'
+          : '本机方案各账号共用。大厅操作需单独启用，断开即停。请在场确认客户端状态。'}
       </footer>
     </div>
   )

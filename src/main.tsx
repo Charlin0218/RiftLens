@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 
 import { version } from '../package.json'
 import { date, demo, hero } from './matches.ts'
+import { OperationNotices } from './SessionControls.tsx'
 import { Automation } from './Automation.tsx'
 import { useAutomation, type FlowBridge } from './useAutomation.ts'
 import { Toolkit } from './Toolkit.tsx'
@@ -269,6 +270,7 @@ function App() {
           />
         </label>
       </header>
+      <OperationNotices operations={automation.operations} />
       {automation.actions.plan && (
         <div className="notice live-notice" role="status">
           <b>大厅操作已启用</b>

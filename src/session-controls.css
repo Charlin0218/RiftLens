@@ -1,0 +1,97 @@
+.operation-summary b,
+.operation-summary button {
+  flex-shrink: 0;
+}
+.operation-summary span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.automation .operation-panel {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+  min-width: 0;
+  margin: 12px 0;
+  padding: 12px 16px;
+  border-radius: 10px;
+  border: 1px solid var(--stroke);
+  background: #122130;
+}
+.automation .operation-panel .operation-info {
+  flex: 1 1 235px;
+}
+.operation-info small {
+  display: block;
+  line-height: 1.5;
+}
+.operation-flag {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.operation-panel button.primary {
+  font-weight: 600;
+  font-size: 13px;
+  padding: 8px 14px;
+  margin-left: auto;
+}
+.operation-panel button:disabled {
+  cursor: not-allowed;
+}
+.automation .preset-area {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.automation .preset-area:disabled {
+  opacity: 0.74;
+}
+.queue-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  flex-basis: 100%;
+  border-top: 1px solid var(--stroke);
+  padding-top: 12px;
+}
+.queue-options > label {
+  display: grid;
+  gap: 4px;
+  color: var(--dim);
+  font-size: 12px;
+  flex: auto;
+}
+.queue-options select {
+  font-size: 14px;
+  color: #deebfa;
+  padding: 7px 8px;
+}
+.queue-confirm {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+}
+.queue-confirm label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.queue-confirm input {
+  margin: 0;
+  accent-color: var(--mint);
+  width: 15px;
+  height: 15px;
+}
+@media (max-width: 965px) {
+  .automation .operation-panel {
+    gap: 12px;
+  }
+  .operation-flag {
+    font-size: 13px;
+    gap: 6px;
+  }
+}
