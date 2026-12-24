@@ -1,0 +1,472 @@
+import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+import test from 'node:test'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+
+import ts from 'typescript'
+
+async function compile() {
+  const root = fileURLToPath(new URL('../', import.meta.url))
+  const file = ts.readConfigFile(join(root, 'tsconfig.desktop.json'), ts.sys.readFile)
+  assert.equal(file.error, undefined)
+  const { options, errors } = ts.parseJsonConfigFileContent(file.config, ts.sys, root)
+  assert.equal(options.strict, true)
+  // A private sibling of desktop/ resolves the project's installed packages.
+  const outDir = mkdtempSync(join(root, '.champion-config-'))
+  try {
+    const program = ts.createProgram([join(root, 'desktop/champion-config.cts')], {
+      ...options, outDir, noEmitOnError: true,
+    })
+    const diagnostics = [...errors, ...ts.getPreEmitDiagnostics(program)]
+    assert.equal(diagnostics.length, 0, ts.formatDiagnostics(diagnostics, ts.createCompilerHost(options)))
+    for (const module of ['boxscore', 'history', 'champion-config']) {
+      const source = program.getSourceFile(join(root, 'desktop', module + '.cts'))
+      assert.ok(source)
+      const emitted = program.emit(source)
+      assert.equal(emitted.emitSkipped, false)
+      assert.deepEqual(emitted.diagnostics, [])
+    }
+    return await import(pathToFileURL(join(outDir, 'champion-config.cjs')))
+  } finally {
+    rmSync(outDir, { recursive: true, force: true })
+  }
+}
+const { applyChampionConfig: apply, buildChampionConfigPlan: preview } = await compile()
+const current = '/lol-summoner/v1/current-summoner'
+const phase = '/lol-gameflow/v1/gameflow-phase'
+const flow = '/lol-gameflow/v1/session'
+const draft = '/lol-champ-select/v1/session'
+const mine = '/lol-champ-select/v1/session/my-selection'
+const styles = '/lol-game-data/assets/v1/perkstyles.json'
+const spells = '/lol-game-data/assets/v1/summoner-spells.json'
+const inventory = '/lol-perks/v1/inventory'
+const pages = '/lol-perks/v1/pages'
+const active = '/lol-perks/v1/currentpage'
+const puuid = 'fixture-only'
+const account = createHash('sha256').update(JSON.stringify(['NA1', puuid])).digest('hex')
+const runes = {
+  primaryStyleId: 8000, subStyleId: 8100,
+  selectedPerkIds: [8005, 9111, 9104, 8014, 8139, 8105, 5008, 5008, 5001],
+}
+const pair = { spell1Id: 4, spell2Id: 14 }
+const create = 'createRunePage'
+const update = 'updateRunePage'
+const select = 'selectRunePage'
+const set = 'setSummonerSpells'
+const style = (id, allowed, key, first, second, third) => ({
+  id, allowedSubStyles: [allowed],
+  slots: [
+    { type: 'kKeyStone', perks: [key] },
+    ...[first, second, third].map((perks) => ({ type: 'kMixedRegularSplashable', perks })),
+    ...[[5008, 5005], [5008, 5001], [5001, 5011]].map((perks) => ({ type: 'kStatMod', perks })),
+  ],
+})
+let nextGame = 100
+function fixture({ newPage = false, ...patch } = {}) {
+  const gameId = ++nextGame
+  const signal = new AbortController()
+  const request = {
+    selection: { id: account, server: 'NA1', match: { gameId: '88' } },
+    account, gameId: String(gameId), queueId: 420, phase: 'ChampSelect',
+    position: 'middle', championId: 103,
+    preset: structuredClone({ runes, spells: pair }),
+    enabled: true, authorized: true, runesEnabled: true, spellsEnabled: true,
+    stop: false, manualOverride: false, signal: signal.signal, isActive: () => true,
+    ...(newPage ? {} : { pageId: 19 }), ...patch,
+  }
+  const own = { cellId: 0, assignedPosition: 'MIDDLE', puuid, summonerId: 7, championId: 103 }
+  const pick = { actorCellId: 0, type: 'pick', completed: true, championId: 103 }
+  const userPage = { id: 1, name: '个人页', isEditable: true, isTemporary: false }
+  const dedicated = { ...userPage, id: 19, name: 'RiftLens', primaryStyleId: 8100 }
+  const data = {
+    [current]: { puuid, summonerId: 7, accountId: 8, summonerLevel: 30 },
+    [phase]: 'ChampSelect',
+    [flow]: { phase: 'ChampSelect', gameData: { gameId, queue: { id: 420, gameMode: 'CLASSIC' } } },
+    [draft]: { gameId, queueId: 420, localPlayerCellId: 0, myTeam: [own], actions: [[pick]] },
+    [mine]: { ...own, spell1Id: 7, spell2Id: 4 },
+    [styles]: { schemaVersion: 2, styles: [
+      style(8000, 8100, 8005, [9111], [9104], [8014]),
+      style(8100, 8000, 8112, [8139, 8143], [8137], [8105]),
+    ] },
+    [spells]: [4, 14].map((id) => ({ id, gameModes: ['CLASSIC'], summonerLevel: 7 })),
+    [inventory]: { canAddCustomPage: newPage, customPageCount: 1, ownedPageCount: 2 },
+    [pages]: newPage ? [userPage] : [userPage, dedicated],
+    [active]: userPage,
+  }
+  const calls = []
+  const events = []
+  const hooks = {}
+  const read = async (path) => {
+    events.push(path)
+    assert.ok(Object.hasOwn(data, path), path)
+    await hooks.read?.(path)
+    return structuredClone(data[path])
+  }
+  const write = async (command) => {
+    events.push(command.kind)
+    calls.push(structuredClone(command))
+    if (hooks.write) return hooks.write(command)
+    return commit(command)
+  }
+  function commit(command) {
+    const { kind, pageId, ...fields } = command
+    if (kind === create) {
+      data[pages].push({ ...userPage, ...fields, id: 31 })
+      return { id: 31, ignored: 'sensitive' }
+    }
+    const target = data[pages].find((entry) => entry.id === pageId)
+    if (kind === update) Object.assign(target, fields)
+    else if (kind === select) data[active] = target
+    else if (kind === set) Object.assign(data[mine], fields)
+    else assert.fail('非白名单命令')
+  }
+  return { request, signal, data, own, pick, dedicated, userPage, read, write, commit,
+    hooks, events, calls, kinds: () => calls.map((entry) => entry.kind),
+    run: () => apply(read, write, request) }
+}
+
+test('默认全部关闭，无授权、接管、停止和断连均不读写', async () => {
+  for (const [patch, state] of [
+    [{ enabled: undefined }, 'disabled'], [{ enabled: false }, 'disabled'],
+    [{ authorized: false }, 'denied'], [{ signal: undefined, isActive: undefined }, 'denied'], [{ manualOverride: true }, 'manual'],
+    [{ stop: true }, 'stopped'], [{ isActive: () => false }, 'stopped'],
+    [{ runesEnabled: false, spellsEnabled: false }, 'disabled'],
+  ]) {
+    const mock = fixture(patch)
+    assert.equal((await mock.run()).runes.state, state)
+    assert.deepEqual(mock.events, [])
+  }
+})
+
+test('账号、锁定、局号、阶段、队列、位置、英雄任一缺失或冲突时零写', async () => {
+  for (const change of [
+    (mock) => { mock.data[current].puuid = 'different' },
+    (mock) => { mock.request.account = 'a'.repeat(64) },
+    (mock) => { mock.own.puuid = 'another' },
+    (mock) => { mock.data[draft].myTeam.push(mock.own) },
+    (mock) => { mock.pick.completed = false },
+    (mock) => { delete mock.pick.completed },
+    (mock) => { mock.pick.actorCellId = 1 },
+    (mock) => { mock.pick.championId = 7 },
+    (mock) => { mock.data[phase] = 'Lobby' },
+    (mock) => { mock.data[flow].phase = 'InProgress' },
+    (mock) => { mock.data[flow].gameData.gameId++ },
+    (mock) => { mock.data[draft].gameId++ },
+    (mock) => { delete mock.data[draft].queueId },
+    (mock) => { delete mock.data[flow].gameData.queue.id },
+    (mock) => { mock.data[draft].queueId = 440 },
+    (mock) => { mock.data[flow].gameData.queue.id = 440 },
+    (mock) => { mock.own.assignedPosition = 'TOP' },
+    (mock) => { mock.own.assignedPosition = mock.request.position = '' },
+    (mock) => { mock.own.championId = 7 },
+    (mock) => { mock.request.queueId = 9999 },
+  ]) {
+    const mock = fixture()
+    change(mock)
+    assert.ok(['changed', 'unsupported', 'denied'].includes((await mock.run()).runes.state))
+    assert.deepEqual(mock.kinds(), [])
+    assert.ok(!mock.events.includes(styles))
+  }
+})
+
+test('双开完整预检按实际槽位、碎片、技能模式与等级校验，任一非法零写', async () => {
+  for (const change of [
+    (mock) => { mock.request.preset.runes.subStyleId = 8000 },
+    (mock) => { mock.data[styles].styles[0].allowedSubStyles = [] },
+    (mock) => { mock.data[styles].styles[0].slots[1].type = 'other' },
+    (mock) => { mock.request.preset.runes.selectedPerkIds.splice(1, 2, 9104, 9111) },
+    (mock) => { mock.request.preset.runes.selectedPerkIds[5] = 8143 },
+    (mock) => { mock.request.preset.runes.selectedPerkIds[4] = 8112 },
+    (mock) => { mock.request.preset.runes.selectedPerkIds[8] = 5008 },
+    (mock) => { mock.request.preset.runes.selectedPerkIds[0] = 0 },
+    (mock) => { mock.data[spells][0].gameModes = ['ARAM'] },
+    (mock) => { mock.data[spells][0].summonerLevel = 31 },
+    (mock) => { mock.request.preset.spells.spell1Id = 14 },
+    (mock) => { mock.request.preset.spells.spell2Id = 99 },
+    (mock) => { mock.request.preset.spells.url = '/other' },
+    (mock) => { mock.request.preset.runes.pageId = 1 },
+    (mock) => { mock.request.payload = { method: 'DELETE' } },
+  ]) {
+    const mock = fixture()
+    change(mock)
+    const result = await mock.run()
+    assert.ok([result.runes.state, result.spells.state].includes('invalid'))
+    assert.deepEqual(mock.kinds(), [])
+  }
+})
+
+test('未指定 pageId、同名用户页、非专页或不可编辑页不能覆盖，空位必须明确', async () => {
+  for (const change of [
+    (mock) => { delete mock.request.pageId },
+    (mock) => { mock.request.pageId = 1 },
+    (mock) => { mock.userPage.name = 'RiftLens' },
+    (mock) => { mock.dedicated.isEditable = false },
+    (mock) => { delete mock.dedicated.isEditable },
+    (mock) => { mock.dedicated.isTemporary = true },
+    (mock) => { mock.dedicated.name = '个人页' },
+  ]) {
+    const mock = fixture()
+    mock.data[inventory].canAddCustomPage = true
+    change(mock)
+    assert.equal((await mock.run()).runes.state, 'denied')
+    assert.deepEqual(mock.kinds(), [])
+  }
+  for (const patch of [
+    { canAddCustomPage: false }, { customPageCount: 2 }, { isCustomPageCreationUnlocked: false },
+    { canAddCustomPage: undefined },
+  ]) {
+    const mock = fixture({ newPage: true })
+    Object.assign(mock.data[inventory], patch)
+    assert.ok(['limited', 'unverified'].includes((await mock.run()).runes.state))
+    assert.deepEqual(mock.kinds(), [])
+  }
+})
+
+test('计划只有安全摘要，创建、更新、选页、D/F 四步串行且回读，旧页不变', async () => {
+  const mock = fixture({ newPage: true })
+  const original = structuredClone(mock.userPage)
+  const plan = await preview(mock.read, mock.request)
+  assert.deepEqual(plan.steps, [create, update, select, set])
+  assert.deepEqual(mock.kinds(), [])
+  mock.events.length = 0
+  const result = await mock.run()
+  assert.deepEqual(mock.calls, [
+    { kind: create, name: 'RiftLens', primaryStyleId: 8000 },
+    { kind: update, name: 'RiftLens', pageId: 31, ...runes },
+    { kind: select, pageId: 31 },
+    { kind: set, ...pair },
+  ])
+  assert.deepEqual(mock.userPage, original)
+  assert.deepEqual(mock.data[active].selectedPerkIds, runes.selectedPerkIds)
+  assert.equal(mock.data[active].id, 31)
+  for (const part of [result.runes, result.spells])
+    assert.deepEqual(part, { state: 'ready', applied: true, verification: 'verified' })
+  for (const [index, kind] of plan.steps.entries()) {
+    const offset = mock.events.indexOf(kind)
+    const next = mock.events.indexOf(plan.steps[index + 1])
+    const between = mock.events.slice(offset + 1, next < 0 ? undefined : next)
+    assert.deepEqual(mock.events.slice(offset - 4, offset), [current, phase, flow, draft])
+    assert.deepEqual(between.slice(0, 4), [current, phase, flow, draft])
+    assert.ok(between.includes(kind === set ? mine : active))
+    if (kind !== set) assert.ok(between.includes(pages))
+  }
+  assert.doesNotMatch(JSON.stringify({ plan, result }), new RegExp([account, puuid, 'sensitive', 'gameId', 'url'].join('|')))
+})
+
+test('专页双开 3 写，单项 1 至 2 写，目标已匹配 0 写', async () => {
+  for (const [patch, expected] of [
+    [{}, [update, select, set]], [{ spellsEnabled: false }, [update, select]],
+    [{ runesEnabled: false }, [set]],
+  ]) {
+    const mock = fixture(patch)
+    await mock.run()
+    assert.deepEqual(mock.kinds(), expected)
+  }
+  const mock = fixture()
+  Object.assign(mock.dedicated, runes)
+  Object.assign(mock.data[mine], pair)
+  mock.data[active] = mock.dedicated
+  const result = await mock.run()
+  assert.equal(result.spells.verification, 'unchanged')
+  assert.equal(result.runes.verification, 'unchanged')
+  assert.deepEqual(mock.kinds(), [])
+})
+
+test('异步读取期间撤权、停用、断连、停止和手动接管，迟到读取一律零写', async () => {
+  for (const [change, state] of [
+    [(mock) => { mock.request.authorized = false }, 'denied'],
+    [(mock) => { mock.request.enabled = false }, 'disabled'],
+    [(mock) => { mock.request.runesEnabled = false }, 'changed'],
+    [(mock) => { mock.request.spellsEnabled = false }, 'changed'],
+    [(mock) => { mock.request.stop = true }, 'stopped'],
+    [(mock) => { mock.request.manualOverride = true }, 'manual'],
+    [(mock) => { mock.signal.abort() }, 'stopped'],
+    [(mock) => { mock.connected = false }, 'stopped'],
+  ]) {
+    const mock = fixture()
+    mock.connected = true
+    mock.request.isActive = () => mock.connected
+    const entered = Promise.withResolvers()
+    const release = Promise.withResolvers()
+    let count = 0
+    mock.hooks.read = (path) => {
+      if (path !== draft || ++count !== 4) return
+      entered.resolve()
+      return release.promise
+    }
+    const pending = mock.run()
+    await entered.promise
+    change(mock)
+    release.resolve()
+    assert.equal((await pending).runes.state, state)
+    assert.deepEqual(mock.kinds(), [])
+    assert.equal(mock.events.at(-1), draft)
+  }
+})
+
+test('新建返回后切局、换号、撤销、断线或返回旧 ID 均止于 1 写', async () => {
+  for (const change of [
+    (mock) => { mock.data[draft].gameId++ },
+    (mock) => { mock.data[current].accountId++ },
+    (mock) => { mock.data[phase] = 'InProgress' },
+    (mock) => { mock.pick.completed = false },
+    (mock) => { mock.request.authorized = false },
+    (mock) => { mock.request.manualOverride = true },
+    (mock) => { mock.signal.abort() },
+    (mock) => { mock.connected = false },
+    () => ({ id: 1 }),
+    () => ({ id: '../7' }),
+    () => ({ id: 34 }),
+  ]) {
+    const mock = fixture({ newPage: true })
+    mock.connected = true
+    mock.request.isActive = () => mock.connected
+    mock.hooks.write = async (command) => {
+      const response = mock.commit(command)
+      await Promise.resolve()
+      return change(mock) ?? response
+    }
+    const result = await mock.run()
+    assert.deepEqual(mock.kinds(), [create])
+    assert.equal(result.runes.applied, false)
+    assert.equal(result.runes.verification, 'unverified')
+    assert.equal(result.spells.state, 'stopped')
+  }
+})
+
+test('写前专页内容、选页、D/F 被手动调整或空位消失均零写', async () => {
+  for (const [path, change] of [
+    [pages, (mock) => { mock.dedicated.selectedPerkIds = [9111] }],
+    [active, (mock) => { mock.data[active] = mock.dedicated }],
+    [mine, (mock) => { mock.data[mine].spell1Id = 12 }],
+    [inventory, (mock) => { mock.data[inventory].canAddCustomPage = false }],
+  ]) {
+    const mock = fixture({ newPage: path === inventory })
+    let count = 0
+    mock.hooks.read = (next) => {
+      if (path === next && ++count === 2) change(mock)
+    }
+    assert.equal((await mock.run()).runes.state, path === inventory ? 'limited' : 'manual')
+    assert.deepEqual(mock.kinds(), [])
+  }
+})
+
+test('各步骤写失败只尝试一次，保留分项成功与部分生效，无重试', async () => {
+  const order = [create, update, select, set]
+  for (const [index, fail] of order.entries()) {
+    const mock = fixture({ newPage: true })
+    mock.hooks.write = (command) => {
+      if (command.kind === fail) throw new Error('sensitive')
+      return mock.commit(command)
+    }
+    const result = await mock.run()
+    assert.equal(result.runes.applied, index > 0)
+    assert.equal(result.runes.state, index === 0 ? 'write-failed' : fail === set ? 'ready' : 'partial')
+    assert.equal(result.spells.state, fail === set ? 'write-failed' : 'stopped')
+    assert.equal((fail === set ? result.spells : result.runes).verification, 'write-failed')
+    assert.doesNotMatch(JSON.stringify(result), /sensitive/)
+    assert.equal((await mock.run()).runes.state, 'stopped')
+    assert.deepEqual(mock.kinds(), order.slice(0, index + 1))
+  }
+})
+
+test('更新回读断连、选页 ID 或内容不符、D/F 不符均禁止重试并标明未核实', async () => {
+  for (const fail of ['disconnect', 'id', 'content', 'spells']) {
+    const mock = fixture()
+    mock.hooks.read = (path) => {
+      if (fail === 'disconnect' && path === pages && mock.calls.length) throw new Error('offline')
+      if (path === active && mock.calls.length === 2) {
+        if (fail === 'id') mock.data[active] = mock.userPage
+        if (fail === 'content') mock.data[active] = { ...mock.dedicated, selectedPerkIds: [1] }
+      }
+      if (fail === 'spells' && path === mine && mock.calls.length === 3)
+        Object.assign(mock.data[mine], { spell1Id: 14, spell2Id: 4 })
+    }
+    const result = await mock.run()
+    const failed = fail === 'spells' ? result.spells : result.runes
+    assert.equal(failed.verification, 'unverified')
+    assert.equal(failed.state, ['id', 'content'].includes(fail) ? 'partial' : 'unverified')
+    if (fail === 'spells') assert.equal(result.runes.applied, true)
+    else assert.equal(result.spells.state, 'stopped')
+    await mock.run()
+    assert.deepEqual(mock.kinds(), fail === 'spells' ? [update, select, set] :
+      fail === 'disconnect' ? [update] : [update, select])
+  }
+})
+
+test('并发轮询即使更换回调也只有 3 写，同一局变更英雄和手动调整后不再触发', async () => {
+  const mock = fixture()
+  const results = await Promise.all(Array.from({ length: 10 }, () =>
+    apply((path) => mock.read(path), (command) => mock.write(command), { ...mock.request })))
+  assert.equal(results.filter((result) => result.runes.applied).length, 1)
+  assert.equal(results.filter((result) => result.runes.state === 'stopped').length, 9)
+  mock.request.championId = mock.own.championId = mock.pick.championId = mock.data[mine].championId = 7
+  mock.data[mine].spell1Id = 12
+  assert.equal((await mock.run()).spells.state, 'stopped')
+  assert.deepEqual(mock.kinds(), [update, select, set])
+})
+
+test('停止形成栅栏，并发停止后迟到创建结果不能触发下一步，仅 1 写', async () => {
+  const mock = fixture({ newPage: true })
+  const entered = Promise.withResolvers()
+  const release = Promise.withResolvers()
+  mock.hooks.write = (command) => {
+    entered.resolve(mock.commit(command))
+    return release.promise
+  }
+  const pending = mock.run()
+  const created = await entered.promise
+  const stop = await apply(mock.read, mock.write, { ...mock.request, stop: true })
+  assert.equal(stop.runes.state, 'stopped')
+  release.resolve(created)
+  assert.equal((await pending).runes.state, 'stopped')
+  assert.equal((await mock.run()).runes.state, 'stopped')
+  assert.deepEqual(mock.kinds(), [create])
+  assert.equal(mock.events.at(-1), create)
+})
+
+test('当前个人页已经匹配，无须新建、更新或切换，0 写', async () => {
+  const mock = fixture({ newPage: true })
+  Object.assign(mock.userPage, runes)
+  Object.assign(mock.data[mine], pair)
+  const result = await mock.run()
+  assert.equal(result.runes.verification, 'unchanged')
+  assert.deepEqual(mock.kinds(), [])
+})
+
+test('更新专页期间编辑原选中页，已核实专页更新，止于 1 写', async () => {
+  const mock = fixture()
+  mock.hooks.write = (command) => {
+    mock.commit(command)
+    mock.userPage.lastModified = 123
+  }
+  const result = await mock.run()
+  assert.deepEqual(mock.kinds(), [update])
+  assert.deepEqual(result.runes, { state: 'partial', applied: true, verification: 'verified' })
+  assert.equal(result.spells.state, 'stopped')
+})
+
+test('单独提供 AbortSignal 或 isActive 也能停住迟到回读，仅 1 写', async () => {
+  for (const signalOnly of [true, false]) {
+    const mock = fixture()
+    let connected = true
+    if (signalOnly) delete mock.request.isActive
+    else {
+      delete mock.request.signal
+      mock.request.isActive = () => connected
+    }
+    mock.hooks.read = (path) => {
+      if (mock.calls.length === 1 && path === pages) {
+        connected = false
+        mock.signal.abort()
+      }
+    }
+    const result = await mock.run()
+    assert.equal(result.runes.state, 'stopped')
+    assert.equal(result.runes.verification, 'unverified')
+    assert.deepEqual(mock.kinds(), [update])
+    assert.equal(mock.events.at(-1), pages)
+  }
+})
