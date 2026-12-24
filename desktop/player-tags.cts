@@ -215,6 +215,7 @@ function meetings(selection: Selection, board: Board, resolve: Resolve): Meeting
   const match = selection.match
   check(match && typeof match.gameId === 'string' && /^[1-9]\d{0,19}$/.test(match.gameId) &&
     positive(match.creation, 8640000000000000) && positive(match.championId, 100000), '本人对局无效')
+  check(board?.gameId === match.gameId && board.creation === match.creation, '计分板局号或时间不符')
   check(Array.isArray(board?.members) && board.members.length >= 2 && board.members.length <= 24 &&
     board.members.every((member) => typeof member?.isSelf === 'boolean'), '对局成员无效')
   const owners = board.members.filter((member) => member.isSelf)

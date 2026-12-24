@@ -193,6 +193,8 @@ export function demoBoard(match: Match): Board {
     grubs: 0,
   }
   return {
+    gameId: String(match.gameId),
+    creation: match.creation,
     arena: false,
     hasVerifiedRoster: true,
     members,

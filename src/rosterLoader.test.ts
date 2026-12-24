@@ -26,7 +26,13 @@ function fixture(ids: string[]) {
     resolve(
       reply ?? {
         state: 'ready',
-        board: { arena: false, members: [], hasVerifiedRoster: false },
+        board: {
+          gameId: id,
+          creation: 1,
+          arena: false,
+          members: [],
+          hasVerifiedRoster: false,
+        },
       },
     )
     await nextTurn()

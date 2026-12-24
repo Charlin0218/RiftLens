@@ -39,7 +39,8 @@ function fixture(context) {
   const resolve = (key) => directory.resolve(key, keys)
   const member = (player) => board.members.find((row) => resolve(row.playerKey)?.puuid === player.puuid)
   const record = (store, override = {}) => store.record(
-    { ...selection, match: { ...selection.match, ...override } }, board, resolve,
+    { ...selection, match: { ...selection.match, ...override } },
+    { ...board, gameId: override.gameId ?? board.gameId, creation: override.creation ?? board.creation }, resolve,
   )
   return { selection, board, resolve, keys, directory, member, record, source }
 }
@@ -405,4 +406,13 @@ test('多字节文本按字符限制，拦截目标标识和常见会话信息�
     '/lol-example/v1/example', 'localhost:12345', '标识' + alice.puuid.toUpperCase(),
   ]) assert.throws(() => store.save(selection, alice, { ...note, note: text }))
   assert.deepEqual(store.get(selection, alice), { ...full, encounters: [] })
+})
+
+test('同英雄同 KDA 的不同局号或时间不能产生相遇记录', (context) => {
+  const store = open(context)
+  const { selection, board, resolve } = fixture(context)
+  store.save(selection, alice, note)
+  for (const patch of [{ gameId: '99999' }, { creation: selection.match.creation + 1 }])
+    assert.throws(() => store.record({ ...selection, match: { ...selection.match, ...patch } }, board, resolve), /局号或时间/)
+  assert.deepEqual(store.get(selection, alice).encounters, [])
 })

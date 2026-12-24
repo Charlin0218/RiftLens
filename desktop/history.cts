@@ -393,6 +393,8 @@ export function scoreboard(
     members.filter((member) => member.team === 100).length === 5 &&
     members.filter((member) => member.team === 200).length === 5
   return {
+    gameId: owned.gameId,
+    creation: owned.creation,
     arena,
     members,
     hasVerifiedRoster,
