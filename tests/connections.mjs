@@ -164,14 +164,32 @@ export async function verifyConnections(page, app) {
     .locator('.fact')
     .getByText(/每分钟补刀/)
     .waitFor()
-  delete raw.games.games[0].participants[0].stats.totalMinionsKilled
+  const updatedStats = raw.games.games[0].participants[0].stats
+  delete updatedStats.totalMinionsKilled
+  updatedStats.goldEarned = 9012
   await respond(raw, true)
+  await page
+    .locator('.match-row [title="获得金币 9,012"]')
+    .waitFor({ timeout: 18000 })
   await page
     .locator('.fact')
     .getByText(/每分钟补刀/)
     .waitFor({ timeout: 18000 })
   assert.equal(await button('发育节奏').count(), 1)
-  assert.doesNotMatch(await page.locator('.fact').innerText(), /补刀 —/)
+  assert.match(await page.locator('.fact').innerText(), /每分钟补刀 8\.6/)
+  updatedStats.totalMinionsKilled = 0
+  updatedStats.neutralMinionsKilled = 0
+  updatedStats.goldEarned = 0
+  await respond(raw, true)
+  await page
+    .locator('.match-row [title="获得金币 0"]')
+    .waitFor({ timeout: 18000 })
+  await page
+    .locator('.fact')
+    .getByText(/本局死亡/)
+    .waitFor()
+  await button('发育节奏').click()
+  assert.match(await page.locator('.fact').innerText(), /每分钟补刀 0\.0/)
   assert.equal(await page.getByLabel('英雄筛选').inputValue(), '157')
   await page.getByLabel('英雄筛选').selectOption('0')
   await button('连接与同步').click()
