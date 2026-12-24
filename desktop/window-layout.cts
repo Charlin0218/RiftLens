@@ -9,7 +9,7 @@ import {
 } from 'node:fs'
 import { dirname } from 'node:path'
 
-type WindowKind = 'main' | 'ongoing'
+export type WindowKind = 'main' | 'ongoing'
 
 export interface WindowBounds {
   x: number
@@ -18,14 +18,14 @@ export interface WindowBounds {
   height: number
 }
 
-export interface WorkArea extends WindowBounds {}
+export type WorkArea = WindowBounds
 
 export interface RestoredWindow {
   bounds: WindowBounds
   maximized: boolean
 }
 
-interface SavedWindow extends RestoredWindow {}
+type SavedWindow = RestoredWindow
 
 interface LayoutStore {
   version: 1
@@ -51,8 +51,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-function isFiniteNumber(value: unknown): value is number {
-  return typeof value === 'number' && Number.isFinite(value)
+function isDip(value: unknown): value is number {
+  return (
+    typeof value === 'number' &&
+    Number.isSafeInteger(value) &&
+    Math.abs(value) < 2147483647
+  )
 }
 
 function isWindowKind(value: string): value is WindowKind {
@@ -62,11 +66,11 @@ function isWindowKind(value: string): value is WindowKind {
 function isBounds(value: unknown): value is WindowBounds {
   if (!isRecord(value)) return false
   return (
-    isFiniteNumber(value.x) &&
-    isFiniteNumber(value.y) &&
-    isFiniteNumber(value.width) &&
+    isDip(value.x) &&
+    isDip(value.y) &&
+    isDip(value.width) &&
     value.width > 0 &&
-    isFiniteNumber(value.height) &&
+    isDip(value.height) &&
     value.height > 0
   )
 }
@@ -105,24 +109,31 @@ function validWorkAreas(workAreas: readonly WorkArea[]): WorkArea[] {
   return workAreas.filter((workArea) => isBounds(workArea)).map(cloneBounds)
 }
 
-function intersects(bounds: WindowBounds, workArea: WorkArea): boolean {
-  return (
-    bounds.x < workArea.x + workArea.width &&
-    bounds.x + bounds.width > workArea.x &&
-    bounds.y < workArea.y + workArea.height &&
-    bounds.y + bounds.height > workArea.y
-  )
+function chooseWorkArea(bounds: WindowBounds, workAreas: readonly WorkArea[]) {
+  let best = workAreas[0]
+  let largest = 0
+  for (const area of workAreas) {
+    const width =
+      Math.min(area.x + area.width, bounds.x + bounds.width) -
+      Math.max(area.x, bounds.x)
+    const height =
+      Math.min(area.y + area.height, bounds.y + bounds.height) -
+      Math.max(area.y, bounds.y)
+    if (width > 0 && height > 0 && width * height > largest) {
+      best = area
+      largest = width * height
+    }
+  }
+  return best
 }
 
-function chooseWorkArea(
-  bounds: WindowBounds | null,
+export function fitWindow(
+  kind: WindowKind,
+  bounds: WindowBounds,
   workAreas: readonly WorkArea[],
-): WorkArea {
-  if (bounds) {
-    const matched = workAreas.find((workArea) => intersects(bounds, workArea))
-    if (matched) return matched
-  }
-  return workAreas[0]
+) {
+  const area = chooseWorkArea(bounds, workAreas)
+  return area ? constrainBounds(bounds, area, kind) : bounds
 }
 
 function constrainBounds(
@@ -171,7 +182,11 @@ function readStore(path: string): ReadStoreResult {
   let text: string
   try {
     text = readFileSync(path, 'utf8')
-  } catch {
+  } catch (reason) {
+    console.warn(
+      '无法读取窗口布局',
+      reason instanceof Error ? reason.name : '未知错误',
+    )
     return { status: 'invalid', store: null }
   }
   try {
@@ -179,7 +194,11 @@ function readStore(path: string): ReadStoreResult {
     return isLayoutStore(parsed)
       ? { status: 'valid', store: parsed }
       : { status: 'invalid', store: null }
-  } catch {
+  } catch (reason) {
+    console.warn(
+      '无法解析窗口布局，保留原文件',
+      reason instanceof Error ? reason.name : '未知错误',
+    )
     return { status: 'invalid', store: null }
   }
 }
@@ -228,13 +247,13 @@ export class WindowLayout {
     }
     const result = readStore(this.path)
     const savedWindow = result.store?.windows[kind] ?? null
-    const targetWorkArea = chooseWorkArea(
-      savedWindow?.bounds ?? null,
-      usableWorkAreas.length > 0 ? usableWorkAreas : [primaryWorkArea],
-    )
     const bounds = savedWindow
-      ? constrainBounds(savedWindow.bounds, targetWorkArea, kind)
-      : defaultBounds(kind, targetWorkArea)
+      ? fitWindow(
+          kind,
+          savedWindow.bounds,
+          usableWorkAreas.length > 0 ? usableWorkAreas : [primaryWorkArea],
+        )
+      : defaultBounds(kind, primaryWorkArea)
     return { bounds, maximized: savedWindow?.maximized ?? false }
   }
 

@@ -7,50 +7,13 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { createRequire } from 'node:module'
+import { join } from 'node:path'
 import test from 'node:test'
 
-const projectRoot = '/Users/charlin/orca/projects/Home/RiftLens'
-
-async function loadWindowLayout() {
-  const typescript = createRequire(import.meta.url)('typescript')
-  const outputRoot = mkdtempSync(
-    join(projectRoot, 'release/work-v040/backend/window-layout-'),
-  )
-  const sourcePath = join(projectRoot, 'desktop/window-layout.cts')
-  const compilerOptions = {
-    strict: true,
-    skipLibCheck: true,
-    target: typescript.ScriptTarget.ES2022,
-    module: typescript.ModuleKind.NodeNext,
-    moduleResolution: typescript.ModuleResolutionKind.NodeNext,
-    outDir: outputRoot,
-    rootDir: join(projectRoot, 'desktop'),
-    esModuleInterop: true,
-  }
-  const program = typescript.createProgram([sourcePath], compilerOptions)
-  const diagnostics = typescript.getPreEmitDiagnostics(program)
-  assert.deepEqual(
-    diagnostics,
-    [],
-    diagnostics
-      .map((diagnostic) =>
-        typescript.flattenDiagnosticMessageText(diagnostic.messageText, '\n'),
-      )
-      .join('\n'),
-  )
-  const emitResult = program.emit()
-  assert.equal(emitResult.emitSkipped, false)
-  const modulePath = join(outputRoot, 'window-layout.cjs')
-  const imported = await import(`${modulePath}?${Date.now()}-${Math.random()}`)
-  return { imported, outputRoot }
-}
+import { WindowLayout } from '../desktop-build/window-layout.cjs'
 
 function temporaryPath(context, fileName = 'layout.json') {
-  const directoryPath = mkdtempSync(
-    join(projectRoot, 'release/work-v040/backend/window-layout-data-'),
-  )
+  const directoryPath = mkdtempSync(join(tmpdir(), 'riftlens-window-layout-'))
   context.after(() => rmSync(directoryPath, { recursive: true, force: true }))
   return join(directoryPath, fileName)
 }
@@ -59,10 +22,8 @@ function primaryWorkArea() {
   return { x: 0, y: 0, width: 1920, height: 1080 }
 }
 
-test('默认窗口按主屏居中并分别使用主窗和对局小窗尺寸', async (context) => {
-  const { imported, outputRoot } = await loadWindowLayout()
-  context.after(() => rmSync(outputRoot, { recursive: true, force: true }))
-  const layout = new imported.WindowLayout(temporaryPath(context))
+test('默认窗口按主屏居中并分别使用主窗和对局小窗尺寸', (context) => {
+  const layout = new WindowLayout(temporaryPath(context))
   assert.deepEqual(layout.restore('main', [primaryWorkArea()]), {
     bounds: { x: 335, y: 125, width: 1250, height: 830 },
     maximized: false,
@@ -73,11 +34,9 @@ test('默认窗口按主屏居中并分别使用主窗和对局小窗尺寸', as
   })
 })
 
-test('保存普通尺寸和最大化状态，两个窗口类型互不覆盖', async (context) => {
-  const { imported, outputRoot } = await loadWindowLayout()
-  context.after(() => rmSync(outputRoot, { recursive: true, force: true }))
+test('保存普通尺寸和最大化状态，两个窗口类型互不覆盖', (context) => {
   const path = temporaryPath(context)
-  const layout = new imported.WindowLayout(path)
+  const layout = new WindowLayout(path)
   layout.save('main', { x: -1400, y: 42, width: 1100, height: 700 }, true)
   layout.save('ongoing', { x: 20, y: 30, width: 400, height: 500 }, false)
   assert.deepEqual(
@@ -100,11 +59,9 @@ test('保存普通尺寸和最大化状态，两个窗口类型互不覆盖', as
   assert.deepEqual(stored.windows.ongoing.bounds.width, 400)
 })
 
-test('保留负坐标显示器上的窗口，拔掉该显示器后归位主屏并限制尺寸', async (context) => {
-  const { imported, outputRoot } = await loadWindowLayout()
-  context.after(() => rmSync(outputRoot, { recursive: true, force: true }))
+test('保留负坐标显示器上的窗口，拔掉该显示器后归位主屏并限制尺寸', (context) => {
   const path = temporaryPath(context)
-  const layout = new imported.WindowLayout(path)
+  const layout = new WindowLayout(path)
   layout.save('main', { x: -1800, y: -40, width: 1300, height: 800 }, false)
   assert.deepEqual(
     layout.restore('main', [
@@ -122,11 +79,9 @@ test('保留负坐标显示器上的窗口，拔掉该显示器后归位主屏�
   )
 })
 
-test('小于最小尺寸的工作区按工作区缩减，位置始终在工作区内', async (context) => {
-  const { imported, outputRoot } = await loadWindowLayout()
-  context.after(() => rmSync(outputRoot, { recursive: true, force: true }))
+test('小于最小尺寸的工作区按工作区缩减，位置始终在工作区内', (context) => {
   const path = temporaryPath(context)
-  const layout = new imported.WindowLayout(path)
+  const layout = new WindowLayout(path)
   layout.save('ongoing', { x: 99, y: 99, width: 999, height: 999 }, false)
   assert.deepEqual(
     layout.restore('ongoing', [{ x: -20, y: -30, width: 300, height: 350 }]),
@@ -137,13 +92,11 @@ test('小于最小尺寸的工作区按工作区缩减，位置始终在工作�
   )
 })
 
-test('坏 JSON、坏字段和非有限数据不会覆盖文件，恢复使用默认值', async (context) => {
-  const { imported, outputRoot } = await loadWindowLayout()
-  context.after(() => rmSync(outputRoot, { recursive: true, force: true }))
+test('坏 JSON、坏字段和非有限数据不会覆盖文件，恢复使用默认值', (context) => {
   const path = temporaryPath(context)
   const corrupted = '{"version":1,"windows":{"main":{"bounds":{"x":NaN}}}}'
   writeFileSync(path, corrupted)
-  const layout = new imported.WindowLayout(path)
+  const layout = new WindowLayout(path)
   layout.save('main', { x: 1, y: 2, width: 1000, height: 700 }, false)
   assert.equal(readFileSync(path, 'utf8'), corrupted)
   assert.deepEqual(layout.restore('main', [primaryWorkArea()]), {
@@ -154,9 +107,7 @@ test('坏 JSON、坏字段和非有限数据不会覆盖文件，恢复使用默
   assert.equal(readFileSync(path, 'utf8'), corrupted)
 })
 
-test('未来版本只读不覆盖，旧版本和非法工作区不会抛出或泄露数据', async (context) => {
-  const { imported, outputRoot } = await loadWindowLayout()
-  context.after(() => rmSync(outputRoot, { recursive: true, force: true }))
+test('未来版本只读不覆盖，旧版本和非法工作区不会抛出或泄露数据', (context) => {
   const path = temporaryPath(context)
   const future = JSON.stringify({
     version: 99,
@@ -165,7 +116,7 @@ test('未来版本只读不覆盖，旧版本和非法工作区不会抛出或�
     },
   })
   writeFileSync(path, future)
-  const layout = new imported.WindowLayout(path)
+  const layout = new WindowLayout(path)
   layout.save('ongoing', { x: 10, y: 10, width: 400, height: 500 }, false)
   assert.equal(readFileSync(path, 'utf8'), future)
   assert.deepEqual(
@@ -180,11 +131,9 @@ test('未来版本只读不覆盖，旧版本和非法工作区不会抛出或�
   )
 })
 
-test('非法类型和空路径不写入临时文件', async (context) => {
-  const { imported, outputRoot } = await loadWindowLayout()
-  context.after(() => rmSync(outputRoot, { recursive: true, force: true }))
+test('非法类型和空路径不写入临时文件', (context) => {
   const path = temporaryPath(context)
-  const layout = new imported.WindowLayout(path)
+  const layout = new WindowLayout(path)
   assert.throws(
     () => layout.restore('other', [primaryWorkArea()]),
     /kind|窗口类型/,
@@ -195,5 +144,17 @@ test('非法类型和空路径不写入临时文件', async (context) => {
   )
   layout.save('main', { x: 0, y: 0, width: 0, height: 1 }, false)
   assert.equal(existsSync(path), false)
-  assert.equal(dirname(path).startsWith(projectRoot), true)
+  assert.throws(() => new WindowLayout('  '), /路径/)
+})
+
+test('双屏交界按窗口可见面积选择显示器，主屏仅露出一条边不能抢占归属', (context) => {
+  const layout = new WindowLayout(temporaryPath(context))
+  layout.save('ongoing', { x: 1918, y: 70, width: 400, height: 500 }, false)
+  assert.deepEqual(
+    layout.restore('ongoing', [
+      primaryWorkArea(),
+      { x: 1920, y: 0, width: 1280, height: 720 },
+    ]).bounds,
+    { x: 1920, y: 70, width: 400, height: 500 },
+  )
 })
