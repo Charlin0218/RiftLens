@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { app, BrowserWindow, dialog, ipcMain, Menu } from 'electron'
 
 import { createHasagiProvider } from './hasagi.cjs'
+import { OngoingWindow } from './ongoing-window.cjs'
 import { SessionOperations } from './session-operations.cjs'
 import { operationQuestion } from './operation-question.cjs'
 import { ToolSession } from './tool-session.cjs'
@@ -34,6 +35,7 @@ function registerSources(
   window: BrowserWindow,
   log: Diagnostics,
   createProvider: LobbyProviderFactory,
+  panel: OngoingWindow,
 ) {
   let active: AbortController | undefined
   let linkedId: string | undefined
@@ -47,6 +49,7 @@ function registerSources(
   function createDirectory() {
     return new PlayerDirectory((key, reason) => {
       players.forget(key)
+      panel.mirror.revoke(key)
       if (
         linkedId &&
         !window.isDestroyed() &&
@@ -187,6 +190,7 @@ function registerSources(
     clearFlash()
   }
   function stop() {
+    panel.stop()
     operations.close()
     stopActions()
     stopReminders()
@@ -224,6 +228,7 @@ function registerSources(
       return action(input)
     })
   }
+  handle('panel:manage', (action) => panel.command(action, !!linkedId))
   handle('diagnostics:export', () =>
     saveReport(log, app.getVersion(), async () => {
       const stamp = new Date().toISOString().replace(/[:.]/g, '-')
@@ -410,6 +415,7 @@ function registerSources(
         directory.retain(listedPlayers())
       }
       if (result.state === 'ready' && !linkedId) {
+        panel.connected()
         linkedId = result.id
         interval = setInterval(() => {
           if (!window.isDestroyed()) window.webContents.send('lobby:tick')
@@ -494,7 +500,13 @@ function registerSources(
     const result = await current.roster(selection)
     if (current !== directory) return { state: 'offline' }
     if (result.state === 'changed' || result.state === 'login') stopForChange()
-    else if (result.state !== 'cancelled') current.retain(listedPlayers())
+    else if (result.state !== 'cancelled') {
+      current.retain(listedPlayers())
+      panel.mirror.roster(
+        result,
+        Array.from(recent.values(), (entry) => entry.match),
+      )
+    }
     return result
   })
   async function playerRequest<Result extends { state: string }>(
@@ -628,10 +640,11 @@ function registerSources(
     const selection = recent.values().next().value
     if (!selection || selection.id !== linkedId) return { state: 'offline' }
     const current = directory
+    const revision = panel.mirror.revision
     const result = await current.history(selection, key, listedPlayers())
     if (current !== directory) return { state: 'offline' }
     if (result.state === 'changed' || result.state === 'login') stopForChange()
-
+    else panel.mirror.history(revision, key, result)
     return result
   })
   handle('lobby:start', () => sync(true))
@@ -742,7 +755,8 @@ function launch() {
       const mainWindow = createWindow(layout, 'main')
       const diagnostics = new Diagnostics()
       registerLibrary(mainWindow, diagnostics)
-      registerSources(mainWindow, diagnostics, createHasagiProvider)
+      const panel = new OngoingWindow(mainWindow, layout)
+      registerSources(mainWindow, diagnostics, createHasagiProvider, panel)
       ipcMain.handle('review:focus', (event, input) => {
         if (event.senderFrame !== mainWindow.webContents.mainFrame)
           throw new Error('非法窗口')

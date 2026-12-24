@@ -58,6 +58,7 @@ export function createWindow(layout: WindowLayout, kind: WindowKind) {
   screen.on('display-metrics-changed', relocate)
   window.on('unmaximize', relocate)
   window.on('restore', relocate)
+  window.on('leave-full-screen', relocate)
   window.on('close', () => {
     if (window.isDestroyed()) return
     try {
