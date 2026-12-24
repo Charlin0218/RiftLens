@@ -40,4 +40,17 @@ function championArt() {
   }
 }
 
-export default defineConfig({ plugins: [championArt()] })
+export default defineConfig({
+  plugins: [championArt()],
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('/node_modules/zod/')) return 'validation'
+          if (/\/node_modules\/(react|react-dom|scheduler)\//.test(id))
+            return 'react'
+        },
+      },
+    },
+  },
+})

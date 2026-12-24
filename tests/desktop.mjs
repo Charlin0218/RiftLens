@@ -16,6 +16,7 @@ import { verifyLongList, verifyMatchCenter } from './match-center.mjs'
 import { verifyPanels } from './panels.mjs'
 import { verifyPlayers } from './players.mjs'
 import { verifyRosters } from './rosters.mjs'
+import { verifyTimelineIPC } from './timeline-ipc.mjs'
 
 async function withWindow(directory, verify) {
   const app = await _electron.launch({
@@ -172,6 +173,7 @@ async function verifyDesktop() {
     await withWindow(directory, verifyRosters)
     await withWindow(directory, verifyPlayers)
     await withWindow(directory, verifyPanels)
+    await withWindow(directory, verifyTimelineIPC)
     await withWindow(directory, checkAutomation)
     await withWindow(directory, checkActions)
     await withWindow(directory, checkFolder)
