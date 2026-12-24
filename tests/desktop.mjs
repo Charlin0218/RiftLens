@@ -15,6 +15,7 @@ import { checkFolder } from './folder.mjs'
 import { verifyLongList, verifyMatchCenter } from './match-center.mjs'
 import { verifyPanels } from './panels.mjs'
 import { verifyPlayers } from './players.mjs'
+import { verifyPlayerPage } from './player-page.mjs'
 import { verifyRosters } from './rosters.mjs'
 import { verifyTimelineIPC } from './timeline-ipc.mjs'
 
@@ -172,6 +173,7 @@ async function verifyDesktop() {
     await withWindow(directory, verifyLongList)
     await withWindow(directory, verifyRosters)
     await withWindow(directory, verifyPlayers)
+    await withWindow(directory, verifyPlayerPage)
     await withWindow(directory, verifyPanels)
     await withWindow(directory, verifyTimelineIPC)
     await withWindow(directory, checkAutomation)
