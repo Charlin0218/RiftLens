@@ -41,7 +41,7 @@ async function checkBoard(page, row) {
   )
   const winners = board.locator(won ? '.allies' : '.opponents')
   assert.equal(await winners.locator('.mvp-badge').innerText(), '★ MVP')
-  assert.equal(await row.locator('.mvp-mini').count(), 0)
+  assert.equal(await row.locator('..').locator('.mvp-mini').count(), 0)
 }
 
 async function checkAnimation(page, isNew) {
@@ -148,6 +148,14 @@ export async function verifyMatchCenter(page) {
         .length,
   )
   assert.ok(visible >= 5)
+  const common = page.locator('.match-common button b')
+  assert.equal(await common.count(), 3)
+  assert.ok(
+    await common.evaluateAll((names) =>
+      names.every((name) => name.scrollWidth <= name.clientWidth),
+    ),
+    '常用英雄不应截断两个字的英雄名',
+  )
   await page.setViewportSize({ width: 1234, height: 790 })
   assert.ok(
     await rows
