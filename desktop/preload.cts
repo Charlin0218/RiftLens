@@ -2,6 +2,8 @@ import { contextBridge, ipcRenderer } from 'electron'
 
 function exposeReview() {
   contextBridge.exposeInMainWorld('riftlens', {
+    manageTray: (command: 'status' | boolean) =>
+      ipcRenderer.invoke('tray:manage', command),
     exportDiagnostics: () => ipcRenderer.invoke('diagnostics:export'),
     status: () => ipcRenderer.invoke('game:status'),
     teams: (gameId: string) => ipcRenderer.invoke('lobby:teams', gameId),

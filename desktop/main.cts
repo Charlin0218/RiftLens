@@ -30,6 +30,7 @@ import { startActions } from './execute.cjs'
 import { Diagnostics, saveReport } from './diagnostics.cjs'
 import { createWindow } from './window-host.cjs'
 import { WindowLayout } from './window-layout.cjs'
+import { registerTray } from './tray-host.cjs'
 
 function registerSources(
   window: BrowserWindow,
@@ -662,6 +663,7 @@ function registerSources(
     operations.close()
   })
   window.webContents.on('did-navigate', stop)
+  return stop
 }
 
 async function chooseFocus(input: unknown) {
@@ -760,7 +762,13 @@ function launch() {
       const diagnostics = new Diagnostics()
       registerLibrary(mainWindow, diagnostics)
       const panel = new OngoingWindow(mainWindow, layout)
-      registerSources(mainWindow, diagnostics, createHasagiProvider, panel)
+      const stop = registerSources(
+        mainWindow,
+        diagnostics,
+        createHasagiProvider,
+        panel,
+      )
+      registerTray(mainWindow, stop)
       ipcMain.handle('review:focus', (event, input) => {
         if (event.senderFrame !== mainWindow.webContents.mainFrame)
           throw new Error('非法窗口')
@@ -768,10 +776,6 @@ function launch() {
           diagnostics.failure('ai', 'failed', reason)
           throw new Error('复盘请求失败，请检查模型服务。')
         })
-      })
-      app.on('second-instance', () => {
-        mainWindow.restore()
-        mainWindow.focus()
       })
       return mainWindow.loadFile(join(__dirname, '../dist/index.html'))
     })

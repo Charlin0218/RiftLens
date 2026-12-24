@@ -6,6 +6,7 @@ import type { OperationNotice } from '../desktop/session-operations.cts'
 import type { PresetPlan } from '../desktop/preset-plan.cts'
 import type { QueueSettings } from '../desktop/queue-flow.cts'
 import type { ToolSession } from '../desktop/tool-session.cts'
+import type { TrayState } from '../desktop/tray-host.cts'
 import type { ToolAction } from '../desktop/tool-actions.cts'
 import type { TimelineReply } from '../desktop/timeline-store.cts'
 import type { PlayerWorkspace } from '../desktop/player-workspace.cts'
@@ -45,6 +46,7 @@ export type ToolBridge = {
   ) => ReturnType<ToolSession['act']>
 }
 export type SourceBridge = ToolBridge & {
+  manageTray: (command: 'status' | boolean) => Promise<TrayState>
   managePanel: (action: PanelCommand) => Promise<PanelStatus>
   onPanelStatus: (receive: (status: PanelStatus) => void) => () => void
   onTagsChanged: (receive: () => void) => () => void
