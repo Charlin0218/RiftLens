@@ -51,7 +51,13 @@ export function Portrait({ id }: { id: number | null }) {
 
 const labels = { items: '装备', spells: '召唤师技能', runes: '符文' }
 
-function Icon({ kind, id }: { kind: keyof typeof icons; id: number | null }) {
+export function Icon({
+  kind,
+  id,
+}: {
+  kind: keyof typeof icons
+  id: number | null
+}) {
   const group: Record<string, (string | number)[]> = icons[kind]
   const entry = id ? group[id] : null
   if (!entry) {
