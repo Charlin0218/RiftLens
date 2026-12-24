@@ -75,8 +75,12 @@ function mergeLoadout(
   if (!summary || !detail) return detail ?? summary
   return {
     items: detail.items.map((item, index) => item ?? summary.items[index]),
-    spell1Id: detail.spell1Id ?? summary.spell1Id,
-    spell2Id: detail.spell2Id ?? summary.spell2Id,
+    spell1Id:
+      detail.spell1Id ??
+      (summary.spell1Id === detail.spell2Id ? null : summary.spell1Id),
+    spell2Id:
+      detail.spell2Id ??
+      (summary.spell2Id === detail.spell1Id ? null : summary.spell2Id),
     keystoneId: detail.keystoneId ?? summary.keystoneId,
     secondaryStyleId: detail.secondaryStyleId ?? summary.secondaryStyleId,
   }
@@ -110,6 +114,38 @@ export function centerGames(matches: Match[], boards?: Record<string, Board>) {
     const snapshot = boards?.[id]
     const board = snapshot ? summarizeBoard(snapshot, match.win) : null
     return { id, board, match: enrichMatch(match, board) }
+  })
+}
+
+// Retain only personal statistics for the same verified lobby session.
+export function refreshMatches(previous: Match[], incoming: Match[]): Match[] {
+  const known = new Map(previous.map((match) => [String(match.gameId), match]))
+  return incoming.map((match) => {
+    const old = known.get(String(match.gameId))
+    if (
+      !old ||
+      old.creation !== match.creation ||
+      old.durationSec !== match.durationSec ||
+      old.championId !== match.championId ||
+      old.win !== match.win ||
+      old.kills !== match.kills ||
+      old.deaths !== match.deaths ||
+      old.assists !== match.assists ||
+      old.queueId !== match.queueId
+    )
+      return match
+    return {
+      ...match,
+      cs: match.cs ?? old.cs,
+      level: match.level ?? old.level,
+      goldEarned: match.goldEarned ?? old.goldEarned,
+      visionScore: match.visionScore ?? old.visionScore,
+      damageDealt: match.damageDealt ?? old.damageDealt,
+      damageTaken: match.damageTaken ?? old.damageTaken,
+      damageToTowers: match.damageToTowers ?? old.damageToTowers,
+      killParticipation: match.killParticipation ?? old.killParticipation,
+      loadout: mergeLoadout(old.loadout, match.loadout),
+    }
   })
 }
 

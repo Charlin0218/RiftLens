@@ -218,6 +218,12 @@ function HistoryDialog({
   )
   if (player.queueId != null)
     modes.set(String(player.queueId), mode({ queueId: player.queueId }))
+  if (filter && !modes.has(filter))
+    modes.set(
+      filter,
+      mode({ queueId: filter === 'unknown' ? null : Number(filter) }) +
+        ' · 0 局',
+    )
   const shown = matches.filter(
     (match) => !filter || String(match.queueId ?? 'unknown') === filter,
   )

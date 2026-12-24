@@ -20,7 +20,12 @@ import {
   type SourceBridge,
 } from './sources.ts'
 import { parseSaved, type Match } from './review.ts'
-import { centerGames, enrichMatch, summarizeBoard } from './teamStats.ts'
+import {
+  centerGames,
+  enrichMatch,
+  refreshMatches,
+  summarizeBoard,
+} from './teamStats.ts'
 import './style.css'
 import './connections.css'
 
@@ -73,7 +78,14 @@ function App() {
   const game = useGame()
   const sync = useLobbySync(
     (data, first) => {
-      setSource({ matches: data.matches, id: data.id, kind: '大厅快照' })
+      setSource((current) => ({
+        matches:
+          !first && current.kind === '大厅快照' && current.id === data.id
+            ? refreshMatches(current.matches, data.matches)
+            : data.matches,
+        id: data.id,
+        kind: '大厅快照',
+      }))
       if (first) {
         setRevision((value) => value + 1)
         setInitial(0)

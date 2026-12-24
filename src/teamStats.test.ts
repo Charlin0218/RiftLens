@@ -8,6 +8,7 @@ import {
   enrichMatch,
   fraction,
   recentSummary,
+  refreshMatches,
   summarizeBoard,
 } from './teamStats.ts'
 
@@ -93,4 +94,36 @@ test('场均补刀只统计有效局，参团样本数独立计算', () => {
   assert.equal(result.averageCs, 106)
   assert.equal(result.participationCount, 2)
   assert.equal(recentSummary([]).averageCs, null)
+})
+
+test('同会话过期重载保留已核对的本人详情，局次变化不补值，技能冲突不拼接', () => {
+  const [match] = demo()
+  const board = demoBoard(match)
+  const original = enrichMatch(match, summarizeBoard(board, match.win))
+  const sparse = {
+    ...match,
+    killParticipation: null,
+    visionScore: 0,
+    loadout: {
+      ...original.loadout!,
+      spell1Id: original.loadout!.spell2Id,
+      spell2Id: null,
+    },
+  }
+  const [merged] = refreshMatches([original], [sparse])
+  assert.equal(merged.killParticipation, 20 / Math.round(20 / 0.68))
+  assert.equal(merged.visionScore, 0)
+  assert.equal(merged.loadout!.spell2Id, null)
+  for (const patch of [
+    { queueId: 450 },
+    { creation: 0 },
+    { kills: 99 },
+    { durationSec: 100 },
+  ])
+    assert.equal(
+      refreshMatches([original], [{ ...sparse, ...patch }])[0]
+        .killParticipation,
+      null,
+    )
+  assert.deepEqual(refreshMatches([original], []), [])
 })
