@@ -3,12 +3,28 @@ import { z } from 'zod'
 import type { ConfigCommand } from './champion-config.cjs'
 
 export type ToolCommand =
+  | {
+      kind: 'prepareReplay'
+      gameId: string
+      gameVersion: string
+      gameType: string
+      queueId: number
+      gameEnd: number
+    }
   | { kind: 'watchReplay' | 'downloadReplay'; gameId: string }
   | { kind: 'setBackground'; skinId: number }
 
 export type ClientCommand = ConfigCommand | ToolCommand
 const id = z.int().positive()
 const commandSchema = z.discriminatedUnion('kind', [
+  z.strictObject({
+    kind: z.literal('prepareReplay'),
+    gameId: z.string().regex(/^[1-9]\d{0,19}$/),
+    gameVersion: z.string().regex(/^\d{1,3}(?:\.\d{1,7}){1,3}$/),
+    gameType: z.string().regex(/^[A-Z_]{1,40}$/),
+    queueId: z.int().nonnegative(),
+    gameEnd: id,
+  }),
   z.strictObject({
     kind: z.enum(['watchReplay', 'downloadReplay']),
     gameId: z.string().regex(/^[1-9]\d{0,19}$/),
@@ -41,6 +57,14 @@ export function clientRequest(input: ClientCommand) {
   if (!result.success) throw new Error('大厅操作参数不合法')
   const command = result.data
   switch (command.kind) {
+    case 'prepareReplay': {
+      const { gameVersion, gameType, queueId, gameEnd } = command
+      return {
+        method: 'post',
+        url: '/lol-replays/v2/metadata/' + command.gameId + '/create',
+        data: { gameVersion, gameType, queueId, gameEnd },
+      }
+    }
     case 'watchReplay':
     case 'downloadReplay':
       return {

@@ -108,6 +108,52 @@ async function withAccount<Result>(
   }
 }
 
+export async function currentBackground(read: Read, selection: Selection) {
+  return withAccount<Failure | { state: 'ready'; skinId: number }>(read, selection, async self => {
+    const currentProfile = row(await read(current + '/summoner-profile'))
+    const blocked = conflict(currentProfile, self, selection.server)
+    if (blocked) return blocked
+    const skinId = currentProfile.backgroundSkinId
+    return typeof skinId === 'number' && Number.isSafeInteger(skinId) && skinId >= 0
+      ? { state: 'ready', skinId } : { state: 'unsupported' }
+  })
+}
+
+type IndexPlan = {
+  state: 'ready'
+  command: Extract<import('./client-commands.cjs').ToolCommand, { kind: 'prepareReplay' }>
+}
+
+// Prepare metadata only on an explicit request, for a known compatible game with no index.
+export async function replayIndexPlan(read: Read, selection: Selection) {
+  const { match, server } = selection
+  const gameId = identifier(match.gameId)
+  if (!gameId || gameId !== match.gameId) return { state: 'invalid' } as const
+  return withAccount<IndexPlan | Failure>(read, selection, async self => {
+    const game = row(await read('/lol-match-history/v1/games/' + gameId))
+    const blocked = verifyGame(game, self, match, server)
+    if (blocked) return blocked
+    const config = row(await read('/lol-replays/v1/configuration'))
+    const unavailable = conflict(config, self, server)
+    if (unavailable) return unavailable
+    const summary = replaySummary('download', game, config, null)
+    const { queueId, gameType } = game
+    const gameEnd = match.creation + match.durationSec * 1000
+    if (summary.state !== 'ready' || !summary.canDownload || !summary.gameVersion ||
+      typeof queueId !== 'number' || !Number.isSafeInteger(queueId) || queueId < 0 ||
+      typeof gameType !== 'string' || !/^[A-Z_]{1,40}$/.test(gameType) ||
+      !Number.isSafeInteger(gameEnd) || gameEnd <= 0) return { state: 'unsupported' }
+    const path = '/lol-replays/v1/metadata/' + gameId
+    try {
+      if (await read(path) != null) return { state: 'invalid' }
+    } catch (reason) {
+      if (!(reason instanceof LobbyError && reason.issue === 'missing')) throw reason
+    }
+    return { state: 'ready', command: { kind: 'prepareReplay', gameId,
+      gameVersion: summary.gameVersion, gameType, queueId, gameEnd } }
+  })
+}
+
 function verifyGame(game: Row, self: Player, match: Selection['match'], server: string): Failure | null {
   const blocked = conflict(game, self, server)
   if (blocked) return blocked
