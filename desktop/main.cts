@@ -9,6 +9,7 @@ import { ToolSession } from './tool-session.cjs'
 import { TimelineStore, type TimelineReply } from './timeline-store.cjs'
 import { PlayerWorkspace } from './player-workspace.cjs'
 import { PlayerDirectory } from './players.cjs'
+import { TagSession } from './tag-session.cjs'
 import { sameMatch } from './history.cjs'
 import {
   waitForLobby,
@@ -39,6 +40,7 @@ function registerSources(
   const boards = new Map<string, { board: Board; until: number }>()
   function remember(gameId: string, board: Board) {
     boards.set(gameId, { board, until: Date.now() + 600000 })
+    tags?.record(board)
   }
   const timelines = new TimelineStore()
   function createDirectory() {
@@ -96,6 +98,24 @@ function registerSources(
   }
   let tools = createTools()
   let players = new PlayerWorkspace(directory, listedPlayers)
+  let tags: TagSession | undefined
+  function createTags() {
+    return new TagSession(
+      join(app.getPath('userData'), 'player-tags.sqlite'),
+      () => {
+        const selection = recent.values().next().value
+        return selection &&
+          selection.id === linkedId &&
+          selection.connection === connection
+          ? selection
+          : undefined
+      },
+      directory,
+      listedPlayers,
+      () => Array.from(boards.values(), (entry) => entry.board),
+    )
+  }
+  tags = createTags()
   function listedPlayers(): Set<string> {
     const allowed = players.publicKeys()
     for (const key of tools.keys()) allowed.add(key)
@@ -164,11 +184,13 @@ function registerSources(
     for (const pending of details.values()) pending.controller.abort()
     details.clear()
     tools.close()
+    tags?.close()
     players.close()
     directory.close()
     directory = createDirectory()
     tools = createTools()
     players = new PlayerWorkspace(directory, listedPlayers)
+    tags = createTags()
     active?.abort()
     active = undefined
   }
@@ -520,6 +542,37 @@ function registerSources(
       players.forget(key)
       directory.retain(listedPlayers())
     }
+  })
+  handle('tags:get', (key) =>
+    typeof key === 'string' ? (tags?.get(key) ?? null) : null,
+  )
+  handle('tags:lookup', (keys) =>
+    Array.isArray(keys) &&
+    keys.length <= 100 &&
+    keys.every((key) => typeof key === 'string')
+      ? (tags?.lookup(keys) ?? keys.map(() => null))
+      : [],
+  )
+  handle('tags:save', (input) =>
+    Array.isArray(input) && input.length === 2 && typeof input[0] === 'string'
+      ? (tags?.save(input[0], input[1] as never) ?? null)
+      : null,
+  )
+  handle('tags:remove', (key) =>
+    typeof key === 'string' ? (tags?.remove(key) ?? false) : false,
+  )
+  handle('tags:clear', async () => {
+    if (!tags || window.isDestroyed()) return 0
+    const decision = await dialog.showMessageBox(window, {
+      type: 'warning',
+      title: '清除玩家标记',
+      message: '清除当前账号的本地玩家标记和相遇记录？',
+      buttons: ['取消', '清除'],
+      defaultId: 0,
+      cancelId: 0,
+      noLink: true,
+    })
+    return decision.response === 1 ? tags.clear() : 0
   })
   handle('lobby:player', async (key) => {
     const selection = recent.values().next().value

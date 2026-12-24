@@ -37,6 +37,12 @@ function exposeReview() {
       ipcRenderer.invoke('players:detail', [key, page, id, timeline]),
     closePlayer: (key: string) => ipcRenderer.invoke('players:close', key),
     playerHistory: (key: string) => ipcRenderer.invoke('lobby:player', key),
+    playerTag: (key: string) => ipcRenderer.invoke('tags:get', key),
+    playerTags: (keys: string[]) => ipcRenderer.invoke('tags:lookup', keys),
+    savePlayerTag: (key: string, input: unknown) =>
+      ipcRenderer.invoke('tags:save', [key, input]),
+    removePlayerTag: (key: string) => ipcRenderer.invoke('tags:remove', key),
+    clearPlayerTags: () => ipcRenderer.invoke('tags:clear'),
     ongoing: () => ipcRenderer.invoke('lobby:ongoing'),
     connectLobby: () => ipcRenderer.invoke('lobby:start'),
     chooseLobbyFolder: () => ipcRenderer.invoke('lobby:folder'),

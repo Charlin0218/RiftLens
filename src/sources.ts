@@ -38,6 +38,11 @@ export type ToolBridge = {
   ) => ReturnType<ToolSession['act']>
 }
 export type SourceBridge = ToolBridge & {
+  playerTag: (key: string) => Promise<unknown>
+  playerTags: (keys: string[]) => Promise<unknown[]>
+  savePlayerTag: (key: string, input: unknown) => Promise<unknown>
+  removePlayerTag: (key: string) => Promise<boolean>
+  clearPlayerTags: () => Promise<number>
   onPlayerRevoked: (
     receive: (key: string, reason: AccessLoss) => void,
   ) => () => void
