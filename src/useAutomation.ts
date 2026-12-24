@@ -11,6 +11,7 @@ import {
   type Settings,
 } from './automation.ts'
 import { heroes } from './champions.ts'
+import { restorePreferences } from './preferenceBackup.ts'
 import type { Match } from './review.ts'
 import { useOperations } from './useOperations.ts'
 import { useActions, type ActionBridge } from './useActions.ts'
@@ -102,6 +103,10 @@ export function useAutomation(
       })
     }
   }
+  function restore(next: Settings) {
+    const confirmed = restorePreferences(localStorage, settings, next)
+    setPreferences({ settings: confirmed, error: '' })
+  }
   const onInvalid = useEffectEvent(() => {
     stop()
     setWarning('登录状态已变更或连接被拒绝，已停止同步和提醒，请重新连接。')
@@ -155,6 +160,7 @@ export function useAutomation(
     operations,
     actions,
     settings,
+    restore,
     save,
     error,
     warning,

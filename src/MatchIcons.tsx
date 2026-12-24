@@ -6,7 +6,7 @@ import {
 } from 'react'
 
 import { heroes } from './champions.ts'
-import icons from './loadout.json'
+import icons from './loadout.json' with { type: 'json' }
 import { mvpExplanation } from './mvp.ts'
 import portraits from './portraits.json'
 import type { Loadout } from './review.ts'
