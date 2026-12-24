@@ -321,7 +321,10 @@ export type Selection = Pick<History, 'id' | 'server'> & {
   match: History['matches'][number]
 }
 
-export function matchesAccount(self: Self, selection: Selection) {
+export function matchesAccount(
+  self: Self,
+  selection: Pick<Selection, 'id' | 'server'>,
+) {
   return accountDigest(selection.server, self.puuid) === selection.id
 }
 
@@ -367,11 +370,63 @@ function isArena(game: Row) {
   )
 }
 
+type MatchStamp = { gameId: string; creation: number }
+
+// Only keep the game and its restricted participant slots in this connection.
+// Missing a field (or the whole participant) on a later page is not permission.
+export class MatchRestrictions {
+  private readonly hidden = new Map<string, Set<number>>()
+
+  private key(server: string, match: MatchStamp) {
+    return server + ':' + match.gameId + ':' + match.creation
+  }
+  clear() {
+    this.hidden.clear()
+  }
+  observe(game: Row, server: string, match: MatchStamp) {
+    const identities = rows(game.participantIdentities)
+    const players = rows(game.participants)
+    if (identities.length > 24 || players.length > 24) return
+    const key = this.key(server, match)
+    for (const row of identities) {
+      const slot = count(row.participantId)
+      if (
+        !slot ||
+        !isHidden(object(row.player), server) ||
+        identities.filter((other) => other.participantId === slot).length !==
+          1 ||
+        players.filter((other) => other.participantId === slot).length !== 1
+      )
+        continue
+      const blocked = this.hidden.get(key) ?? new Set<number>()
+      blocked.add(slot)
+      this.hidden.set(key, blocked)
+    }
+  }
+  blocks(server: string, match: MatchStamp, slot: number) {
+    return this.hidden.get(this.key(server, match))?.has(slot) ?? false
+  }
+  visible(server: string, board: NonNullable<ReturnType<typeof scoreboard>>) {
+    const hidden = this.hidden.get(this.key(server, board))
+    if (!hidden) return board
+    return {
+      ...board,
+      hasVerifiedRoster: false,
+      members: board.members.map((member) =>
+        !member.detail || hidden.has(member.detail.participantId)
+          ? { ...member, name: null, playerKey: undefined }
+          : member,
+      ),
+    }
+  }
+}
+
 export function scoreboard(
   raw: unknown,
   self: Self,
   selection: Selection,
   register?: RegisterPlayer,
+  restrictions?: MatchRestrictions,
 ) {
   const game = object(raw)
   const selected = selection.match
@@ -383,6 +438,7 @@ export function scoreboard(
     !sameMatch(owned, selected)
   )
     return null
+  restrictions?.observe(game, selection.server, owned)
   const players = rows(game.participants)
   if (players.length < 2 || players.length > 24) return null
   const identities = new Map<number, Row>()
@@ -405,7 +461,10 @@ export function scoreboard(
     if (slot === null || slots.has(slot) || !team) return null
     slots.add(slot)
     const identity = identities.get(slot) ?? {}
-    const verified = rosterIdentity(identity, roster, self, selection.server)
+    const restricted = restrictions?.blocks(selection.server, owned, slot)
+    const verified = restricted
+      ? null
+      : rosterIdentity(identity, roster, self, selection.server)
     if (
       slot > 0 &&
       verified &&
@@ -424,7 +483,9 @@ export function scoreboard(
       isSelf: identity.puuid === self.puuid,
       placement: arena ? count(stats.subteamPlacement) || null : null,
       name:
-        isHidden(identity, selection.server) || (identity.puuid && !verified)
+        restricted ||
+        isHidden(identity, selection.server) ||
+        (identity.puuid && !verified)
           ? null
           : displayName(identity),
       ...(verified && register ? { playerKey: register(verified) } : {}),
@@ -473,10 +534,22 @@ export function historyBoards(
   self: Self,
   history: History,
   register?: RegisterPlayer,
+  restrictions?: MatchRestrictions,
 ) {
   const boards: Record<string, NonNullable<ReturnType<typeof scoreboard>>> = {}
   const matches = new Map(history.matches.map((match) => [match.gameId, match]))
   for (const game of rows(object(object(raw).games).games)) {
+    const match = matches.get(String(game.gameId))
+    if (!match) continue
+    if (
+      restrictions &&
+      matchesAccount(self, history) &&
+      matchesPlatform(game, history.server)
+    ) {
+      const verified = matchFrom(game, self, history.server)
+      if (verified && sameMatch(verified, match))
+        restrictions.observe(game, history.server, verified)
+    }
     // A partial list can contain players on both sides. It must not prevent
     // preloading the complete game. Arena sizes vary.
     if (
@@ -496,8 +569,7 @@ export function historyBoards(
       )
     )
       continue
-    const match = matches.get(String(game.gameId))
-    if (!match || boards[match.gameId]) continue
+    if (boards[match.gameId]) continue
     const board = scoreboard(
       game,
       self,
@@ -507,6 +579,7 @@ export function historyBoards(
         id: history.id,
       },
       register,
+      restrictions,
     )
     if (
       board &&

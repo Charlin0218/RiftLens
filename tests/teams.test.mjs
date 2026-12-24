@@ -156,3 +156,58 @@ test('切换账号前不取详情，途中切号丢弃结果，未切号允许�
     if (changeAt !== 3) assert.ok(!('board' in result))
   }
 })
+
+test('同局同人明确限制优先于另一页缺字段，不连带公开玩家', async () => {
+  const { historyBoards, MatchRestrictions } =
+    await import('../desktop-build/history.cjs')
+  const { detail, self, selection } = fixture()
+  const register = (player) => 'test-' + player.puuid
+  const visible = scoreboard(detail, self, selection, register)
+  const member = (board, slot = 3) =>
+    board.members.find((row) => row.detail.participantId === slot)
+  assert.ok(member(visible).playerKey)
+  for (const fields of [
+    { isRestricted: true },
+    { currentPlatformId: 'HN11' },
+    { isPrivate: true },
+  ]) {
+    for (const complete of [false, true]) {
+      const policy = new MatchRestrictions()
+      const newer = structuredClone(detail)
+      Object.assign(
+        newer.participantIdentities.find((row) => row.participantId === 3)
+          .player,
+        fields,
+      )
+      if (!complete) {
+        newer.participants = newer.participants.filter((row) =>
+          [3, 5].includes(row.participantId),
+        )
+        newer.participantIdentities = newer.participantIdentities.filter(
+          (row) => [3, 5].includes(row.participantId),
+        )
+      }
+      const raw = history([newer])
+      historyBoards(raw, self, historyFor(raw, self), register, policy)
+      for (const board of [
+        policy.visible('HN10', visible),
+        scoreboard(detail, self, selection, register, policy),
+      ]) {
+        assert.equal(member(board).name, null)
+        assert.equal(member(board).playerKey, undefined)
+        assert.ok(member(board, 2).playerKey)
+      }
+      assert.equal(policy.visible('HN11', visible), visible)
+      assert.equal(
+        policy.blocks(
+          'HN10',
+          { ...visible, creation: visible.creation + 1 },
+          3,
+        ),
+        false,
+      )
+      policy.clear()
+      assert.equal(policy.visible('HN10', visible), visible)
+    }
+  }
+})
