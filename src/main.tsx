@@ -8,6 +8,7 @@ import { useAutomation, type FlowBridge } from './useAutomation.ts'
 import { Toolkit } from './Toolkit.tsx'
 import { Navigation } from './Navigation.tsx'
 import { Ongoing } from './Ongoing.tsx'
+import { PlayerAccess } from './PlayerAccess.tsx'
 import { PlayerInspector } from './PlayerHistory.tsx'
 import { PlayersPage } from './PlayersPage.tsx'
 import { playerTab } from './playerView.ts'
@@ -228,7 +229,7 @@ function App() {
     })
   }
   return (
-    <>
+    <PlayerAccess account={sync.link?.id}>
       <Navigation
         current={page}
         busy={busy}
@@ -541,7 +542,7 @@ function App() {
           </footer>
         </div>
       )}
-    </>
+    </PlayerAccess>
   )
 }
 createRoot(document.getElementById('root')!).render(<App />)

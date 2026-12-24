@@ -4,7 +4,7 @@ import type { ToolSession } from '../desktop/tool-session.cts'
 import type { ToolAction } from '../desktop/tool-actions.cts'
 import type { TimelineReply } from '../desktop/timeline-store.cts'
 import type { PlayerWorkspace } from '../desktop/player-workspace.cts'
-import type { PlayerDirectory } from '../desktop/players.cts'
+import type { AccessLoss, PlayerDirectory } from '../desktop/players.cts'
 import { rosterLoader, rosterError } from './rosterLoader.ts'
 import type { Board, readLobby } from '../desktop/lobby.cts'
 import type { ExportResult } from '../desktop/diagnostics.cts'
@@ -35,6 +35,9 @@ export type ToolBridge = {
   ) => ReturnType<ToolSession['act']>
 }
 export type SourceBridge = ToolBridge & {
+  onPlayerRevoked: (
+    receive: (key: string, reason: AccessLoss) => void,
+  ) => () => void
   findPlayer: (input: string) => PlayerReply<'find'>
   playerProfile: (key: string) => PlayerReply<'profile'>
   playerPage: (key: string, page: number) => PlayerReply<'page'>

@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
+import { useBlockedPlayers } from './PlayerAccess.tsx'
 import type { Board } from '../desktop/lobby.cts'
 import {
   checkedPage,
@@ -110,6 +111,7 @@ export function usePlayerView(
   isDemo: boolean,
   own: Match[],
 ) {
+  const blocked = useBlockedPlayers().get(tab.key)
   const [profile, describe] = useState<PlayerProfile | null>(null)
   const [infoStatus, setInfoStatus] = useState(isDemo ? 'demo' : 'loading')
   const [view, setView] = useState<View>(() =>
@@ -118,6 +120,12 @@ export function usePlayerView(
       : empty(bridge ? 'loading' : 'offline'),
   )
   useEffect(() => {
+    if (blocked) {
+      describe(null)
+      setInfoStatus(blocked)
+      setView(empty(blocked))
+      return
+    }
     if (isDemo || !bridge) return
     let live = true
     let restricted = false
@@ -191,6 +199,8 @@ export function usePlayerView(
       live = false
       loader?.stop()
     }
-  }, [bridge, isDemo, tab.key, tab.page])
-  return { profile, infoStatus, view }
+  }, [bridge, isDemo, tab.key, tab.page, blocked])
+  return blocked
+    ? { profile: null, infoStatus: blocked, view: empty(blocked) }
+    : { profile, infoStatus, view }
 }

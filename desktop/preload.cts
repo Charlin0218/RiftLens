@@ -18,6 +18,17 @@ function exposeReview() {
       ipcRenderer.invoke('tools:replay', [account, game]),
     toolAction: (account: string, action: string, target: string | number) =>
       ipcRenderer.invoke('tools:act', [account, action, target]),
+    onPlayerRevoked: (receive: (key: string, reason: string) => void) => {
+      const listener = (
+        _event: Electron.IpcRendererEvent,
+        key: string,
+        reason: string,
+      ) => receive(key, reason)
+      ipcRenderer.on('players:revoked', listener)
+      return () => {
+        ipcRenderer.removeListener('players:revoked', listener)
+      }
+    },
     findPlayer: (input: string) => ipcRenderer.invoke('players:find', input),
     playerProfile: (key: string) => ipcRenderer.invoke('players:profile', key),
     playerPage: (key: string, page: number) =>
