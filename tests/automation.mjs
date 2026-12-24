@@ -13,17 +13,45 @@ export async function checkAutomation(page, app) {
     await page.evaluate(() => window.riftlens.watchFlow([true, false, false])),
     false,
   )
-  await page.getByLabel('召唤师技能 F').selectOption('闪现')
+  await click('自动英雄配置')
+  await page.locator('.hero-presets .preset-rune').first().waitFor()
+  if (process.env.RIFTLENS_HERO_PRESETS)
+    await page.screenshot({
+      path: process.env.RIFTLENS_HERO_PRESETS,
+      scale: 'css',
+      fullPage: true,
+    })
+  await click('技能')
+  await click('更改 F 技能')
+  await click('闪现')
   await page.getByText('两个召唤师技能不能相同。').waitFor()
-  await page.getByLabel('召唤师技能 F').selectOption('传送')
+  assert.ok(
+    await page
+      .getByRole('button', { name: '保存预设', exact: true })
+      .isDisabled(),
+  )
+  await click('传送')
   await click('保存预设')
+  await page.getByText(/当前预设.*电刑.*闪现.*传送/).waitFor()
+  await click('大厅提醒')
   await toggle('匹配确认')
   await toggle('选人和英雄预设')
   await toggle('赛后复盘')
   await page.reload()
   await click('自动化')
+  await click('大厅提醒')
   assert.equal(await page.getByRole('switch', { checked: true }).count(), 3)
-  assert.equal(await page.getByLabel('召唤师技能 F').inputValue(), '传送')
+  assert.match(await page.locator('.preset').innerText(), /电刑.*闪现.*传送/)
+  await click('管理英雄预设')
+  await click('技能')
+  await click('更改 F 技能')
+  assert.equal(
+    await page
+      .getByRole('button', { name: '传送', exact: true })
+      .getAttribute('aria-pressed'),
+    'true',
+  )
+  await click('大厅提醒')
   await page.locator('.preset img').evaluate((image) => image.decode())
   if (process.env.RIFTLENS_REMINDERS)
     await page.screenshot({
@@ -60,7 +88,13 @@ export async function checkAutomation(page, app) {
       fullPage: true,
     })
   await page.setViewportSize({ width: 920, height: 660 })
-  for (const label of ['流程演练', '大厅提醒']) {
+  for (const label of [
+    '流程演练',
+    '自动选择 / 禁用',
+    '自动游戏流程',
+    '自动英雄配置',
+    '大厅提醒',
+  ]) {
     await click(label)
     assert.ok(
       await page.evaluate(() => document.body.scrollWidth <= innerWidth),

@@ -22,7 +22,9 @@ export async function checkActions(page, app) {
           return
         }
         if (url.endsWith('/current-summoner')) return profile
-        if (url.endsWith('/' + profile.puuid + '/matches?begIndex=0&endIndex=19'))
+        if (
+          url.endsWith('/' + profile.puuid + '/matches?begIndex=0&endIndex=19')
+        )
           return raw
         if (url.includes('/games/')) return raw.games.games[0]
         if (url.endsWith('/gameflow-phase'))
@@ -88,10 +90,61 @@ export async function checkActions(page, app) {
   await click('连接国服大厅')
   await button('立即刷新').waitFor()
   await click('自动化')
-  await click('大厅操作')
+  await click('自动游戏流程')
   assert.equal(await page.getByRole('switch', { checked: true }).count(), 0)
   assert.ok(await button('启用本次大厅操作').isDisabled())
   assert.equal(readFileSync(trace, 'utf8'), '')
+  await click('自动选择 / 禁用')
+  assert.equal(await page.locator('.draft-lane').count(), 6)
+  await click('普通模式')
+  await toggle('自动选择英雄')
+  await page.getByText('请添加至少一名选用英雄。').waitFor()
+  await click('编辑上路选用优先级')
+  const picker = page.getByRole('dialog', { name: '上路选用优先级' })
+  await picker.getByLabel('搜索候选英雄').fill('李青')
+  await picker.getByRole('button', { name: '李青', exact: true }).click()
+  await picker.getByLabel('搜索候选英雄').fill('103')
+  await picker.getByRole('button', { name: '阿狸', exact: true }).click()
+  await click('前移阿狸')
+  await click('保存优先级')
+  assert.match(await button('编辑上路选用优先级').innerText(), /阿狸 → 李青/)
+  await click('编辑上路选用优先级')
+  await click('清空')
+  await page.keyboard.press('Escape')
+  assert.match(await button('编辑上路选用优先级').innerText(), /阿狸 → 李青/)
+  await toggle('提前预选')
+  await toggle('忽略队友预选')
+  await page.getByRole('radio', { name: '亮出后延迟锁定' }).check()
+  await page.getByLabel('锁定延迟').selectOption('3')
+  if (process.env.RIFTLENS_DRAFT)
+    await page.screenshot({
+      path: process.env.RIFTLENS_DRAFT,
+      scale: 'css',
+      fullPage: true,
+    })
+  await click('英雄禁用')
+  await toggle('自动禁用英雄')
+  await page.getByLabel('禁用延迟').selectOption('2')
+  await click('编辑默认禁用优先级')
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: '阿狸', exact: true })
+    .click()
+  await click('保存优先级')
+  await page
+    .getByRole('alert')
+    .filter({ hasText: /上路.*阿狸/ })
+    .waitFor()
+  assert.ok(await button('启用本次大厅操作').isDisabled())
+  await click('大乱斗类')
+  assert.equal(await page.locator('.draft-lane').count(), 0)
+  await click('普通模式')
+  assert.equal(await page.getByLabel('锁定延迟').inputValue(), '3')
+  await click('排位模式')
+  assert.equal(await page.getByRole('switch', { checked: true }).count(), 0)
+  assert.ok(await page.getByRole('radio', { name: '立即锁定' }).isChecked())
+  assert.equal(readFileSync(trace, 'utf8'), '')
+  await click('自动游戏流程')
   for (const key of [
     '自动接受对局',
     '自动选择英雄',
@@ -100,6 +153,15 @@ export async function checkActions(page, app) {
   ])
     await toggle(key)
   await page.getByLabel('接受延迟').selectOption('2')
+  await click('自动选择 / 禁用')
+  assert.equal(
+    await page
+      .getByRole('switch', { name: '自动选择英雄' })
+      .getAttribute('aria-checked'),
+    'true',
+  )
+  await click('自动游戏流程')
+  assert.equal(await page.getByLabel('接受延迟').inputValue(), '2')
   if (process.env.RIFTLENS_ACTIONS)
     await page.screenshot({
       path: process.env.RIFTLENS_ACTIONS,
@@ -115,7 +177,7 @@ export async function checkActions(page, app) {
   await page.waitForTimeout(2300)
   assert.equal(readFileSync(trace, 'utf8'), '')
   await click('自动化')
-  await click('大厅操作')
+  await click('自动游戏流程')
   for (const key of [
     '自动接受对局',
     '自动选择英雄',
@@ -159,8 +221,15 @@ export async function checkActions(page, app) {
   await banner.waitFor({ state: 'hidden' })
   await page.reload()
   await click('自动化')
-  await click('大厅操作')
+  await click('自动游戏流程')
   assert.equal(await page.getByRole('switch', { checked: true }).count(), 0)
   assert.equal(await banner.count(), 0)
+  await click('自动选择 / 禁用')
+  await click('普通模式')
+  assert.match(await button('编辑上路选用优先级').innerText(), /阿狸 → 李青/)
+  assert.equal(await page.getByLabel('锁定延迟').inputValue(), '3')
+  await click('英雄禁用')
+  assert.equal(await page.getByLabel('禁用延迟').inputValue(), '2')
+  await click('排位模式')
   console.log('Lobby actions integration OK')
 }
