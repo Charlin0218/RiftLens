@@ -260,6 +260,9 @@ if (sampleRoot) {
         return path.includes('/game-timelines/') ? raw : detail
       }, { id, server, match: matches[0] })
       assert.equal(result.identityEvidence, 'request')
+      assert.equal(result.coverage.finalFrame,'matched')
+      assert.equal(result.coverage.skills,false)
+      assert.equal(result.coverage.items,false)
       assert.equal(result.players.filter(player => player.isSelf).length, 1)
       assert.ok(result.players.every(player => !player.skills.length && !player.items.length))
       assert.ok(!JSON.stringify(result).includes(owner.puuid))
@@ -283,3 +286,17 @@ if (sampleRoot) {
     assert.deepEqual([frameCount, eventCount], [312, 1471])
   })
 }
+
+test('同阵容串入另一局末帧时拒绝，帧未到终局与缺事件区别标注',()=>{
+  const {frame,parse} = fixture()
+  assert.equal(parse().coverage.finalFrame,'missing')
+  assert.equal(parse().coverage.eventFrames,'missing')
+  frame.timestamp=1250901
+  frame.events=[]
+  assert.throws(parse,/末帧/)
+  frame.participantFrames[5].totalGold=8000
+  frame.participantFrames[5].minionsKilled=170
+  frame.participantFrames[5].jungleMinionsKilled=10
+  assert.equal(parse().coverage.finalFrame,'partial')
+  assert.equal(parse().coverage.eventFrames,'provided')
+})

@@ -1,5 +1,6 @@
 import { historyFor, matchesAccount, profile, sameMatch, type Selection } from './history.cjs'
 import { sameProfile, type Read } from './lobby.cjs'
+import { LobbyError } from './lobby-provider.cjs'
 
 // LCU match-history shapes follow LeagueAkari (MIT, Hanxven). See UPSTREAM.md.
 type Row = Record<string, unknown>
@@ -36,6 +37,12 @@ export type TimelineEvent = {
 export type MatchTimeline = {
   gameId: string
   identityEvidence: 'response' | 'request'
+  coverage: {
+    finalFrame: 'matched' | 'partial' | 'missing'
+    eventFrames: 'provided' | 'partial' | 'missing'
+    skills: boolean
+    items: boolean
+  }
   players: TimelinePlayer[]
   events: TimelineEvent[]
   frames: TimelineFrame[]
@@ -99,7 +106,7 @@ function roster(game: Row, selfPuuid: string) {
   const participants = indexed(game.participants)
   const identities = indexed(game.participantIdentities)
   verify(participants.size >= 2 && profile({ puuid: selfPuuid }))
-  const isArena = game.gameMode === 'CHERRY' || game.queueId === 1700 || game.queueId === 1750
+  const isArena = game.gameMode === 'CHERRY' || game.queueId === 1700 || game.queueId === 1710 || game.queueId === 1750
   const players = new Map<number, TimelinePlayer>()
   const groups = new Map<number, number[]>()
   const puuids = identityIndex()
@@ -148,7 +155,7 @@ function roster(game: Row, selfPuuid: string) {
       isSelf: participantId === ownSlot, skills: [], items: [],
     })
   }
-  return { players, groups, checkMapping, isArena }
+  return { players, groups, checkMapping, isArena, participants }
 }
 type Roster = ReturnType<typeof roster>
 
@@ -251,6 +258,24 @@ function byTime(left: { timestamp: number }, right: { timestamp: number }) {
   return left.timestamp - right.timestamp
 }
 
+function compareFinal(frame:TimelineFrame | undefined, roster:Roster, duration:number):MatchTimeline['coverage']['finalFrame'] {
+  if (!frame || Math.floor(frame.timestamp / 1000) !== duration || !frame.players.length) return 'missing'
+  // Some snapshots only contain a subset of players. Never validate a partial
+  // frame as a complete result, or infer missing statistics from other slots.
+  if (frame.players.length !== roster.players.size) return 'partial'
+  let complete = true
+  for (const player of frame.players) {
+    const stats = row(roster.participants.get(player.participantId)?.stats ?? {})
+    const checks = [[player.totalGold,count(stats.goldEarned)],[player.level,count(stats.champLevel)],
+      [player.cs,sum([count(stats.totalMinionsKilled),count(stats.neutralMinionsKilled)])]]
+    for(const [actual,expected] of checks) {
+      if (actual === null || expected === null) complete = false
+      else verify(actual === expected, '时间线末帧与本局结算不匹配')
+    }
+  }
+  return complete ? 'matched' : 'partial'
+}
+
 export function parseTimeline(
   rawTimeline: unknown, game: unknown, selfPuuid: string, expectedGameId: string | number,
 ): MatchTimeline {
@@ -280,7 +305,9 @@ export function parseTimeline(
     }
   }
   const events: TimelineEvent[] = []
+  let reported = 0
   const frames = rows(timeline.frames).map(frame => {
+    if (Array.isArray(frame.events)) reported++
     checkGame(frame)
     const timestamp = timestampOf(frame.timestamp, duration)
     for (const event of rows(frame.events ?? [])) {
@@ -298,9 +325,16 @@ export function parseTimeline(
   verify(hasGameId || frames.some(frame => frame.players.length) ||
     events.some(event => event.killerId || event.victimId || event.assistingParticipantIds.length) ||
     players.some(player => player.skills.length || player.items.length), '时间线缺少局内参与者')
+  frames.sort(byTime)
   return {
+    coverage: {
+      finalFrame: compareFinal(frames.at(-1), members, duration),
+      eventFrames: reported === 0 ? 'missing' : reported === frames.length ? 'provided' : 'partial',
+      skills: players.some(player => player.skills.length > 0),
+      items: players.some(player => player.items.length > 0),
+    },
     gameId, identityEvidence: hasGameId ? 'response' : 'request',
-    players, events: events.sort(byTime), frames: frames.sort(byTime),
+    players, events: events.sort(byTime), frames,
   }
 }
 
@@ -311,6 +345,7 @@ async function safeRead(read: Read, path: string) {
     return await read(path)
   } catch (reason) {
     if (reason instanceof TimelineAccountChanged) throw new TimelineAccountChanged()
+    if (reason instanceof LobbyError) throw new LobbyError(reason.issue)
     // Transport errors can contain client URLs, identifiers or response bodies.
     throw new Error('客户端未能返回本局时间线所需的数据')
   }
