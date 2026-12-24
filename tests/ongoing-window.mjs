@@ -73,13 +73,27 @@ export async function verifyPanelWindow(page, app) {
   await page.locator('header .connected').waitFor()
   await click('对局')
   await page.locator('.side-other .live-last').waitFor()
+  await page.evaluate(async () => {
+    const bridge = window.riftlens
+    const detail = await bridge.teams('11')
+    const member = detail.board.members.find(
+      (row) => row.name === '结算11玩家6',
+    )
+    await bridge.savePlayerTag(member.playerKey, {
+      favorite: true,
+      note: '本机笔记',
+      tags: ['下路对手'],
+    })
+  })
+  await page.locator('.side-other').getByText('★ 下路对手 · 1 局').waitFor()
+  assert.doesNotMatch(await page.locator('.live-teams').innerText(), /本机笔记/)
   const live = await open()
   await live.locator('.other .streak').waitFor()
   const projected = await live.evaluate(() => window.rosterView.read())
   assert.equal(projected.view.players.length, 4)
   assert.doesNotMatch(
     JSON.stringify(projected),
-    /puuid|playerKey|gameId|test-ally|不该显示|sample-self|accountId/i,
+    /puuid|playerKey|gameId|test-ally|不该显示|sample-self|accountId|本机笔记|下路对手/i,
   )
   assert.equal(
     await live.locator('.other .streak span').getAttribute('title'),
@@ -108,6 +122,8 @@ export async function verifyPanelWindow(page, app) {
   assert.equal(refusal, 'denied')
   await live.locator('.other .streak').waitFor({ state: 'detached' })
   assert.equal(await live.locator('.own .streak').count(), 2)
+  await click('对局')
+  await page.locator('.side-other .live-mark').waitFor({ state: 'detached' })
   await click('连接与同步')
   await closed(live, () => click('断开连接'))
   assert.deepEqual(errors, [])

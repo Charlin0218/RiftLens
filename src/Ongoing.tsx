@@ -22,6 +22,7 @@ import {
 } from './playerHistory.ts'
 import type { Match } from './review.ts'
 import type { usePanel } from './usePanel.ts'
+import { useRosterMarks, type RosterMark } from './useRosterMarks.ts'
 import './ongoing.css'
 
 type Props = {
@@ -153,8 +154,10 @@ function PlayerCard({
   player,
   queueId,
   count,
+  mark,
 }: {
   player: PlayerView
+  mark?: RosterMark
   queueId?: number
   count: number
 }) {
@@ -181,6 +184,17 @@ function PlayerCard({
           <small>
             {player.isSelf ? '我 · ' : ''}
             {heroes[player.championId ?? 0] ?? '待选英雄'}
+            {mark && recent.state === 'ready' && (
+              <span
+                className="live-mark"
+                title={[...mark.tags, '最近相遇 ' + mark.meetings + ' 局'].join(
+                  ' · ',
+                )}
+              >
+                {mark.favorite ? '★ ' : '· '}
+                {mark.tags[0] ?? '已标记'} · {mark.meetings} 局
+              </span>
+            )}
           </small>
         </span>
       </PlayerLink>
@@ -254,6 +268,7 @@ function Teams({ game, options }: { game: Game; options: Props }) {
   const [filter, setFilter] = useState(false)
   const { records, retry } = useRecords(game, options)
   const [count, setCount] = useState(3)
+  const marks = useRosterMarks(game, options.active && options.connected)
   if (!options.active) return null
   const queueId = filter ? (game.queueId ?? undefined) : undefined
   const groups = rosterView(game, records, options.own, queueId)
@@ -337,6 +352,9 @@ function Teams({ game, options }: { game: Game; options: Props }) {
                   <PlayerCard
                     key={player.playerKey ?? index}
                     player={player}
+                    mark={
+                      player.playerKey ? marks.get(player.playerKey) : undefined
+                    }
                     queueId={queueId}
                     count={count}
                   />
