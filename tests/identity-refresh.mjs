@@ -20,6 +20,9 @@ export async function verifyIdentityRefresh(page, app) {
             return { ...sample.owner, puuid: 'second-owner' }
           return sample.owner
         }
+        if (url.includes('begIndex=20&endIndex=39')) return sample.older
+        if (url.endsWith('/games/80')) return sample.older.games.games[0]
+        if (url.endsWith('/games/79')) return sample.older.games.games[1]
         if (url.includes('/matches?'))
           return app.ownerState === 'other' ? sample.empty : sample.games
         throw new Error('unexpected read')
@@ -28,6 +31,7 @@ export async function verifyIdentityRefresh(page, app) {
     {
       owner: profile,
       games: history([fullGame(1001, 103)]),
+      older: history([fullGame(80, 64), fullGame(79, 86)]),
       empty: history([]),
     },
   )
@@ -46,9 +50,32 @@ export async function verifyIdentityRefresh(page, app) {
   }
   const original = { note: '合成标记', tags: ['未更改'], favorite: false }
   let key = await selectPlayer()
-  const saved = await page.evaluate(
+  const ownDetail = (id) =>
+    page.evaluate(
+      (game) => window.riftlens.playerDetail('self', 1, game, false),
+      id,
+    )
+  assert.equal(
+    (await page.evaluate(() => window.riftlens.playerPage('self', 1))).state,
+    'ready',
+  )
+  assert.equal((await ownDetail('80')).state, 'ready')
+  const first = await page.evaluate(
     ([target, input]) => window.riftlens.savePlayerTag(target, input),
     [key, original],
+  )
+  assert.deepEqual(
+    first.encounters.map((game) => game.gameId),
+    ['1001', '80'],
+  )
+  assert.equal((await ownDetail('79')).state, 'ready')
+  const saved = await page.evaluate(
+    (target) => window.riftlens.playerTag(target),
+    key,
+  )
+  assert.deepEqual(
+    saved.encounters.map((game) => game.gameId),
+    ['1001', '80', '79'],
   )
   assert.equal(saved.note, original.note)
   for (const state of ['other', 'logout']) {

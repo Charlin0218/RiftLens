@@ -10,6 +10,7 @@ import {
 import {
   sameProfile,
   withLobby,
+  type Board,
   type LobbySelection,
   type Read,
 } from './lobby.cjs'
@@ -103,6 +104,15 @@ export class PlayerWorkspace {
   private readonly targets = new Map<string, Player>()
   private readonly peers = new Map<string, Set<string>>()
   private readonly pages = new Map<string, Match[]>()
+  private readonly owned = new Map<
+    string,
+    {
+      match: Match
+      board: Board
+      pageKey: string
+      until: number
+    }
+  >()
   private readonly versions = new Map<string, symbol>()
   private readonly profiles = new Map<string, symbol>()
   private busy = 0
@@ -114,9 +124,29 @@ export class PlayerWorkspace {
     this.stop.abort()
     this.targets.clear()
     this.pages.clear()
+    this.owned.clear()
     this.peers.clear()
     this.versions.clear()
     this.profiles.clear()
+  }
+  // Only the signed-in player's own validated detail pages can establish an encounter.
+  ownDetail(gameId: string) {
+    const entry = this.owned.get(gameId)
+    if (!entry) return undefined
+    if (
+      entry.until <= Date.now() ||
+      !this.pages.get(entry.pageKey)?.includes(entry.match)
+    ) {
+      this.owned.delete(gameId)
+      return undefined
+    }
+    return entry
+  }
+  *ownBoards() {
+    for (const gameId of this.owned.keys()) {
+      const entry = this.ownDetail(gameId)
+      if (entry) yield entry.board
+    }
   }
   publicKeys() {
     const keys = new Set(this.targets.keys())
@@ -125,6 +155,7 @@ export class PlayerWorkspace {
     return keys
   }
   forget(key: string) {
+    if (key === 'self') this.owned.clear()
     this.targets.delete(key)
     this.peers.delete(key)
     this.versions.delete(key)
@@ -259,6 +290,7 @@ export class PlayerWorkspace {
       if (key !== 'self' && this.resolve(key) !== target)
         return { state: 'cancelled' } as const
       const pageKey = key + ':' + index
+      if (result.state === 'empty') this.pages.delete(pageKey)
       if (result.state === 'ready') {
         this.pages.delete(pageKey)
         this.pages.set(pageKey, result.matches)
@@ -309,6 +341,17 @@ export class PlayerWorkspace {
       )
         return { state: 'cancelled' } as const
       if (result.state === 'ready' && 'board' in result && result.board) {
+        if (key === 'self' && matchesAccount(target, selection)) {
+          this.owned.delete(gameId)
+          this.owned.set(gameId, {
+            match,
+            board: result.board,
+            pageKey: id,
+            until: Date.now() + 600000,
+          })
+          if (this.owned.size > 40)
+            this.owned.delete(this.owned.keys().next().value!)
+        }
         const group = this.peers.get(key) ?? new Set<string>()
         for (const row of result.board.members)
           if (row.playerKey) group.add(row.playerKey)

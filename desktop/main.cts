@@ -101,13 +101,26 @@ function registerSources(
   }
   let tools = createTools()
   let players = new PlayerWorkspace(directory, listedPlayers)
+  function tagSelection(gameId?: string) {
+    const active = currentSelection(gameId)
+    if (active || !gameId) return active
+    const scope = currentSelection()
+    const entry = players.ownDetail(gameId)
+    return scope && entry ? { ...scope, match: entry.match } : undefined
+  }
+  function* tagBoards() {
+    for (const { board, until } of boards.values())
+      if (until > Date.now()) yield board
+    for (const board of players.ownBoards())
+      if (!recent.has(board.gameId)) yield board
+  }
   function createTags() {
     return new TagSession(
       join(app.getPath('userData'), 'player-tags.sqlite'),
-      currentSelection,
+      tagSelection,
       directory,
       listedPlayers,
-      () => Array.from(boards.values(), (entry) => entry.board),
+      tagBoards,
       (reason) => log.failure('tags', 'failed', reason),
     )
   }
@@ -529,9 +542,24 @@ function registerSources(
   )
   handle('players:detail', (input) =>
     Array.isArray(input) && input.length === 4 && typeof input[3] === 'boolean'
-      ? playerRequest((workspace, selection) =>
-          workspace.detail(selection, input[0], input[1], input[2], input[3]),
-        )
+      ? playerRequest(async (workspace, selection) => {
+          const result = await workspace.detail(
+            selection,
+            input[0],
+            input[1],
+            input[2],
+            input[3],
+          )
+          if (
+            workspace === players &&
+            input[0] === 'self' &&
+            result.state === 'ready' &&
+            'board' in result &&
+            result.board
+          )
+            tags.record(result.board)
+          return result
+        })
       : { state: 'invalid' },
   )
   handle('players:close', (key) => {

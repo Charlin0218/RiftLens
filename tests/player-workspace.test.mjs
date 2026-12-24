@@ -146,3 +146,35 @@ test('分页撤销目标或关闭玩家页后，先前的资料响应不再有�
     assert.ok(!workspace.publicKeys().has(key))
   }
 })
+
+test('只有本人已核验的分页计分板可回填，刷新本页、关页或账号失效即清除', async () => {
+  const { workspace, selection, state } = setup()
+  const older = fullGame(11, 103)
+  state.page = history([older])
+  state.detail = older
+  const { playerKey: key } = await workspace.find(selection, '目标玩家#123')
+  assert.equal((await workspace.page(selection, key, 1)).state, 'ready')
+  assert.equal(
+    (await workspace.detail(selection, key, 1, '11', false)).state,
+    'ready',
+  )
+  assert.equal(workspace.ownDetail('11'), undefined)
+  assert.equal((await workspace.page(selection, 'self', 1)).state, 'ready')
+  assert.equal(
+    (await workspace.detail(selection, 'self', 1, '11', false)).state,
+    'ready',
+  )
+  assert.equal(workspace.ownDetail('11').match.gameId, '11')
+  assert.equal([...workspace.ownBoards()].length, 1)
+  state.page = history([])
+  assert.equal((await workspace.page(selection, 'self', 1)).state, 'empty')
+  assert.deepEqual([...workspace.ownBoards()], [])
+  state.page = history([older])
+  await workspace.page(selection, 'self', 1)
+  await workspace.detail(selection, 'self', 1, '11', false)
+  assert.equal([...workspace.ownBoards()].length, 1)
+  workspace.forget('self')
+  assert.equal(workspace.ownDetail('11'), undefined)
+  workspace.close()
+  assert.deepEqual([...workspace.ownBoards()], [])
+})
