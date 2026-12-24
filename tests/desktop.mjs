@@ -18,6 +18,7 @@ import { verifyPlayers } from './players.mjs'
 import { verifyPlayerPage } from './player-page.mjs'
 import { verifyPlayerSession } from './player-session.mjs'
 import { verifyRosters } from './rosters.mjs'
+import { verifyToolkit } from './toolkit.mjs'
 import { verifyTimelineIPC } from './timeline-ipc.mjs'
 
 async function withWindow(directory, verify) {
@@ -178,6 +179,7 @@ async function verifyDesktop() {
     await withWindow(directory, verifyPlayerSession)
     await withWindow(directory, verifyPanels)
     await withWindow(directory, verifyTimelineIPC)
+    await withWindow(directory, verifyToolkit)
     await withWindow(directory, checkAutomation)
     await withWindow(directory, checkActions)
     await withWindow(directory, checkFolder)
