@@ -1,391 +1,322 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
+import { heroes } from './champions.ts'
+import { MatchCenter } from './MatchCenter.tsx'
+import { Portrait, type AwardAnimation } from './MatchIcons.tsx'
+import { PlayerInspector } from './PlayerHistory.tsx'
+import {
+  playerTab,
+  queryStatus,
+  rankText,
+  samplePlayers,
+  type PlayerProfile,
+  type PlayerTab,
+} from './playerView.ts'
+import type { Match } from './review.ts'
 import type { SourceBridge } from './sources.ts'
-import { demo } from './matches.ts'
-import { demoBoard } from './demoBoard.ts'
-import { date, duration, hero, kda, mode } from './matches.ts'
-import { parseSaved, type Match } from './review.ts'
-import { exampleHistory } from './playerHistory.ts'
+import { centerGames } from './teamStats.ts'
+import { usePlayerView, type usePlayerTabs } from './usePlayerTabs.ts'
 import './players-page.css'
 
-type Profile = {
-  state: string
-  name?: string
-  level?: number | null
-  iconId?: number | null
-  solo?: {
-    tier: string
-    division: string
-    lp: number
-    wins: number
-    losses: number
-  } | null
-  flex?: {
-    tier: string
-    division: string
-    lp: number
-    wins: number
-    losses: number
-  } | null
-  mastery?: { championId: number; level: number; points: number }[] | null
-}
-type Target = {
-  key: string
-  name: string
-  isSelf: boolean
-  championId?: number | null
-}
 type Props = {
   bridge?: SourceBridge
   demoMode: boolean
   own: Match[]
-  onOpenMatch?: (gameId: string) => void
+  workspace: ReturnType<typeof usePlayerTabs>
+  awards: Omit<AwardAnimation, 'gameId'>
+  changed: () => void
+  connect: () => void
 }
-
-function stateText(state: string) {
-  return (
-    (
-      {
-        loading: '正在查询…',
-        offline: '桌面桥接不可用',
-        invalid: '请输入完整的 Riot ID，例如 玩家名#1234',
-        format: 'Riot ID 格式不正确',
-        hidden: '该玩家未公开资料',
-        denied: '客户端拒绝查询该玩家',
-        region: '当前区服不支持该查询',
-        unsupported: '当前客户端不支持精确查询',
-        changed: '登录账号或区服已变化',
-        unavailable: '大厅暂不可用',
-        limited: '请求较频繁，请稍后重试',
-      } as Record<string, string>
-    )[state] ?? '暂时无法查询'
-  )
-}
-
-function DemoPage({ target, matches }: { target: Target; matches: Match[] }) {
-  return (
-    <MatchList
-      target={target}
-      matches={matches}
-      hasMore={false}
-      loading={false}
-    />
-  )
-}
-
-function MatchList({
-  target,
-  matches,
-  hasMore,
-  loading,
-  next,
+function Rank({
+  rank,
+  label,
 }: {
-  target: Target
-  matches: Match[]
-  hasMore: boolean
-  loading: boolean
-  next?: () => void
+  rank?: PlayerProfile['solo']
+  label: string
 }) {
+  const games =
+    rank?.wins != null && rank?.losses != null ? rank.wins + rank.losses : null
   return (
-    <section className="player-matches" aria-label={target.name + '的战绩'}>
-      <div className="player-section-heading">
-        <h2>近期战绩</h2>
-        <small>只展示当前查询范围，缺失字段显示为 —</small>
-      </div>
-      {matches.length ? (
-        matches.map((match) => (
-          <article
-            className={'player-match ' + (match.win ? 'win' : 'loss')}
-            key={String(match.gameId)}
-          >
-            <div>
-              <b>{match.win ? '胜利' : '失败'}</b>
-              <small>
-                {mode(match)} · {date(match)} · {duration(match)}
-              </small>
-            </div>
-            <strong>{hero(match)}</strong>
-            <span className="player-kda">{kda(match)}</span>
-            <span>补刀 {match.cs ?? '—'}</span>
-            <span>
-              参团{' '}
-              {match.killParticipation == null
-                ? '—'
-                : Math.round(match.killParticipation * 100) + '%'}
-            </span>
-          </article>
-        ))
-      ) : (
-        <p className="player-empty">没有可显示的公开战绩。</p>
-      )}
-      {hasMore && (
-        <button disabled={loading} onClick={next}>
-          {loading ? '读取中…' : '加载更多'}
-        </button>
-      )}
-    </section>
+    <div className="profile-rank">
+      <small>
+        {label}
+        {!!games && rank?.wins != null
+          ? ' · ' + Math.round((rank.wins * 100) / games) + '% 胜率'
+          : ''}
+      </small>
+      <b>{rankText(rank ?? null)}</b>
+    </div>
   )
 }
-
-export function PlayersPage({ bridge, demoMode, own }: Props) {
-  const [query, setQuery] = useState('')
-  const [target, setTarget] = useState<Target | null>(
-    demoMode ? { key: 'self', name: '峡谷旅人', isSelf: true } : null,
+function Results({
+  bridge,
+  workspace,
+  demoMode,
+  own,
+  changed,
+  awards,
+  refresh,
+}: Props & { refresh: () => void }) {
+  const { tab, turn } = workspace
+  const { profile, infoStatus, view } = usePlayerView(
+    tab,
+    bridge,
+    demoMode,
+    own,
   )
-  const [profile, setProfile] = useState<Profile | null>(null)
-  const [matches, setMatches] = useState<Match[]>(demoMode ? own : [])
-  const [page, setPage] = useState(0)
-  const [hasMore, setHasMore] = useState(false)
-  const [status, setStatus] = useState('')
-  const [loading, setLoading] = useState(false)
-  const demoTargets = useMemo(() => {
-    if (!demoMode) return []
-    const board = demoBoard(demo()[0])
-    return board.members
-      .filter((member) => member.name && !member.isSelf)
-      .map((member) => ({
-        key: member.playerKey!,
-        name: member.name!,
-        isSelf: false,
-        championId: member.championId,
-      }))
-  }, [demoMode])
-
-  async function open(next: Target, reset = true) {
-    setTarget(next)
-    setStatus('')
-    if (reset) {
-      setPage(0)
-      setMatches([])
-    }
-    if (demoMode) {
-      setMatches(
-        next.isSelf
-          ? own
-          : exampleHistory({
-              playerKey: next.key,
-              championId: next.championId ?? null,
-              isSelf: false,
-              name: next.name,
-            }),
-      )
-      setProfile({
-        state: 'ready',
-        name: next.name,
-        level: null,
-        solo: null,
-        flex: null,
-        mastery: null,
-      })
-      return
-    }
-    if (!bridge) {
-      setStatus('offline')
-      return
-    }
-    setLoading(true)
-    try {
-      const [info, pageResult] = await Promise.all([
-        bridge.playerProfile(next.key),
-        bridge.playerPage(next.key, 0),
-      ])
-      if (info.state !== 'ready' || pageResult.state !== 'ready') {
-        setStatus(info.state !== 'ready' ? info.state : pageResult.state)
-        return
-      }
-      setProfile(info as Profile)
-      setMatches(parseSaved(pageResult.matches))
-      setHasMore(pageResult.hasMore)
-    } catch (error) {
-      console.warn(
-        '玩家页读取失败',
-        error instanceof Error ? error.name : '未知错误',
-      )
-      setStatus('unavailable')
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  async function search() {
-    if (demoMode) {
-      const found = demoTargets.find((item) => item.name.includes(query.trim()))
-      if (found) return open(found)
-      setStatus('invalid')
-      return
-    }
-    if (!bridge || !query.includes('#')) {
-      setStatus('format')
-      return
-    }
-    setLoading(true)
-    try {
-      const result = await bridge.findPlayer(query.trim())
-      if (result.state !== 'ready') {
-        setStatus(result.state)
-        return
-      }
-      await open({ key: result.playerKey, name: result.name, isSelf: false })
-    } catch (error) {
-      console.warn(
-        '玩家精确查询失败',
-        error instanceof Error ? error.name : '未知错误',
-      )
-      setStatus('unavailable')
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  useEffect(() => {
-    if (demoMode && target) void open(target)
-  }, [demoMode])
-
+  const isOther = tab.key !== 'self'
+  const name = profile?.name ?? tab.name
+  const games = centerGames(view.matches, view.boards, isOther)
+  const viewer = { key: tab.key, page: tab.page }
   return (
-    <main className="players-page wide">
-      <section className="player-search">
-        <div>
-          <h1>玩家查询</h1>
-          <p>按 Riot ID 精确查询同区公开资料。不会退回到本人数据。</p>
+    <>
+      <section className="player-profile" aria-label="玩家资料">
+        <div className="profile-identity">
+          <h2 title={name}>{name}</h2>
+          <small>
+            {demoMode ? '演示玩家' : isOther ? '同区玩家' : '当前账号'}
+            {profile?.level != null ? ' · Lv.' + profile.level : ''}
+          </small>
         </div>
-        <form
-          onSubmit={(event) => {
-            event.preventDefault()
-            void search()
+        {profile ? (
+          <>
+            <Rank label="单双排" rank={profile.solo} />
+            <Rank label="灵活组排" rank={profile.flex} />
+            <div className="profile-mastery">
+              <small>英雄成就</small>
+              {profile.mastery?.length ? (
+                <div>
+                  {profile.mastery.map((row) => (
+                    <span
+                      key={row.championId}
+                      title={
+                        (heroes[row.championId] ?? '英雄') +
+                        ' · ' +
+                        row.points.toLocaleString('zh-CN') +
+                        ' 点'
+                      }
+                    >
+                      <Portrait id={row.championId} />
+                      {row.level ?? '—'}
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <b>{profile.mastery ? '暂无记录' : '—'}</b>
+              )}
+            </div>
+          </>
+        ) : (
+          <span className="player-info-status">
+            {demoMode
+              ? '以下为合成对局，段位与成就需连接大厅。'
+              : '资料 · ' + queryStatus(infoStatus)}
+          </span>
+        )}
+        <div className="page-buttons">
+          <button
+            aria-label="上一页"
+            disabled={tab.page === 0}
+            onClick={() => turn(tab.page - 1)}
+          >
+            ‹
+          </button>
+          <span>第 {tab.page + 1} 页</span>
+          <button
+            aria-label="下一页"
+            disabled={!view.hasMore}
+            onClick={() => turn(tab.page + 1, view.ids)}
+          >
+            ›
+          </button>
+          <button disabled={view.status === 'loading'} onClick={refresh}>
+            刷新
+          </button>
+        </div>
+      </section>
+      {games.length > 0 && (demoMode || view.loader) ? (
+        <PlayerInspector
+          own={games.map((game) => game.match)}
+          isDemo={demoMode}
+          onChanged={changed}
+          openPage={(member) => {
+            const target = member.isSelf ? tab : playerTab(member)
+            if (target) workspace.open(target)
           }}
         >
-          <input
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder={demoMode ? '搜索演示玩家' : '玩家名#标签'}
-            aria-label="Riot ID"
-          />
-          <button disabled={loading}>{loading ? '查询中…' : '精确查询'}</button>
-        </form>
-        {status && (
-          <p role="alert">
-            {stateText(status)}{' '}
-            <button onClick={() => setStatus('')}>关闭</button>
-          </p>
-        )}
-      </section>
-      {demoMode && demoTargets.length > 0 && (
-        <nav className="player-tabs" aria-label="演示玩家">
-          <button
-            className={target?.isSelf ? 'active' : ''}
-            onClick={() =>
-              void open({ key: 'self', name: '峡谷旅人', isSelf: true })
+          <MatchCenter
+            awards={awards}
+            games={games}
+            initial={0}
+            reviewLatest={false}
+            source={
+              demoMode
+                ? { kind: 'demo', viewer }
+                : {
+                    kind: 'lobby',
+                    viewer,
+                    loader: view.loader!,
+                    errors: view.errors,
+                  }
             }
-          >
-            本人
-          </button>
-          {demoTargets.map((item) => (
-            <button
-              className={target?.key === item.key ? 'active' : ''}
-              key={item.key}
-              onClick={() => void open(item)}
-            >
-              {item.name}
-            </button>
-          ))}
-        </nav>
-      )}
-      {target && (
-        <section className="player-profile">
-          <div className="player-profile-title">
-            <div>
-              <h2>{profile?.name ?? target.name}</h2>
-              <small>
-                {target.isSelf ? '当前登录账号' : '同区公开资料'} ·{' '}
-                {profile?.level ? '等级 ' + profile.level : '等级未提供'}
-              </small>
-            </div>
-            <span>{profile?.state === 'ready' ? '已核对' : ''}</span>
-          </div>
-          <div className="player-profile-stats">
-            <div>
-              <small>单双排</small>
-              <b>
-                {profile?.solo
-                  ? profile.solo.tier +
-                    ' ' +
-                    profile.solo.division +
-                    ' · ' +
-                    profile.solo.lp +
-                    ' LP'
-                  : '—'}
-              </b>
-            </div>
-            <div>
-              <small>灵活组排</small>
-              <b>
-                {profile?.flex
-                  ? profile.flex.tier +
-                    ' ' +
-                    profile.flex.division +
-                    ' · ' +
-                    profile.flex.lp +
-                    ' LP'
-                  : '—'}
-              </b>
-            </div>
-            <div>
-              <small>英雄熟练度</small>
-              <b>
-                {profile?.mastery?.length
-                  ? profile.mastery
-                      .map(
-                        (item) =>
-                          hero({ championId: item.championId } as Match) +
-                          ' ' +
-                          item.points,
-                      )
-                      .join(' · ')
-                  : '—'}
-              </b>
-            </div>
-          </div>
+            sourceLabel={
+              (demoMode ? '演示' : '同区') + ' · 第 ' + (tab.page + 1) + ' 页'
+            }
+          />
+        </PlayerInspector>
+      ) : (
+        <section className="player-empty" role="status">
+          {view.status === 'ready'
+            ? '本页没有新增对局'
+            : queryStatus(view.status)}
         </section>
       )}
-      {target &&
-        (demoMode ? (
-          <DemoPage target={target} matches={matches} />
-        ) : (
-          <MatchList
-            target={target}
-            matches={matches}
-            hasMore={hasMore}
-            loading={loading}
-            next={async () => {
-              if (!bridge || !target) return
-              setLoading(true)
-              try {
-                const result = await bridge.playerPage(target.key, page + 1)
-                if (result.state === 'ready') {
-                  setPage((value) => value + 1)
-                  setMatches((current) => [
-                    ...current,
-                    ...parseSaved(result.matches).filter(
-                      (item) =>
-                        !current.some(
-                          (row) => String(row.gameId) === String(item.gameId),
-                        ),
-                    ),
-                  ])
-                  setHasMore(result.hasMore)
-                } else setStatus(result.state)
-              } catch (error) {
-                console.warn(
-                  '玩家翻页失败',
-                  error instanceof Error ? error.name : '未知异常',
-                )
-                setStatus('unavailable')
-              } finally {
-                setLoading(false)
-              }
+    </>
+  )
+}
+function TabButton({
+  item,
+  workspace,
+  demoMode,
+}: {
+  item: PlayerTab
+  workspace: Props['workspace']
+  demoMode: boolean
+}) {
+  const id = item.key
+  const active = workspace.tab.key === id
+  return (
+    <div className={'player-tab' + (active ? ' active' : '')}>
+      <button
+        aria-pressed={active}
+        title={item.name}
+        onClick={() => workspace.open(item)}
+      >
+        {id === 'self' ? '本人' : item.name}
+      </button>
+      {!demoMode && id !== 'self' && (
+        <button
+          aria-label={'关闭 ' + item.name}
+          onClick={() => workspace.close(id)}
+        >
+          ×
+        </button>
+      )}
+    </div>
+  )
+}
+export function PlayersPage(props: Props) {
+  const { bridge, demoMode, workspace, connect } = props
+  const [query, setQuery] = useState('')
+  const [status, setStatus] = useState('')
+  const [revision, refresh] = useState(0)
+  const generation = useRef(0)
+  const active = workspace.tab.key
+  const pending = status === 'loading'
+  const strip = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    strip.current
+      ?.querySelector('.active')
+      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    setStatus('')
+    return () => {
+      generation.current++
+    }
+  }, [active])
+  async function search() {
+    const text = query.trim()
+    if (demoMode) {
+      const found = samplePlayers().find((row) => row.name === text)
+      if (found) {
+        workspace.open(found)
+        setStatus('')
+        setQuery('')
+      } else setStatus('demo')
+      return
+    }
+    if (!bridge || pending) return
+    if (!/^[^#]+#[^#]+$/.test(text)) return setStatus('format')
+    const request = ++generation.current
+    setStatus('loading')
+    try {
+      const reply = await bridge.findPlayer(text)
+      if (request !== generation.current) return
+      if (reply.state !== 'ready') return setStatus(reply.state)
+      setStatus('')
+      workspace.open({ key: reply.playerKey, name: reply.name, page: 0 })
+      setQuery('')
+    } catch (error) {
+      console.warn(
+        '玩家查询失败',
+        error instanceof Error ? error.name : '未知错误',
+      )
+      if (request === generation.current) setStatus('unavailable')
+    }
+  }
+  return (
+    <div className="players-page">
+      <div className="player-search">
+        <h1>玩家查询</h1>
+        {demoMode || bridge ? (
+          <form
+            onSubmit={(event) => {
+              event.preventDefault()
+              void search()
             }}
+          >
+            <input
+              value={query}
+              maxLength={50}
+              spellCheck={false}
+              autoComplete="off"
+              aria-label="Riot ID"
+              placeholder={demoMode ? '搜索演示玩家' : '完整玩家名#标签'}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+            <button disabled={pending}>
+              {pending ? '查询中…' : '精确查询'}
+            </button>
+          </form>
+        ) : (
+          <button onClick={connect}>连接大厅</button>
+        )}
+      </div>
+      {status && !pending && (
+        <div className="query-error" role="alert">
+          {queryStatus(status)}
+          <button aria-label="关闭查询提示" onClick={() => setStatus('')}>
+            ×
+          </button>
+        </div>
+      )}
+      {demoMode || bridge ? (
+        <>
+          <div
+            className="player-tabs"
+            role="group"
+            aria-label="已打开的玩家"
+            ref={strip}
+          >
+            {workspace.tabs.map((item) => (
+              <TabButton
+                item={item}
+                key={item.key}
+                workspace={workspace}
+                demoMode={demoMode}
+              />
+            ))}
+          </div>
+          <Results
+            key={[active, workspace.tab.page, revision].join(':')}
+            {...props}
+            refresh={() => refresh((value) => value + 1)}
           />
-        ))}
-    </main>
+        </>
+      ) : (
+        <section className="player-empty">
+          连接当前大区后，可从战绩或对局中打开已公开的玩家资料。
+        </section>
+      )}
+    </div>
   )
 }

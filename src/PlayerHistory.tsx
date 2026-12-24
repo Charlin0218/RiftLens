@@ -64,7 +64,12 @@ export function PlayerLink({
 }
 
 type Selection = { player: Target; gameId?: string; recent?: Recent }
-type Props = { isDemo: boolean; own: Match[]; onChanged: () => void }
+type Props = {
+  isDemo: boolean
+  own: Match[]
+  onChanged: () => void
+  openPage?: (player: Target) => void
+}
 export function PlayerInspector({
   children,
   ...props
@@ -180,6 +185,7 @@ function HistoryDialog({
   isDemo,
   selection,
   close,
+  openPage,
   onChanged,
 }: Props & { selection: Selection; close: () => void }) {
   const { player, gameId, recent } = selection
@@ -250,6 +256,17 @@ function HistoryDialog({
             <h2 title={name}>{name}</h2>
             <small>{isDemo ? '演示数据' : '同区战绩'} · 近期对局</small>
           </div>
+          {openPage && result.state === 'ready' && (
+            <button
+              className="open-player-page"
+              onClick={() => {
+                dialog.current?.close()
+                openPage(player)
+              }}
+            >
+              打开玩家页
+            </button>
+          )}
           <button
             aria-label="关闭玩家战绩"
             onClick={() => dialog.current?.close()}

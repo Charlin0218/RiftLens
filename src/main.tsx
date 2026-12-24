@@ -9,6 +9,8 @@ import { Navigation } from './Navigation.tsx'
 import { Ongoing } from './Ongoing.tsx'
 import { PlayerInspector } from './PlayerHistory.tsx'
 import { PlayersPage } from './PlayersPage.tsx'
+import { playerTab } from './playerView.ts'
+import { usePlayerTabs } from './usePlayerTabs.ts'
 import { Overview } from './Overview.tsx'
 import { MatchCenter } from './MatchCenter.tsx'
 import type { Board, readTeams } from '../desktop/lobby.cts'
@@ -115,6 +117,10 @@ function App() {
         return { ...current, matches }
       })
     },
+  )
+  const playerTabs = usePlayerTabs(
+    revision + '-' + (sync.link?.id ?? source.kind),
+    source.kind === '演示数据',
   )
   const automation = useAutomation(sync.link?.id, source.matches[0], sync.stop)
   const games = centerGames(
@@ -352,6 +358,13 @@ function App() {
           own={games.map((game) => game.match)}
           isDemo={source.kind === '演示数据'}
           onChanged={sync.changed}
+          openPage={(player) => {
+            const target = playerTab(player)
+            if (target) {
+              playerTabs.open(target)
+              changePage('玩家查询')
+            }
+          }}
         >
           {page === '对局' ? (
             <Ongoing
@@ -404,6 +417,10 @@ function App() {
         <PlayersPage
           key={revision + '-' + (sync.link?.id ?? source.kind)}
           bridge={sync.link ? bridge : undefined}
+          workspace={playerTabs}
+          awards={{ scope: sync.link?.id ?? source.kind, played: playedAwards }}
+          connect={() => changePage('连接与同步')}
+          changed={sync.changed}
           demoMode={source.kind === '演示数据'}
           own={games.map((game) => game.match)}
         />
