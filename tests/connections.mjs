@@ -168,9 +168,10 @@ export async function verifyConnections(page, app) {
   await respond(raw, true)
   await page
     .locator('.fact')
-    .getByText(/本局死亡/)
+    .getByText(/每分钟补刀/)
     .waitFor({ timeout: 18000 })
-  assert.equal(await button('发育节奏').count(), 0)
+  assert.equal(await button('发育节奏').count(), 1)
+  assert.doesNotMatch(await page.locator('.fact').innerText(), /补刀 —/)
   assert.equal(await page.getByLabel('英雄筛选').inputValue(), '157')
   await page.getByLabel('英雄筛选').selectOption('0')
   await button('连接与同步').click()
