@@ -45,6 +45,8 @@
   vertical-align: middle;
 }
 .live-side {
+  display: flow-root;
+  position: relative;
   --team: #6cbaff;
   min-width: 0;
 }
@@ -55,7 +57,8 @@
   --team: var(--mint);
 }
 .live-side h2 {
-  margin: 15px 0 8px;
+  margin: 12px 0 7px;
+  min-height: 22px;
   font-size: 15px;
 }
 .live-side h2 i {
@@ -211,5 +214,108 @@
   }
   .live-last .score-kda {
     font-size: 11px;
+  }
+}
+
+.live-options select {
+  flex: none;
+  padding: 5px 10px;
+  font-size: 12px;
+}
+.live-totals,
+.live-mains,
+.live-mains > span,
+.live-overlap li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.live-totals {
+  margin-left: 10px;
+  font-size: 13px;
+  color: var(--team);
+  font-weight: 500;
+}
+.live-mains {
+  margin: -3px 0 9px;
+  justify-content: space-between;
+  gap: 4px;
+  color: var(--dim);
+  font-size: 12px;
+}
+.live-mains small {
+  font-size: 11px;
+}
+.live-mains > span {
+  gap: 4px;
+}
+.live-mains .portrait {
+  --icon-size: 20px;
+  border: 1px solid #3b5361;
+}
+.live-overlap {
+  font-size: 12px;
+  color: var(--dim);
+  margin: 0;
+}
+.live-overlap[open] {
+  margin-bottom: 9px;
+}
+.live-overlap summary {
+  position: absolute;
+  right: 0;
+  top: 14px;
+  cursor: pointer;
+  color: #a8c9df;
+}
+.live-overlap ul {
+  list-style: none;
+  margin: 6px 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 265px), 1fr));
+  gap: 3px 15px;
+  max-height: 140px;
+  overflow: auto;
+}
+.live-overlap li {
+  background: #142230;
+  padding: 4px 8px;
+  justify-content: space-between;
+  overflow-wrap: anywhere;
+}
+.live-overlap li b {
+  white-space: nowrap;
+  color: var(--team);
+}
+.live-recent button.neutral {
+  background: #223140;
+}
+.live-last.neutral b {
+  color: #adc0d3;
+  white-space: nowrap;
+}
+@container (max-width:970px) {
+  .live-side h2 {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+  .live-totals {
+    width: 100%;
+    margin: 0;
+    justify-content: space-between;
+  }
+  .live-mains {
+    grid-row: 2;
+    grid-column: 1/-1;
+    justify-content: start;
+    gap: 14px;
+    margin: 0;
+  }
+  .live-recent.compact .score-kda {
+    display: none;
+  }
+  .live-recent.compact button.live-last {
+    justify-content: center;
   }
 }

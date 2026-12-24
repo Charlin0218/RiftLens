@@ -1,8 +1,13 @@
 import { useEffect, useEffectEvent, useState } from 'react'
 
-import type { PlayerDirectory } from '../desktop/players.cts'
 import { useBlockedPlayers } from './PlayerAccess.tsx'
-import { summarize } from './analytics.ts'
+import {
+  recentResult,
+  rosterView,
+  type Game,
+  type PlayerView,
+  type Session,
+} from './rosterView.ts'
 import { heroes } from './champions.ts'
 import { demoBoard } from './demoBoard.ts'
 import { Portrait } from './MatchIcons.tsx'
@@ -18,9 +23,6 @@ import {
 import type { Match } from './review.ts'
 import './ongoing.css'
 
-type Session = Awaited<ReturnType<PlayerDirectory['roster']>>
-type Game = Extract<Session, { state: 'ready' }>
-type Player = Game['players'][number]
 type Props = {
   isDemo: boolean
   connected: boolean
@@ -146,29 +148,22 @@ function useRecords(game: Game, { isDemo, own, onChanged }: Props) {
 
 function PlayerCard({
   player,
-  recent,
   queueId,
+  count,
 }: {
-  player: Player
-  recent: Recent
+  player: PlayerView
   queueId?: number
+  count: number
 }) {
-  const name =
-    player.name ||
-    (recent.state === 'ready' && recent.name) ||
-    (player.isSelf ? '我' : player.playerKey ? '召唤师' : '匿名玩家')
+  const { name, recent, stats, champions } = player
+  const list = player.matches ?? []
   const target: Target = {
-    ...player,
+    isSelf: player.isSelf,
+    playerKey: player.playerKey,
+    championId: player.championId,
     queueId,
-    name: player.name || (recent.state === 'ready' ? recent.name : null),
+    name,
   }
-  const list =
-    recent.state === 'ready'
-      ? recent.matches.filter(
-          (match) => queueId === undefined || match.queueId === queueId,
-        )
-      : []
-  const stats = summarize(list)
   return (
     <article className={'live-card' + (player.isSelf ? ' is-self' : '')}>
       <PlayerLink
@@ -193,25 +188,46 @@ function PlayerCard({
               <b>
                 {stats.winRate === null ? '—' : Math.round(stats.winRate) + '%'}
               </b>
-              <small>近 {list.length} 局</small>
+              <small>近 {stats.wins + stats.losses} 局</small>
             </div>
             <div>
               <b>{stats.kda?.toFixed(2) ?? '—'}</b>
               <small>KDA</small>
             </div>
           </div>
-          <div className="live-recent">
-            {list.slice(0, 3).map((match) => (
+          {champions.length > 0 && (
+            <div className="live-mains">
+              <small>常用</small>
+              {champions.map((hero) => (
+                <span
+                  key={hero.championId}
+                  title={
+                    (heroes[hero.championId] ?? '未知英雄') +
+                    ' · ' +
+                    hero.count +
+                    ' 局 · 胜率 ' +
+                    Math.round(hero.winRate) +
+                    '%'
+                  }
+                >
+                  <Portrait id={hero.championId} />
+                  {hero.count}
+                </span>
+              ))}
+            </div>
+          )}
+          <div className={'live-recent' + (count === 5 ? ' compact' : '')}>
+            {list.slice(0, count).map((match) => (
               <PlayerLink
                 key={match.gameId}
-                className={'live-last ' + (match.win ? 'won' : 'lost')}
+                className={'live-last ' + recentResult(match).style}
                 player={target}
                 gameId={String(match.gameId)}
                 recent={recent}
                 title={date(match) + ' · ' + mode(match) + ' · 查看明细'}
               >
                 <Portrait id={match.championId} />
-                <b>{match.win ? '胜' : '负'}</b>
+                <b>{recentResult(match).label}</b>
                 <span>{mode(match)}</span>
                 <Kda stats={match} />
               </PlayerLink>
@@ -234,7 +250,9 @@ function PlayerCard({
 function Teams({ game, options }: { game: Game; options: Props }) {
   const [filter, setFilter] = useState(false)
   const { records, retry } = useRecords(game, options)
-  const groups = ['own', 'other', 'all'] as const
+  const [count, setCount] = useState(3)
+  const queueId = filter ? (game.queueId ?? undefined) : undefined
+  const groups = rosterView(game, records, options.own, queueId)
   return (
     <>
       <div className="live-options">
@@ -255,47 +273,70 @@ function Teams({ game, options }: { game: Game; options: Props }) {
           />{' '}
           仅看同模式
         </label>
+        <select
+          aria-label="近期展示局数"
+          value={count}
+          onChange={(event) => setCount(Number(event.target.value))}
+        >
+          <option value={3}>显示近 3 局</option>
+          <option value={5}>显示近 5 局</option>
+        </select>
         <button onClick={retry}>重试战绩</button>
       </div>
       <div className="live-teams">
-        {groups.map((side) => {
-          const players = game.players.filter((player) => player.side === side)
-          if (!players.length) return null
-          const team = players[0].team
+        {groups.map(({ side, members, summary, name, common }) => {
+          const team = members[0].team
           return (
             <div className={'live-side side-' + side} key={side}>
               <h2>
                 <i />
-                {side === 'own'
-                  ? '我方'
-                  : side === 'other'
-                    ? '敌方'
-                    : '参赛玩家'}
+                {name}
                 <small>
                   {team === 100 ? '蓝方 · ' : team === 200 ? '红方 · ' : ''}
-                  {players.length} 人
+                  {members.length} 人
                 </small>
+                <span
+                  className="live-totals"
+                  title="按每位玩家的有效战绩合计，不含重开和中止"
+                >
+                  <small>
+                    {summary.available}/{summary.total} 人 · {summary.samples}{' '}
+                    条战绩
+                  </small>
+                  <span>
+                    胜率{' '}
+                    {summary.winRate == null
+                      ? '—'
+                      : Math.round(summary.winRate) + '%'}
+                  </span>
+                  <span>KDA {summary.kda?.toFixed(2) ?? '—'}</span>
+                </span>
               </h2>
+              {!!common.length && (
+                <details className="live-overlap">
+                  <summary>共同对局 · {common.length} 对</summary>
+                  <small>
+                    仅统计共同出现至少两局的玩家，无法由此确定组队关系。
+                  </small>
+                  <ul>
+                    {common.map(({ names, count }, index) => (
+                      <li key={index}>
+                        <span>{names}</span>
+                        <b>{count} 局</b>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )}
               <div className="live-grid">
-                {players.map((player, index) => {
-                  const recent: Recent = player.isSelf
-                    ? {
-                        state: 'ready',
-                        matches: options.own,
-                        name: player.name,
-                      }
-                    : player.playerKey
-                      ? (records[player.playerKey] ?? { state: 'loading' })
-                      : ({ state: 'hidden' } as const)
-                  return (
-                    <PlayerCard
-                      key={player.playerKey ?? index}
-                      player={player}
-                      recent={recent}
-                      queueId={filter ? (game.queueId ?? undefined) : undefined}
-                    />
-                  )
-                })}
+                {members.map((player, index) => (
+                  <PlayerCard
+                    key={player.playerKey ?? index}
+                    player={player}
+                    queueId={queueId}
+                    count={count}
+                  />
+                ))}
               </div>
             </div>
           )
