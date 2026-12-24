@@ -1,0 +1,79 @@
+.friend-table {
+  overflow: auto;
+  max-height: calc(100vh - 274px);
+  min-height: 140px;
+  scroll-padding-top: 40px;
+}
+.friend-table > div {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(154px, 1fr) minmax(315px, 1.85fr) 64px;
+  gap: 12px;
+  border-bottom: 1px solid var(--stroke);
+  padding: 8px 10px;
+  font-size: 13px;
+  min-height: 56px;
+}
+.friend-table .friend-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  min-height: 38px;
+  color: #a8baca;
+  background: #182938;
+}
+.friend-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.friend-name button {
+  text-align: left;
+  min-width: 0;
+  background: transparent;
+  padding: 0 3px;
+  border: 0;
+}
+.friend-name b,
+.friend-table small {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.friend-table small {
+  font-size: 12px;
+}
+.friend-table input {
+  accent-color: var(--mint);
+  cursor: pointer;
+  vertical-align: middle;
+}
+.friend-result {
+  display: grid;
+  align-items: center;
+  gap: 7px;
+  grid-template-columns: 34px minmax(75px, 1fr) 39px minmax(80px, 1fr) minmax(
+      75px,
+      0.75fr
+    );
+}
+.friend-result .portrait {
+  --icon-size: 33px;
+}
+.friend-result .score-kda {
+  white-space: nowrap;
+}
+.friend-result .score-kda em {
+  font: inherit;
+}
+.friend-inactive {
+  color: var(--dim);
+}
+.friend-table > div:not(.friend-head):hover {
+  background: #172633;
+}
+.friend-table > p {
+  padding: 16px;
+}
