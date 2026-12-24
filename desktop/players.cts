@@ -42,17 +42,22 @@ export async function playerHistory(
   read: Read,
   selection: Selection,
   player: Player,
+  pageIndex = 0,
 ) {
+  if (!Number.isSafeInteger(pageIndex) || pageIndex < 0 || pageIndex > 99)
+    return { state: 'invalid' } as const
   const before = profile(await read(current))
   if (!before || !matchesAccount(before, selection))
     return { state: 'changed' } as const
   const path = '/lol-match-history/v1/products/lol/' + player.puuid + '/matches'
   let raw: unknown
   try {
-    raw = await read(path + '?begIndex=0&endIndex=19')
+    const start = pageIndex * 20
+    raw = await read(path + '?begIndex=' + start + '&endIndex=' + (start + 19))
   } catch (reason) {
     if (!(reason instanceof LobbyError) || reason.issue !== 'badRequest')
       throw reason
+    if (pageIndex !== 0) return { state: 'unsupported' } as const
     const check = profile(await read(current))
     if (!sameProfile(before, check)) return { state: 'changed' } as const
     // Never use current-summoner as an alias for another player.
@@ -90,6 +95,7 @@ export async function playerHistory(
     state: 'ready',
     matches: result.matches,
     name: identity ? displayName(identity) : null,
+    hasMore: games.length >= 20 && pageIndex < 99,
   } as const
 }
 
@@ -228,6 +234,16 @@ export class PlayerDirectory {
     this.players.set(key, player)
     this.keys.set(player.puuid, key)
     return key
+  }
+
+  resolve(key: unknown, allowed: Set<string>) {
+    if (
+      this.stop.signal.aborted ||
+      typeof key !== 'string' ||
+      (!allowed.has(key) && !this.live.has(key))
+    )
+      return null
+    return this.players.get(key) ?? null
   }
 
   close() {

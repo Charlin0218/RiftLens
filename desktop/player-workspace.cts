@@ -1,0 +1,278 @@
+import {
+  historyFor,
+  matchesAccount,
+  profile,
+  publicPlayer,
+  sameMatch,
+  scoreboard,
+  type Selection,
+} from './history.cjs'
+import {
+  sameProfile,
+  withLobby,
+  type LobbySelection,
+  type Read,
+} from './lobby.cjs'
+import { PlayerDirectory, playerHistory } from './players.cjs'
+import { findPlayer, loadProfile } from './profile.cjs'
+import { parseTimeline } from './timeline.cjs'
+
+type Player = NonNullable<ReturnType<typeof profile>>
+type Match = Selection['match']
+const current = '/lol-summoner/v1/current-summoner'
+type Allowed = () => Set<string>
+const hidden = { state: 'hidden' } as const
+const changed = { state: 'changed' } as const
+const invalid = { state: 'invalid' } as const
+const limited = { state: 'limited' } as const
+function validPage(page: unknown): page is number {
+  return (
+    typeof page === 'number' &&
+    Number.isSafeInteger(page) &&
+    page >= 0 &&
+    page < 100
+  )
+}
+function visibleTarget(raw: unknown, player: Player) {
+  if (
+    !raw ||
+    typeof raw !== 'object' ||
+    !('participantIdentities' in raw) ||
+    !Array.isArray(raw.participantIdentities)
+  )
+    return false
+  const entries = raw.participantIdentities.filter(
+    (entry) => entry?.player?.puuid === player.puuid,
+  )
+  return entries.length === 1 && !!publicPlayer(entries[0].player)
+}
+async function loadResult(
+  read: Read,
+  selection: LobbySelection,
+  target: Player,
+  match: Match,
+  onlyTimeline: boolean,
+  register: PlayerDirectory['register'],
+) {
+  const before = profile(await read(current))
+  if (!before || !matchesAccount(before, selection)) return changed
+  const raw = await read('/lol-match-history/v1/games/' + match.gameId)
+  if (!visibleTarget(raw, target)) return hidden
+  const owner = { puuid: target.puuid, summoner: null, account: null }
+  const history = historyFor({ games: { games: [raw] } }, owner)
+  if (
+    history.state !== 'ready' ||
+    history.server !== selection.server ||
+    !sameMatch(history.matches[0], match) ||
+    history.matches[0].durationSec !== match.durationSec
+  )
+    return invalid
+  const frames = onlyTimeline
+    ? await read('/lol-match-history/v1/game-timelines/' + match.gameId)
+    : null
+  if (!sameProfile(before, profile(await read(current)))) return changed
+  const board = scoreboard(
+    raw,
+    owner,
+    { id: history.id, server: history.server, match },
+    onlyTimeline ? undefined : register,
+  )
+  if (!board) return { state: 'incomplete' } as const
+  if (!onlyTimeline) return { state: 'ready', board } as const
+  try {
+    const timeline = parseTimeline(frames, raw, target.puuid, match.gameId)
+    return { state: 'ready', timeline } as const
+  } catch (reason) {
+    console.warn(
+      '玩家时间线校验失败',
+      reason instanceof Error ? reason.name : '未知错误',
+    )
+    return invalid
+  }
+}
+
+// Selections are held only for this linked account. The renderer never supplies
+// a player identifier from the client, an API path or authoritative match data.
+export class PlayerWorkspace {
+  private readonly stop = new AbortController()
+  private readonly targets = new Map<string, Player>()
+  private readonly peers = new Map<string, Set<string>>()
+  private readonly pages = new Map<string, Match[]>()
+  private readonly versions = new Map<string, number>()
+  private busy = 0
+  constructor(
+    private readonly directory: PlayerDirectory,
+    private readonly allowed: Allowed,
+  ) {}
+  close() {
+    this.stop.abort()
+    this.targets.clear()
+    this.pages.clear()
+    this.peers.clear()
+    this.versions.clear()
+  }
+  publicKeys() {
+    const keys = new Set(this.targets.keys())
+    for (const group of this.peers.values())
+      for (const key of group) keys.add(key)
+    return keys
+  }
+  forget(key: string) {
+    this.targets.delete(key)
+    this.peers.delete(key)
+    this.versions.set(key, (this.versions.get(key) ?? 0) + 1)
+    for (const id of this.pages.keys())
+      if (id.startsWith(key + ':')) this.pages.delete(id)
+  }
+  private keep(key: string, target: Player) {
+    if (this.stop.signal.aborted) return
+    this.targets.delete(key)
+    this.targets.set(key, target)
+    if (this.targets.size > 16) this.forget(this.targets.keys().next().value!)
+  }
+  private resolve(key: unknown) {
+    return typeof key === 'string'
+      ? (this.targets.get(key) ?? this.directory.resolve(key, this.allowed()))
+      : null
+  }
+  private async run<Result>(load: (signal: AbortSignal) => Promise<Result>) {
+    if (this.stop.signal.aborted) return changed
+    if (this.busy >= 5) return limited
+    this.busy++
+    const signal = AbortSignal.any([
+      this.stop.signal,
+      AbortSignal.timeout(18000),
+    ])
+    try {
+      const result = await load(signal)
+      return this.stop.signal.aborted ? changed : result
+    } finally {
+      this.busy--
+    }
+  }
+  async find(selection: LobbySelection, input: unknown) {
+    if (typeof input !== 'string' || input.length > 50) return invalid
+    return this.run(async (signal) => {
+      const result = await withLobby(
+        signal,
+        (read, _submit, session) =>
+          findPlayer(
+            read,
+            selection,
+            input,
+            this.directory.register,
+            session.lookup?.bind(session),
+          ),
+        selection.connection,
+      )
+      if (result.state === 'ready') {
+        const player = this.directory.resolve(
+          result.playerKey,
+          new Set([result.playerKey]),
+        )
+        if (!player) return hidden
+        this.keep(result.playerKey, player)
+      }
+      return result
+    })
+  }
+  async profile(selection: LobbySelection, key: unknown) {
+    const target = this.resolve(key)
+    if (key !== 'self' && !target) return hidden
+    if (target && typeof key === 'string') this.keep(key, target)
+    return this.run((signal) =>
+      withLobby(
+        signal,
+        async (read) => {
+          const player = target ?? profile(await read(current))
+          if (!player || (!target && !matchesAccount(player, selection)))
+            return changed
+          return loadProfile(read, selection, player)
+        },
+        selection.connection,
+      ),
+    )
+  }
+  async page(selection: LobbySelection, key: unknown, index: unknown) {
+    if (!validPage(index) || typeof key !== 'string') return invalid
+    const target = this.resolve(key)
+    if (key !== 'self' && !target) return hidden
+    const generation = (this.versions.get(key) ?? 0) + 1
+    this.versions.set(key, generation)
+    if (target) this.keep(key, target)
+    return this.run(async (signal) => {
+      const result = await withLobby(
+        signal,
+        async (read) => {
+          const player = target ?? profile(await read(current))
+          if (!player || (!target && !matchesAccount(player, selection)))
+            return changed
+          const page = await playerHistory(read, selection, player, index)
+          if (page.state === 'ready' && key === 'self' && !signal.aborted)
+            this.keep(key, player)
+          return page
+        },
+        selection.connection,
+      )
+      if (signal.aborted || this.versions.get(key) !== generation)
+        return { state: 'cancelled' } as const
+      const pageKey = key + ':' + index
+      if (result.state === 'ready') {
+        this.pages.delete(pageKey)
+        this.pages.set(pageKey, result.matches)
+        if (this.pages.size > 80)
+          this.pages.delete(this.pages.keys().next().value!)
+      } else if (
+        result.state === 'denied' ||
+        result.state === 'hidden' ||
+        result.state === 'region'
+      )
+        this.forget(key)
+      return result
+    })
+  }
+  async detail(
+    selection: LobbySelection,
+    key: unknown,
+    page: unknown,
+    gameId: unknown,
+    timeline: boolean,
+  ) {
+    if (
+      !validPage(page) ||
+      typeof key !== 'string' ||
+      typeof gameId !== 'string'
+    )
+      return invalid
+    const target = this.targets.get(key)
+    const id = key + ':' + page
+    const matches = this.pages.get(id)
+    const match = matches?.find((row) => row.gameId === gameId)
+    if (!target || !match) return hidden
+    return this.run(async (signal) => {
+      const result = await withLobby(
+        signal,
+        (read) =>
+          loadResult(
+            read,
+            selection,
+            target,
+            match,
+            timeline,
+            this.directory.register,
+          ),
+        selection.connection,
+      )
+      if (this.pages.get(id) !== matches || target !== this.targets.get(key))
+        return { state: 'cancelled' } as const
+      if (result.state === 'ready' && 'board' in result && result.board) {
+        const group = this.peers.get(key) ?? new Set<string>()
+        for (const row of result.board.members)
+          if (row.playerKey) group.add(row.playerKey)
+        while (group.size > 200) group.delete(group.values().next().value!)
+        this.peers.set(key, group)
+      }
+      return result
+    })
+  }
+}
