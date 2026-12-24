@@ -263,7 +263,9 @@ export async function withLobby<Result>(
     return {
       state,
       disconnect:
-        phase === 'connect' || state === 'denied' || state === 'certificate',
+        phase === 'connect' ||
+        (phase === 'profile' && state === 'denied') ||
+        state === 'certificate',
     } as const
   } finally {
     signal.removeEventListener('abort', disconnect)

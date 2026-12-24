@@ -77,6 +77,7 @@ function later(work: () => Promise<void>, ms: number) {
 }
 export class SessionOperations {
   private tasks = new Map<OperationKind, Entry>()
+  private readonly uncertain = new Set<OperationKind>()
   private sequence = 0
   private readonly queue: QueueFlow
   constructor(
@@ -100,14 +101,22 @@ export class SessionOperations {
       selection.connection === entry.selection.connection
     )
   }
-  private publish(entry: Entry, notice: OperationNotice) {
+  private publish(entry: Entry, notice: OperationNotice, disconnected = false) {
     if (this.tasks.get(notice.kind) !== entry) return
+    if (notice.state === 'unverified') this.uncertain.add(notice.kind)
     if (!notice.active) this.clear(notice.kind)
     if (!isDeepStrictEqual(entry.last, notice)) {
       entry.last = notice
       this.notify(notice)
     }
-    if (notice.state === 'login' || notice.state === 'changed') this.onChange()
+    if (
+      disconnected ||
+      notice.state === 'login' ||
+      notice.state === 'changed'
+    ) {
+      this.close()
+      this.onChange()
+    }
   }
   private clear(kind: OperationKind) {
     const entry = this.tasks.get(kind)
@@ -119,11 +128,13 @@ export class SessionOperations {
   close() {
     this.clear('preset')
     this.clear('queue')
+    this.uncertain.clear()
   }
   private stop(kind: OperationKind) {
     const entry = this.tasks.get(kind)
     if (kind === 'queue') this.queue.takeOver()
-    const state = entry?.writing ? 'unverified' : 'stopped'
+    if (entry?.writing) this.uncertain.add(kind)
+    const state = this.uncertain.has(kind) ? 'unverified' : 'stopped'
     this.clear(kind)
     if (entry) this.notify({ kind, state, active: false })
     return state
@@ -144,6 +155,7 @@ export class SessionOperations {
       expiresAt,
       writing: false,
     }
+    this.uncertain.delete(kind)
     this.tasks.set(kind, entry)
     try {
       const result =
@@ -158,7 +170,11 @@ export class SessionOperations {
             : this.now() >= entry.expiresAt
               ? 'expired'
               : 'changed'
-        this.publish(entry, { kind, active: false, state })
+        this.publish(
+          entry,
+          { kind, active: false, state },
+          'disconnect' in result && result.disconnect === true,
+        )
         return state
       }
       this.publish(entry, { kind, active: true, state: 'armed' })
@@ -310,7 +326,11 @@ export class SessionOperations {
       }
       if ('championId' in reply) notice.championId = reply.championId
       if ('result' in reply) notice.result = reply.result
-      this.publish(entry, notice)
+      this.publish(
+        entry,
+        notice,
+        'disconnect' in reply && reply.disconnect === true,
+      )
       if (active && this.tasks.get(kind) === entry)
         entry.cancel = this.schedule(() => this.poll(entry, permission), 1000)
     } catch (reason) {

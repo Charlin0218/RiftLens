@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import { historyFor, profile } from '../desktop-build/history.cjs'
+import { LobbyError } from '../desktop-build/lobby-provider.cjs'
 import { operationQuestion } from '../desktop-build/operation-question.cjs'
 import { SessionOperations } from '../desktop-build/session-operations.cjs'
 import { game, history, profile as self } from './lobby.fixture.mjs'
@@ -44,9 +45,13 @@ function fixture() {
     match: matches[0],
     connection: {
       createSession: () => ({
-        connect: async () => {},
+        connect: async () => {
+          if (state.connectFailure) throw new LobbyError(state.connectFailure)
+        },
         disconnect() {},
         async read(path) {
+          if (path.endsWith(state.denyPath ?? '/forbidden'))
+            throw new LobbyError('denied')
           if (path.endsWith('current-summoner')) return state.owner
           if (path.endsWith('gameflow-phase')) return state.phase
           if (path.endsWith('lobby'))
@@ -224,6 +229,7 @@ test('已提交未返回时接管只报未核实，迟到响应不再通知或�
   await new Promise((resolve) => setImmediate(resolve))
   assert.deepEqual(ctx.actions, ['startMatchmaking'])
   assert.equal(await ctx.service.change('queue', null), 'unverified')
+  assert.equal(await ctx.service.change('queue', null), 'unverified')
   gate.resolve()
   await result
   assert.equal(ctx.events.at(-1).state, 'unverified')
@@ -251,4 +257,65 @@ test('授权对话说明范围、专页编号与取消限制，不回显账号',
   assert.match(warn.detail, /2 条[\s\S]*36[\s\S]*D \/ F[\s\S]*30 分钟/)
   assert.doesNotMatch(warn.detail, /sample|puuid|account/)
   ctx.service.close()
+})
+
+for (const problem of ['offline', 'certificate', 'denied']) {
+  test('授权或轮询时连接失效立即停止全部会话任务 ' + problem, async () => {
+    for (const duringTick of [true, false]) {
+      const ctx = fixture()
+      await ctx.service.change('queue', solo)
+      await ctx.tick(0)
+      if (duringTick) await ctx.service.change('preset', plan)
+      ctx.state.connectFailure = problem
+      if (duringTick) await ctx.tick(100)
+      else assert.equal(await ctx.service.change('preset', plan), problem)
+      assert.equal(ctx.timers.size, 0)
+      assert.equal(ctx.state.changed, 1)
+      ctx.state.connectFailure = null
+      await ctx.tick(5100)
+      assert.deepEqual(ctx.actions, [])
+    }
+  })
+}
+
+test('单个资源拒绝访问不会撤销独立授权', async () => {
+  const ctx = fixture()
+  await ctx.service.change('queue', solo)
+  await ctx.tick(0)
+  ctx.state.denyPath = '/pages'
+  const page = {
+    primaryStyleId: 8000,
+    subStyleId: 8100,
+    selectedPerkIds: [1, 2, 3, 4, 5, 6, 7, 8, 9],
+  }
+  const input = {
+    ...plan,
+    runesEnabled: true,
+    entries: [{ ...plan.entries[0], runes: page }],
+  }
+  assert.equal(await ctx.service.change('preset', input), 'denied')
+  assert.equal(ctx.state.changed, 0)
+  await ctx.tick(5000)
+  assert.deepEqual(ctx.actions, ['startMatchmaking'])
+})
+
+test('同一账号重连后的新确认不受上一轮迟到同意影响', async () => {
+  const ctx = fixture()
+  const first = Promise.withResolvers()
+  const second = Promise.withResolvers()
+  ctx.state.confirm = first.promise
+  const old = ctx.service.change('queue', solo)
+  await new Promise((resolve) => setImmediate(resolve))
+  ctx.service.close()
+  ctx.state.confirm = second.promise
+  const active = ctx.service.change('queue', solo)
+  await new Promise((resolve) => setImmediate(resolve))
+  first.resolve(true)
+  assert.equal(await old, 'cancelled')
+  assert.equal(ctx.timers.size, 0)
+  second.resolve(true)
+  assert.equal(await active, 'armed')
+  await ctx.tick()
+  await ctx.tick(5000)
+  assert.deepEqual(ctx.actions, ['startMatchmaking'])
 })
