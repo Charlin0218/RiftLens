@@ -37,6 +37,7 @@ const config = z.strictObject({
   preset: z.strictObject({ runes: runes.optional(), spells: spells.optional() }),
   // Only the caller's explicit grant for the dedicated page permits its reuse.
   pageId: id.optional(),
+  pageRevision: z.string().min(1).max(4096).optional(),
   enabled: z.boolean(),
   authorized: z.boolean(),
   runesEnabled: z.boolean(),
@@ -85,7 +86,7 @@ const cell = z.int().nonnegative()
 const player = z.object({
   cellId: cell, puuid: z.string().optional(), summonerId: gameId.optional(),
   assignedPosition: z.string().toLowerCase(), championId: z.int(),
-  championPickIntent: z.int().optional(),
+  championPickIntent: z.int().optional(), spell1Id: cell.optional(), spell2Id: cell.optional(),
 })
 const draft = z.object({
   gameId, queueId: id, localPlayerCellId: cell,
@@ -123,7 +124,7 @@ function lockedCell(session: z.infer<typeof draft>, expected: LockedChoice, self
     action.actorCellId === local && action.type === 'pick')
   check(picks.length === 1 && picks[0].completed && picks[0].isAllyAction !== false &&
     !picks[0].isInProgress && picks[0].championId === expected.championId)
-  return local
+  return own
 }
 
 function knownPosition(queueId: number, position: string) {
@@ -199,7 +200,7 @@ const page = z.object({
   id: z.int().refine((value) => value !== 0), name: z.string(), isEditable: z.boolean().optional(),
   isTemporary: z.boolean().optional(), isRecommendationOverride: z.boolean().optional(),
   primaryStyleId: z.int().optional(), subStyleId: z.int().optional(),
-  selectedPerkIds: z.array(z.int()).optional(), lastModified: cell.optional(),
+  selectedPerkIds: z.array(z.int()).optional(), lastModified: cell.optional(), isValid: z.boolean().optional(),
 })
 type Page = z.infer<typeof page>
 const pages = z.array(page)
@@ -218,10 +219,10 @@ export function pageGrant(raw: unknown) {
   const named = list.filter((entry) => entry.name === PAGE_NAME)
   if (!named.length) return { kind: 'create' } as const
   if (named.length !== 1 || !dedicated(named[0]) || named[0].id <= 0) return null
-  return { kind: 'reuse', pageId: named[0].id } as const
+  return { kind: 'reuse', pageId: named[0].id, revision: JSON.stringify(named[0]) } as const
 }
 function matches(item: Page, target: Runes) {
-  return item.primaryStyleId === target.primaryStyleId &&
+  return item.isValid !== false && item.primaryStyleId === target.primaryStyleId &&
     item.subStyleId === target.subStyleId && isDeepStrictEqual(item.selectedPerkIds, target.selectedPerkIds)
 }
 
@@ -268,7 +269,7 @@ function sessionReader(read: Read, request: ConfigRequest, expected: Snapshot, c
     guard()
     return raw
   }
-  async function context() {
+  async function context(previous?: Spells) {
     const raw = await get(CURRENT)
     const self = profile(raw)
     check(self && matchesAccount(self, request.selection) && (!identity || isDeepStrictEqual(self, identity)))
@@ -281,8 +282,12 @@ function sessionReader(read: Read, request: ConfigRequest, expected: Snapshot, c
     const session = draft.safeParse(await get(DRAFT)).data
     check(session)
     const own = lockedCell(session, expected, self)
-    check(local === undefined || local === own)
-    local = own
+    check(local === undefined || local === own.cellId)
+    local = own.cellId
+    if (previous) {
+      check((own.spell1Id === undefined || own.spell1Id === previous.spell1Id) &&
+        (own.spell2Id === undefined || own.spell2Id === previous.spell2Id), 'manual')
+    }
   }
   async function readSpells() {
     const active = selectionSpells.safeParse(await get(MY_SELECTION)).data
@@ -305,7 +310,7 @@ async function readPages(reader: Reader) {
   const selected = list.find((entry) => entry.id === activeId)
   check(selected, 'unverified')
   if (typeof active !== 'number') {
-    for (const field of ['name', 'primaryStyleId', 'subStyleId', 'selectedPerkIds'] as const)
+    for (const field of ['name', 'primaryStyleId', 'subStyleId', 'selectedPerkIds', 'isValid', 'lastModified'] as const)
       check(active[field] === undefined || isDeepStrictEqual(active[field], selected[field]), 'unverified')
   }
   return { list, selected, activeId }
@@ -343,13 +348,18 @@ function runeCommand(kind: RuneStep, target: Runes, pageId?: number): ConfigComm
   return { kind, pageId, name: PAGE_NAME, primaryStyleId, subStyleId, selectedPerkIds: [...selectedPerkIds] }
 }
 
-function verifyPage(before: Pages, after: Pages, kind: RuneStep, target: Runes, pageId: number) {
+function verifyPage(before: Pages, after: Pages, kind: RuneStep, target: Runes, pageId: number, response: unknown) {
   const owned = after.list.find((entry) => entry.id === pageId)
   check(owned && dedicated(owned) && after.list.filter((entry) => entry.name === PAGE_NAME).length === 1,
     'unverified')
   if (kind === 'createRunePage') {
     check(!before.list.some((entry) => entry.id === pageId) &&
       owned.primaryStyleId === target.primaryStyleId, 'unverified')
+    // A partial creation receipt cannot prove ownership of pre-populated slots.
+    const created = page.partial().safeParse(response).data
+    for (const field of ['name', 'primaryStyleId', 'subStyleId', 'selectedPerkIds', 'lastModified'] as const)
+      check(created?.[field] === undefined || isDeepStrictEqual(created[field], owned[field]), 'unverified')
+    check(created?.selectedPerkIds || !owned.selectedPerkIds?.some((entry) => entry !== 0), 'unverified')
   } else {
     check(matches(owned, target), 'unverified')
   }
@@ -368,6 +378,10 @@ async function prepare(reader: Reader, expected: Snapshot, plan: Plan) {
   if (target && plan.runes.state === 'ready') {
     const space = await canCreate(reader)
     baseline = await readPages(reader)
+    if (expected.pageRevision) {
+      const owned = baseline.list.find((entry) => entry.id === expected.pageId)
+      check(owned && JSON.stringify(owned) === expected.pageRevision, 'manual')
+    }
     const steps = runeSteps(baseline, target, expected.pageId, space)
     if (typeof steps === 'string') plan.runes = item(steps)
     else if (!steps.length) plan.runes = item('ready', 'unchanged')
@@ -404,7 +418,11 @@ async function execute(reader: Reader, write: Write, expected: Snapshot, plan: P
       check(isDeepStrictEqual(await readPages(reader), baseline), 'manual')
     if (initial.previous)
       check(isDeepStrictEqual(await reader.readSpells(), initial.previous), 'manual')
-    await reader.context()
+    await reader.context(initial.previous)
+    if (baseline && plan.runes.state === 'ready')
+      check(isDeepStrictEqual(await readPages(reader), baseline), 'manual')
+    if (initial.previous)
+      check(isDeepStrictEqual(await reader.readSpells(), initial.previous), 'manual')
     reader.guard()
     let command: ConfigCommand
     if (kind === 'setSummonerSpells') {
@@ -442,7 +460,7 @@ async function execute(reader: Reader, write: Write, expected: Snapshot, plan: P
       }
       check(pageId, 'unverified')
       const after = await readPages(reader)
-      verifyPage(baseline, after, kind, target, pageId)
+      verifyPage(baseline, after, kind, target, pageId, response)
       // An edit to the user's current page during our write must not become
       // the new baseline for a subsequent automatic selection.
       manualChange = baseline.activeId !== pageId && baseline.activeId === after.activeId &&

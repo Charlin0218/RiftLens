@@ -33,7 +33,7 @@ async function compile() {
     rmSync(outDir, { recursive: true, force: true })
   }
 }
-const { applyChampionConfig: apply, buildChampionConfigPlan: preview } = await compile()
+const { applyChampionConfig: apply, buildChampionConfigPlan: preview, pageGrant } = await compile()
 const current = '/lol-summoner/v1/current-summoner'
 const phase = '/lol-gameflow/v1/gameflow-phase'
 const flow = '/lol-gameflow/v1/session'
@@ -247,7 +247,7 @@ test('计划只有安全摘要，创建、更新、选页、D/F 四步串行且�
     const offset = mock.events.indexOf(kind)
     const next = mock.events.indexOf(plan.steps[index + 1])
     const between = mock.events.slice(offset + 1, next < 0 ? undefined : next)
-    assert.deepEqual(mock.events.slice(offset - 4, offset), [current, phase, flow, draft])
+    assert.deepEqual(mock.events.slice(offset - 7, offset), [current, phase, flow, draft, pages, active, mine])
     assert.deepEqual(between.slice(0, 4), [current, phase, flow, draft])
     assert.ok(between.includes(kind === set ? mine : active))
     if (kind !== set) assert.ok(between.includes(pages))
@@ -469,4 +469,52 @@ test('单独提供 AbortSignal 或 isActive 也能停住迟到回读，仅 1 写
     assert.deepEqual(mock.kinds(), [update])
     assert.equal(mock.events.at(-1), pages)
   }
+})
+
+test('最后一次选人快照或技能回读发现用户改了 D/F 必须停止', async () => {
+  for (const source of ['both', 'own', 'selection']) {
+    const mock = fixture({ runesEnabled: false, preset: { spells: pair } })
+    let reads = 0
+    mock.hooks.read = path => {
+      if (path !== draft || ++reads !== 4) return
+      const manual = { spell1Id: 12, spell2Id: 4 }
+      if (source !== 'own') Object.assign(mock.data[mine], manual)
+      if (source !== 'selection') Object.assign(mock.own, manual)
+    }
+    assert.equal((await mock.run()).spells.state, 'manual')
+    assert.deepEqual(mock.kinds(), [])
+    if (source !== 'own') assert.equal(mock.data[mine].spell1Id, 12)
+  }
+})
+
+test('专页回读无效、创建期间被改动均止于第一步，不切页也不改 D/F', async () => {
+  for (const mode of ['invalid', 'new-sparse', 'new-revised']) {
+    const mock = fixture({ newPage: mode !== 'invalid' })
+    mock.hooks.write = command => {
+      const response = mock.commit(command)
+      if (command.kind === update) mock.dedicated.isValid = false
+      if (command.kind === create) {
+        const created = mock.data[pages].at(-1)
+        const snapshot = structuredClone({ ...created, selectedPerkIds: [0,0], lastModified: 3 })
+        Object.assign(created, { selectedPerkIds: [5008, 5001], lastModified: 4 })
+        if (mode === 'new-revised') return snapshot
+      }
+      return response
+    }
+    const result = await mock.run()
+    assert.deepEqual(mock.kinds(), [mode === 'invalid' ? update : create])
+    assert.equal(result.runes.verification, 'unverified')
+    assert.equal(mock.data[active].id, 1)
+    assert.equal(mock.data[mine].spell1Id, 7)
+  }
+})
+
+test('授权时的专页快照与锁定后不一致时不能覆盖', async () => {
+  const mock = fixture()
+  mock.data[active] = mock.dedicated
+  Object.assign(mock.dedicated, structuredClone(runes), { lastModified: 15 })
+  mock.request.pageRevision = pageGrant(mock.data[pages]).revision
+  mock.dedicated.selectedPerkIds[8] = 5011
+  assert.equal((await mock.run()).runes.state, 'manual')
+  assert.deepEqual(mock.kinds(), [])
 })

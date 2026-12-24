@@ -111,8 +111,12 @@ export function choosePreset(
   return { runes, spells }
 }
 
-export type Grant =
+export type Grant = (
   NonNullable<ReturnType<typeof pageGrant>> | { kind: 'skills' }
+) & {
+  gameId?: string
+  isConsumed?: boolean
+}
 export async function inspectGrant(
   read: Read,
   selection: Selection,
@@ -148,7 +152,8 @@ export async function applyLockedPreset(
   signal: AbortSignal,
   isActive: () => boolean,
 ): Promise<PresetUpdate> {
-  if (signal.aborted || !isActive()) return { state: 'stopped' }
+  if (signal.aborted || !isActive() || grant.isConsumed)
+    return { state: 'stopped' }
   if (!write || plan.runesEnabled === (grant.kind === 'skills'))
     return { state: 'unsupported' }
   const self = profile(await read(current))
@@ -159,9 +164,26 @@ export async function applyLockedPreset(
   )
     return { state: 'changed' }
   if ((await read('/lol-gameflow/v1/gameflow-phase')) !== 'ChampSelect')
-    return { state: 'idle' }
-  const choice = lockedChoice(await read('/lol-champ-select/v1/session'), self)
+    return { state: grant.gameId ? 'stopped' : 'idle' }
+  const raw = await read('/lol-champ-select/v1/session')
+  const currentId = z
+    .object({
+      gameId: z.union([
+        z.int().positive(),
+        z.string().regex(/^[1-9]\d{0,19}$/),
+      ]),
+    })
+    .safeParse(raw).data?.gameId
+  if (
+    !currentId ||
+    grant.isConsumed ||
+    (grant.gameId && grant.gameId !== String(currentId))
+  )
+    return { state: 'stopped' }
+  grant.gameId = String(currentId)
+  const choice = lockedChoice(raw, self)
   if (!choice) return { state: 'selecting' }
+  grant.isConsumed = true
   const preset = choosePreset(plan, choice)
   if (!preset) return { state: 'unmatched', championId: choice.championId }
   if (signal.aborted || !isActive()) return { state: 'stopped' }
@@ -171,7 +193,9 @@ export async function applyLockedPreset(
     ...choice,
     phase: 'ChampSelect',
     preset,
-    ...(grant.kind === 'reuse' ? { pageId: grant.pageId } : {}),
+    ...(grant.kind === 'reuse'
+      ? { pageId: grant.pageId, pageRevision: grant.revision }
+      : {}),
     enabled: true,
     authorized: true,
     runesEnabled: plan.runesEnabled,

@@ -103,7 +103,10 @@ test('只有经核验的本人唯一锁定才能匹配，0 号格有效，无分
 test('只授权单一明确专页，拿到目录后重查登录人', async () => {
   const user = { ...page, name: '常用', id: 7 }
   assert.deepEqual(pageGrant([user]), { kind: 'create' })
-  assert.deepEqual(pageGrant([user, page]), { kind: 'reuse', pageId: 2 })
+  const reuse = pageGrant([user, page])
+  assert.equal(reuse.kind, 'reuse')
+  assert.equal(reuse.pageId, 2)
+  assert.ok(reuse.revision)
   for (const list of [
     [page, { ...page, id: 37 }],
     [page, { ...user, id: 2 }],
@@ -144,7 +147,7 @@ test('手动启用后等待锁定，D/F 仅在本人技能目录合法时提交�
       }))
     if (path.endsWith('/my-selection')) return mine
     if (path.includes('gameflow'))
-      return { phase, gameData: { gameId: 101, queue: { id: 420 } } }
+      return { phase, gameData: { gameId: raw.gameId, queue: { id: 420 } } }
     if (path.endsWith('/session')) return raw
     throw new Error('测试读取范围异常')
   }
@@ -152,13 +155,14 @@ test('手动启用后等待锁定，D/F 仅在本人技能目录合法时提交�
     calls.push(command)
     Object.assign(mine, spells)
   }
+  const { grant } = await inspectGrant(read, selection, preset)
   const run = () =>
     applyLockedPreset(
       read,
       write,
       selection,
       preset,
-      { kind: 'skills' },
+      grant,
       new AbortController().signal,
       () => true,
     )
@@ -169,6 +173,26 @@ test('手动启用后等待锁定，D/F 仅在本人技能目录合法时提交�
   assert.equal(calls.length, 0)
   raw.actions[0][0].completed = true
   assert.equal((await run()).result.spells.verification, 'verified')
-  assert.equal((await run()).result.spells.state, 'stopped')
+  assert.equal((await run()).state, 'stopped')
+  raw.gameId = 102
+  Object.assign(mine, { spell1Id: 4, spell2Id: 7 })
+  assert.equal((await run()).state, 'stopped')
+  assert.equal(mine.spell2Id, 7)
   assert.deepEqual(calls, [{ kind: 'setSummonerSpells', ...spells }])
+})
+
+test('人机和无限火力模式显式适配，未核对的旧队列不混用预设', () => {
+  for (const [mode, allowed, unavailable] of [
+    ['bot', [870, 880, 890], [830, 840, 850]],
+    ['urf', [1900], [900]],
+  ]) {
+    const plan = { ...preset, entries: [{ ...middle, profile: mode }] }
+    for (const queueId of allowed)
+      assert.deepEqual(
+        choosePreset(plan, { ...choice, queueId }).spells,
+        spells,
+      )
+    for (const queueId of unavailable)
+      assert.equal(choosePreset(plan, { ...choice, queueId }), null)
+  }
 })
