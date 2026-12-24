@@ -22,6 +22,7 @@ export async function verifyToolkit(page, app) {
         checks: [],
         calls: 0,
         background: 103001,
+        heroes: [],
       }
       app.testTools = test
       dialog.showMessageBox = async (_window, prompt) => {
@@ -68,6 +69,44 @@ export async function verifyToolkit(page, app) {
             isPatching: false,
             isInTournament: false,
           }
+        if (url.includes('/assets/v1/champions/')) {
+          const championId = Number(url.split('/').at(-1).split('.')[0])
+          test.heroes.push(championId)
+          if (
+            championId === 157 &&
+            test.heroes.filter((id) => id === 157).length === 1
+          )
+            return null
+          if (championId === 103)
+            return {
+              id: 103,
+              name: '阿狸',
+              title: '九尾妖狐',
+              roles: ['mage', 'assassin'],
+              shortBio: '英雄图鉴演示资料',
+              passive: {
+                name: '摄魂夺魄',
+                description: '通过击败敌人回复生命值。',
+              },
+              spells: ['欺诈宝珠', '妖异狐火', '魅惑妖术', '灵魄突袭'].map(
+                (name, index) => ({
+                  name,
+                  spellKey: 'qwer'[index],
+                  description: [
+                    '放出并收回宝珠。',
+                    '释放狐火并获得移速。',
+                    '魅惑命中的英雄。',
+                    '向前冲刺。',
+                  ][index],
+                }),
+              ),
+              skins: [
+                { id: 103000, name: '经典 阿狸' },
+                { id: 103001, name: '高丽风情 阿狸' },
+              ],
+            }
+          return { id: championId, name: '亚索', title: '疾风剑豪' }
+        }
         if (url.endsWith('/friends'))
           return [
             friend,
@@ -160,6 +199,25 @@ export async function verifyToolkit(page, app) {
   await page.getByText(/已核对当前生涯背景/).waitFor()
   await page.getByRole('button', { name: /暗影妖狐.*当前背景/ }).waitFor()
   await snapshot('背景')
+  assert.deepEqual((await record()).heroes, [])
+  await click('英雄图鉴')
+  await page.getByText('九尾妖狐', { exact: true }).waitFor()
+  assert.equal(await page.locator('.champion-pane .ability').count(), 5)
+  await page
+    .locator('.champion-pane .splash img')
+    .evaluate((image) => image.decode())
+  await snapshot('英雄图鉴')
+  const search = page.getByRole('searchbox', { name: '查找英雄' })
+  await search.fill('157')
+  await search.press('Enter')
+  await page.getByText('没有对应记录').waitFor()
+  assert.doesNotMatch(
+    await page.locator('.champion-pane').innerText(),
+    /魅惑妖术|九尾妖狐/,
+  )
+  await click('刷新资料')
+  await page.getByText('疾风剑豪', { exact: true }).waitFor()
+  assert.deepEqual((await record()).heroes, [103, 157, 157])
   await click('好友近况')
   await page.getByText('受限好友').waitFor()
   assert.doesNotMatch(

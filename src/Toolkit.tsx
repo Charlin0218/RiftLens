@@ -1,5 +1,6 @@
 import { useState } from 'react'
 
+import { ChampionTools } from './ChampionTools.tsx'
 import { BackgroundTools, InventoryTools } from './CollectionTools.tsx'
 import { FriendTools } from './FriendTools.tsx'
 import { ReplayTools } from './ReplayTools.tsx'
@@ -13,6 +14,7 @@ const sections = {
   friends: '好友近况',
   items: '战利品与奖励',
   backgrounds: '生涯背景',
+  champions: '英雄图鉴',
 }
 export function Toolkit({
   access,
@@ -58,6 +60,8 @@ export function Toolkit({
           <FriendTools access={access} open={open} />
         ) : tab === 'items' ? (
           <InventoryTools access={access} />
+        ) : tab === 'champions' ? (
+          <ChampionTools access={access} initial={matches[0]?.championId} />
         ) : tab === 'backgrounds' ? (
           <BackgroundTools access={access} />
         ) : (

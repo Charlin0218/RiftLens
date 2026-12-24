@@ -1,0 +1,77 @@
+.champion-tools {
+  display: grid;
+  grid-template-columns: clamp(182px, 22%, 236px) minmax(0, 1fr);
+  gap: 20px;
+  height: max(324px, calc(100vh - 260px));
+}
+.champion-tools .preset-heroes {
+  min-height: 0;
+}
+.champion-pane {
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #365068 transparent;
+  padding-right: 10px;
+  overflow-wrap: anywhere;
+}
+.champion-banner {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  align-content: center;
+  padding: 16px 24px;
+  border-radius: 8px;
+  overflow: hidden;
+  min-height: 132px;
+  margin-bottom: 12px;
+  background: #0d1926;
+}
+.champion-banner h2 {
+  font-size: 25px;
+  margin: 2px 0 5px;
+}
+.champion-banner strong {
+  color: var(--mint);
+  font-size: 14px;
+}
+.champion-pane h3 {
+  font-size: 15px;
+  margin-block: 14px 4px;
+}
+.champion-pane p {
+  line-height: 1.65;
+  margin: 3px 0 0;
+}
+.champion-pane .ability {
+  border-bottom: 1px solid var(--stroke);
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  gap: 12px;
+  padding: 12px 0;
+  font-size: 14px;
+}
+.ability > span {
+  display: grid;
+  place-items: center;
+  align-self: start;
+  background: #19303e;
+  border: 1px solid #2c4655;
+  border-radius: 6px;
+  height: 34px;
+  color: var(--mint);
+  font-size: 13px;
+  font-weight: 600;
+}
+.champion-pane ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
+  list-style: none;
+  padding: 0;
+  gap: 6px;
+}
+.champion-pane li {
+  background: #182937;
+  padding: 9px 12px;
+  font-size: 13px;
+  border-radius: 5px;
+}
