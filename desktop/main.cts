@@ -319,7 +319,7 @@ function registerSources(
       const syncTimeoutMs = 16000
       deadline = setTimeout(() => controller.abort(), syncTimeoutMs)
       const readHistory = () =>
-        readLobby(signal, target, trace, directory.register)
+        readLobby(signal, target, trace, directory.register, currentSelection())
       const result = await Promise.race([
         start ? waitForLobby(signal, readHistory) : readHistory(),
         new Promise<{ state: 'timeout' }>((resolve) => {

@@ -131,8 +131,18 @@ test('并发会话独立取消，迟到的数据不能触发提交，断开恰�
 
 test('权限对比仅返回给连接文件缺失或为空的请求，不透传异常详情', async () => {
   const signal = new AbortController().signal
-  for (const state of ['folderEmpty', 'folderInactive', 'folderFormat', 'permission']) {
-    for (const elevation of ['clientHigher', 'appHigher', 'levelSame', 'levelUnknown']) {
+  for (const state of [
+    'folderEmpty',
+    'folderInactive',
+    'folderFormat',
+    'permission',
+  ]) {
+    for (const elevation of [
+      'clientHigher',
+      'appHigher',
+      'levelSame',
+      'levelUnknown',
+    ]) {
       const provider = memoryProvider(
         async () => assert.fail('连接失败不应读取战绩'),
         async () => {
@@ -176,4 +186,58 @@ test('连接失败不继续读取，未登录、被拒绝和限流保留不同�
     assert.deepEqual(await readLobby(signal, provider), expected)
     assert.equal(provider.sessions[0].closes, 1)
   }
+})
+
+test('已连接时先核对登录人和大区，空战绩或 404 不保留旧授权', async () => {
+  const signal = new AbortController().signal
+  const first = await readLobby(
+    signal,
+    memoryProvider(async (path) =>
+      path.endsWith('/current-summoner') ? profile : history([game()]),
+    ),
+  )
+  assert.equal(first.state, 'ready')
+  const expected = {
+    id: first.id,
+    server: first.server,
+    match: first.matches[0],
+  }
+  async function refresh(user, data = history([])) {
+    const calls = []
+    const provider = memoryProvider(async (path) => {
+      calls.push(path)
+      if (!path.endsWith('/current-summoner')) return data
+      if (user instanceof Error) throw user
+      return user
+    })
+    const result = await readLobby(
+      signal,
+      provider,
+      undefined,
+      undefined,
+      expected,
+    )
+    return { result, calls }
+  }
+  for (const user of [
+    { ...profile, puuid: 'different' },
+    { ...profile, currentPlatformId: 'HN11' },
+  ]) {
+    const { result, calls } = await refresh(user)
+    assert.equal(result.state, 'changed')
+    assert.equal(calls.length, 1)
+  }
+  for (const user of [null, new LobbyError('missing')]) {
+    const { result } = await refresh(user)
+    assert.equal(result.state, 'login')
+    assert.equal(result.disconnect, true)
+    assert.equal(result.historyPending, undefined)
+  }
+  assert.equal(
+    (await refresh(profile, history([], 'HN11'))).result.state,
+    'changed',
+  )
+  const { result } = await refresh(profile)
+  assert.equal(result.state, 'empty')
+  assert.equal(result.historyPending, true)
 })

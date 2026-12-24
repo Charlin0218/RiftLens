@@ -10,6 +10,7 @@ import {
   historyFor,
   profile,
   matchesAccount,
+  matchesPlatform,
   scoreboard,
   type RegisterPlayer,
   type Selection,
@@ -48,7 +49,11 @@ export function monitorIdentity(
     if (path === CURRENT) {
       const person = profile(raw)
       if (!person) onLoss('login')
-      else if (!matchesAccount(person, selection)) onLoss('changed')
+      else if (
+        !matchesAccount(person, selection) ||
+        !matchesPlatform(raw, selection.server)
+      )
+        onLoss('changed')
     }
     return raw
   }
@@ -66,9 +71,23 @@ export function sameProfile(
   )
 }
 
-export async function loadHistory(read: Read, register?: RegisterPlayer) {
-  const self = profile(await read(CURRENT))
+export async function loadHistory(
+  read: Read,
+  register?: RegisterPlayer,
+  previous?: Selection,
+) {
+  const current = await read(CURRENT)
+  const self = profile(current)
   if (!self) return { state: 'login' } as const
+  if (
+    previous &&
+    (!matchesAccount(self, previous) ||
+      !matchesPlatform(current, previous.server))
+  )
+    return { state: 'changed' } as const
+  const isSame = (value: unknown) =>
+    sameProfile(self, profile(value)) &&
+    (!previous || matchesPlatform(value, previous.server))
   let raw: unknown
   try {
     raw = await read(HISTORY + self.puuid + '/matches?begIndex=0&endIndex=19')
@@ -77,13 +96,15 @@ export async function loadHistory(read: Read, register?: RegisterPlayer) {
     if (issue !== 'badRequest' && issue !== 'missing') throw reason
     // A slow failed request may span a login change. Recheck before using
     // the current-summoner alias, which follows the active account.
-    if (!sameProfile(self, profile(await read(CURRENT))))
-      return { state: 'changed' } as const
+    if (!isSame(await read(CURRENT))) return { state: 'changed' } as const
     raw = await read(CURRENT_HISTORY)
   }
+  if (
+    !isSame(await read(CURRENT)) ||
+    (previous && !matchesPlatform(raw, previous.server))
+  )
+    return { state: 'changed' } as const
   const result = historyFor(raw, self)
-  const after = profile(await read(CURRENT))
-  if (!sameProfile(self, after)) return { state: 'changed' } as const
   return result.state === 'ready'
     ? { ...result, boards: historyBoards(raw, self, result, register) }
     : result
@@ -120,6 +141,7 @@ export async function readLobby(
   connection: LobbyProvider,
   trace?: Trace,
   register?: RegisterPlayer,
+  previous?: Selection,
 ) {
   trace?.('attempt', 'begin')
   let seenProfile = false
@@ -127,29 +149,33 @@ export async function readLobby(
   const result = await withLobby(
     signal,
     (read) =>
-      loadHistory(async (url) => {
-        const stage =
-          url === CURRENT
-            ? seenProfile
-              ? 'verify'
-              : 'profile'
-            : url === CURRENT_HISTORY
-              ? 'historyCurrent'
-              : 'historySelf'
-        if (url === CURRENT) seenProfile = true
-        if (stage === 'historySelf' || stage === 'historyCurrent')
-          canRetryHistory = true
-        trace?.(stage, 'begin')
-        try {
-          const value = await read(url)
-          trace?.(stage, 'ok')
-          return value
-        } catch (reason) {
-          if (stage === 'verify') canRetryHistory = false
-          trace?.(stage, failure(reason), reason)
-          throw reason
-        }
-      }, register),
+      loadHistory(
+        async (url) => {
+          const stage =
+            url === CURRENT
+              ? seenProfile
+                ? 'verify'
+                : 'profile'
+              : url === CURRENT_HISTORY
+                ? 'historyCurrent'
+                : 'historySelf'
+          if (url === CURRENT) seenProfile = true
+          if (stage === 'historySelf' || stage === 'historyCurrent')
+            canRetryHistory = true
+          trace?.(stage, 'begin')
+          try {
+            const value = await read(url)
+            trace?.(stage, 'ok')
+            return value
+          } catch (reason) {
+            if (stage === 'verify') canRetryHistory = false
+            trace?.(stage, failure(reason), reason)
+            throw reason
+          }
+        },
+        register,
+        previous,
+      ),
     connection,
     trace,
   )
@@ -158,6 +184,8 @@ export async function readLobby(
     return { ...result, viaFolder: connection.viaFolder }
   // This is the login owner's history. Rejecting a different resource (for
   // example a friend's history or the rune catalogue) is scoped to that request.
+  if (previous && result.state === 'login')
+    return { state: 'login', disconnect: true } as const
   if (result.state === 'denied')
     return { state: 'denied', disconnect: true } as const
   if (

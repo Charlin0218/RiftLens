@@ -28,6 +28,12 @@ function region(value: unknown) {
     ? value.toUpperCase()
     : null
 }
+export function matchesPlatform(value: unknown, server: string) {
+  const source = object(value)
+  return [source.platformId, source.currentPlatformId].every(
+    (platform) => platform == null || region(platform) === server,
+  )
+}
 export function profile(value: unknown) {
   const { puuid, summonerId, accountId } = object(value)
   if (
