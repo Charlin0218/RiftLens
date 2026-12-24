@@ -1,18 +1,17 @@
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 
-import type { Board, readTeams } from '../desktop/lobby.cts'
+import type { rosterLoader } from './rosterLoader.ts'
 import type { AwardAnimation } from './MatchIcons.tsx'
 import { Scoreboard } from './Scoreboard.tsx'
 import type { BoardSummary } from './teamStats.ts'
 
-type Reply = Awaited<ReturnType<typeof readTeams>>
 export type TeamSource =
   | { kind: 'offline' }
   | { kind: 'demo' }
   | {
       kind: 'lobby'
-      boards: Record<string, Board>
-      receiveTeam: (id: string, result: Reply) => void
+      loader: ReturnType<typeof rosterLoader>
+      errors: Record<string, string>
     }
 
 function LoadTeam({
@@ -22,46 +21,15 @@ function LoadTeam({
   gameId: string
   source: Extract<TeamSource, { kind: 'lobby' }>
 }) {
-  const [error, setError] = useState('')
-  const [attempt, setAttempt] = useState(0)
+  const error = source.errors[gameId]
   useEffect(() => {
-    const bridge = window.riftlens
-    if (!bridge) return
-    let cancelled = false
-    setError('')
-    bridge
-      .teams(gameId)
-      .then((reply) => {
-        if (cancelled) return
-        if (reply.state === 'ready' || reply.state === 'changed') {
-          source.receiveTeam(gameId, reply)
-          return
-        }
-        setError(
-          reply.state === 'incomplete'
-            ? '本局结算不完整，无法确认双方阵容。'
-            : reply.state === 'timeout'
-              ? '读取双方结算超时，请稍后重试。'
-              : '暂时无法读取双方结算，请检查大厅连接。',
-        )
-      })
-      .catch((reason) => {
-        console.warn(
-          '双方结算读取失败',
-          reason instanceof Error ? reason.name : '未知错误',
-        )
-        if (!cancelled) setError('暂时无法读取双方结算，请检查大厅连接。')
-      })
-    return () => {
-      cancelled = true
-    }
-    // A new snapshot invalidates earlier replies even for the same game ID.
-  }, [gameId, source.boards, attempt])
+    if (!error) source.loader.prioritize(gameId)
+  }, [source.loader, gameId, error])
   if (!error) return <section role="status">正在读取双方结算…</section>
   return (
     <section className="line">
       <span role="alert">{error}</span>
-      <button onClick={() => setAttempt((value) => value + 1)}>重试</button>
+      <button onClick={() => source.loader.prioritize(gameId)}>重试</button>
     </section>
   )
 }

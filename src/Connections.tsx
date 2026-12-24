@@ -110,6 +110,8 @@ export function Connections({
   const live = current?.state === 'live' ? current : null
   const link = sync.link
   const hasLobby = !!link || !!sync.pendingSource
+  const loaded = link ? Object.keys(link.boards).length : 0
+  const failed = link ? Object.values(link.errors).filter(Boolean).length : 0
   return (
     <div className="wide sources">
       <div className="line sources-heading">
@@ -150,6 +152,13 @@ export function Connections({
               自动连接会检查正在运行的大厅和对应的游戏目录，无需预先绑定文件夹。
             </p>
           ) : null}
+          {link && (
+            <p>
+              双方阵容 {loaded} / {link.count} 局
+              {loaded + failed < link.count ? ' · 正在自动补齐' : ''}
+              {failed > 0 ? ' · ' + failed + ' 局未取得，可在计分板重试' : ''}
+            </p>
+          )}
           {sync.error && !sync.busy && <p role="alert">{sync.error}</p>}
           <small>
             {link

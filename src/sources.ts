@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 
-import type { Board, readLobby, readTeams } from '../desktop/lobby.cts'
+import type { PlayerDirectory } from '../desktop/players.cts'
+import { rosterLoader, rosterError } from './rosterLoader.ts'
+import type { Board, readLobby } from '../desktop/lobby.cts'
 import type { ExportResult } from '../desktop/diagnostics.cts'
 import type { ElevationComparison } from '../desktop/windows-client.cts'
 import { parseSaved } from './review.ts'
@@ -10,12 +12,14 @@ import type { ImportResult } from './import.worker.ts'
 type Check = Awaited<ReturnType<typeof checkGame>>
 type LobbyResult = Awaited<ReturnType<typeof readLobby>>
 export type SourceBridge = {
+  playerHistory: (key: string) => ReturnType<PlayerDirectory['history']>
+  ongoing: () => ReturnType<PlayerDirectory['roster']>
   exportDiagnostics: () => Promise<ExportResult>
   status: () => Promise<Check>
   connectLobby: () => Promise<LobbyResult>
   chooseLobbyFolder: () => Promise<LobbyResult | { state: 'cancelled' }>
   refreshLobby: () => Promise<LobbyResult>
-  onLobbyTick: (refresh: () => void) => () => void
+  onLobbyTick: (refresh: (expiredId?: string) => void) => () => void
   stopLobby: () => Promise<void>
 }
 
@@ -133,6 +137,8 @@ const accessHelp = {
 } satisfies Record<ElevationComparison, string>
 
 type Link = {
+  errors: Record<string, string>
+  loader: ReturnType<typeof rosterLoader>
   boards: Record<string, Board>
   viaFolder: boolean
   id: string
@@ -152,8 +158,11 @@ export function useLobbySync(
   const [busy, setBusy] = useState(false)
   const pending = useRef(false)
   const generation = useRef(0)
+  const loaderRef = useRef<ReturnType<typeof rosterLoader> | null>(null)
+  useEffect(() => () => loaderRef.current?.stop(), [])
   function stop() {
     generation.current++
+    loaderRef.current?.stop()
     setLink(null)
     setPendingSource(null)
     setError('')
@@ -223,7 +232,39 @@ export function useLobbySync(
         { matches, id: result.id, skipped: result.skipped, truncated: false },
         !link,
       )
+      loaderRef.current?.stop()
+      const missing = matches
+        .map((match) => String(match.gameId))
+        .filter((id) => !result.boards[id])
+      const loader = rosterLoader(
+        missing,
+        (id) => bridge.teams(id),
+        (id, reply) => {
+          if (request !== generation.current || loaderRef.current !== loader)
+            return
+          if (reply.state === 'changed' || reply.state === 'login') {
+            stop()
+            setError(errors[reply.state])
+            return
+          }
+          setLink((current) => {
+            if (!current || current.loader !== loader) return current
+            const boards =
+              reply.state === 'ready'
+                ? { ...current.boards, [id]: reply.board }
+                : current.boards
+            return {
+              ...current,
+              boards,
+              errors: { ...current.errors, [id]: rosterError(reply.state) },
+            }
+          })
+        },
+      )
+      loaderRef.current = loader
       setLink({
+        loader,
+        errors: {},
         boards: result.boards,
         viaFolder: result.viaFolder,
         id: result.id,
@@ -232,6 +273,7 @@ export function useLobbySync(
         skipped: result.skipped,
         count: matches.length,
       })
+      loader.start()
       setError('')
     } catch (reason) {
       if (request !== generation.current) return
@@ -246,31 +288,25 @@ export function useLobbySync(
       setBusy(false)
     }
   }
-  function receiveTeam(
-    gameId: string,
-    result: Awaited<ReturnType<typeof readTeams>>,
-  ) {
-    if (!link) return
-    if (result.state === 'changed') {
+  const onTick = useEffectEvent((expiredId?: string) => {
+    if (!expiredId) return void refresh(false)
+    if (expiredId === link?.id) {
       stop()
       setError(errors.changed)
-    } else if (result.state === 'ready') {
-      setLink((current) =>
-        current === link
-          ? { ...link, boards: { ...link.boards, [gameId]: result.board } }
-          : current,
-      )
     }
-  }
+  })
   useEffect(() => {
-    if (!link || busy) return
-    return window.riftlens?.onLobbyTick(() => void refresh(false))
-  }, [link, busy])
+    if (!link?.id) return
+    return window.riftlens?.onLobbyTick((expiredId) => onTick(expiredId))
+  }, [link?.id])
   return {
     link,
     pendingSource,
     error,
-    receiveTeam,
+    changed: () => {
+      stop()
+      setError(errors.changed)
+    },
     busy,
     stop,
     refresh,
