@@ -21,6 +21,7 @@ import { verifyPlayerPage } from './player-page.mjs'
 import { verifyPlayerSession } from './player-session.mjs'
 import { verifyRosters } from './rosters.mjs'
 import { verifySessionControls } from './session-controls.mjs'
+import { verifySettings } from './settings.mjs'
 import { verifyToolkit } from './toolkit.mjs'
 import { verifyTimelineIPC } from './timeline-ipc.mjs'
 
@@ -190,6 +191,7 @@ async function verifyDesktop() {
     await withWindow(directory, checkActions)
     await withWindow(directory, checkFolder)
     await withWindow(directory, checkDiagnostics)
+    await withWindow(directory, verifySettings)
     console.log('Electron integration OK')
   } finally {
     server.close()
