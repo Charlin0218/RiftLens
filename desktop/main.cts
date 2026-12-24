@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { app, BrowserWindow, dialog, ipcMain, Menu } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, screen } from 'electron'
 
 import { createHasagiProvider } from './hasagi.cjs'
 import { SessionOperations } from './session-operations.cjs'
@@ -27,6 +27,7 @@ import { observeFlow } from './flow.cjs'
 import { parsePlan } from './decisions.cjs'
 import { startActions } from './execute.cjs'
 import { Diagnostics, saveReport } from './diagnostics.cjs'
+import { WindowLayout } from './window-layout.cjs'
 
 function registerSources(
   window: BrowserWindow,
@@ -686,9 +687,15 @@ function launch() {
     .whenReady()
     .then(() => {
       if (process.platform !== 'darwin') Menu.setApplicationMenu(null)
+      const layout = new WindowLayout(
+        join(app.getPath('userData'), 'window-layout.json'),
+      )
+      const workAreas = screen
+        .getAllDisplays()
+        .map((display) => display.workArea)
+      const restored = layout.restore('main', workAreas)
       const mainWindow = new BrowserWindow({
-        width: 1250,
-        height: 830,
+        ...restored.bounds,
         minWidth: 920,
         minHeight: 660,
         backgroundColor: '#0c131b',
@@ -698,6 +705,11 @@ function launch() {
           contextIsolation: true,
           nodeIntegration: false,
         },
+      })
+      if (restored.maximized) mainWindow.maximize()
+      mainWindow.on('close', () => {
+        if (!mainWindow.isDestroyed() && !mainWindow.isMinimized())
+          layout.save('main', mainWindow.getBounds(), mainWindow.isMaximized())
       })
       mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
       mainWindow.webContents.on('will-navigate', (event) =>
