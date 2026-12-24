@@ -7,7 +7,7 @@ import { MatchDetail, type DetailTab } from './MatchDetail.tsx'
 import { Portrait, type AwardAnimation } from './MatchIcons.tsx'
 import { percent } from './MatchNumbers.tsx'
 import { MatchRow } from './MatchRow.tsx'
-import { hero, mode } from './matches.ts'
+import { hero, mode, outcome } from './matches.ts'
 import type { ReviewPlan } from './Report.tsx'
 import type { Match } from './review.ts'
 import { type centerGames, recentSummary } from './teamStats.ts'
@@ -56,8 +56,14 @@ function Overview({ matches }: { matches: Match[] }) {
         <b>
           {matches.length
             ? matches.slice(0, 5).map((match) => (
-                <span key={match.gameId} className={match.win ? 'won' : 'lost'}>
-                  {match.win ? '胜' : '负'}
+                <span
+                  key={match.gameId}
+                  title={outcome(match).label}
+                  className={
+                    !outcome(match).counted ? '' : match.win ? 'won' : 'lost'
+                  }
+                >
+                  {outcome(match).short}
                 </span>
               ))
             : '—'}
@@ -75,8 +81,10 @@ function championStats(matches: Match[]) {
   for (const match of matches) {
     const id = match.championId
     const stats = heroes.get(id) ?? { id, name: hero(match), count: 0, wins: 0 }
-    stats.count++
-    if (match.win) stats.wins++
+    if (outcome(match).counted) {
+      stats.count++
+      if (match.win) stats.wins++
+    }
     heroes.set(id, stats)
   }
   return Array.from(heroes.values()).sort(
@@ -135,8 +143,10 @@ export function MatchCenter({
   reviewLatest,
 }: CenterProps) {
   const matches = games.map((game) => game.match)
-  const latest =
-    reviewLatest && matches.length ? String(matches[0].gameId) : null
+  const reviewable = reviewLatest
+    ? matches.find((row) => outcome(row).counted)
+    : null
+  const latest = reviewable ? String(reviewable.gameId) : null
   const { expandedId, currentRow, close, toggle, clear } = useDisclosure(latest)
   const [champion, setChampion] = useState(initial)
   const [advanced, setAdvanced] = useState<HistoryFilter>({
@@ -154,7 +164,7 @@ export function MatchCenter({
     ({ match }) =>
       (!queue || mode(match) === queue) &&
       (!champion || match.championId === champion) &&
-      (result === '全部' || match.win === (result === '胜利')),
+      (result === '全部' || outcome(match).label === result),
   )
   const rows = basic.filter(({ match }) => matchesFilter(match, advanced))
   const active = rows.find((row) => row.id === expandedId)
@@ -173,20 +183,23 @@ export function MatchCenter({
         </div>
         <section className="match-common">
           <h2>常用英雄</h2>
-          {heroes.slice(0, 3).map(({ id, name, count, wins }) => (
-            <button
-              key={id}
-              title={name + ' · ' + wins + ' 胜 ' + (count - wins) + ' 负'}
-              aria-pressed={champion === id}
-              onClick={() => setChampion(champion === id ? 0 : id)}
-            >
-              <Portrait id={id} />
-              <b>{name}</b>
-              <small>
-                {count} 局 · {percent(wins / count)}
-              </small>
-            </button>
-          ))}
+          {heroes
+            .filter((row) => row.count)
+            .slice(0, 3)
+            .map(({ id, name, count, wins }) => (
+              <button
+                key={id}
+                title={name + ' · ' + wins + ' 胜 ' + (count - wins) + ' 负'}
+                aria-pressed={champion === id}
+                onClick={() => setChampion(champion === id ? 0 : id)}
+              >
+                <Portrait id={id} />
+                <b>{name}</b>
+                <small>
+                  {count} 局 · {percent(wins / count)}
+                </small>
+              </button>
+            ))}
         </section>
         <p className="match-profile-tip">
           点击展开，按 <kbd>Esc</kbd> 收起。
@@ -229,6 +242,8 @@ export function MatchCenter({
               <option value="全部">全部胜负</option>
               <option>胜利</option>
               <option>失败</option>
+              <option>重开</option>
+              <option>中止</option>
             </select>
             <AdvancedFilters
               matches={basic.map((row) => row.match)}
@@ -240,7 +255,10 @@ export function MatchCenter({
         <div className="match-list">
           {rows.map(({ id, board, match }) => {
             const isExpanded = expandedId === id
-            const tab = tabs[id] ?? 'scoreboard'
+            const tab =
+              tabs[id] === 'review' && !outcome(match).counted
+                ? 'scoreboard'
+                : (tabs[id] ?? 'scoreboard')
             return (
               <article
                 key={id}
@@ -276,7 +294,7 @@ export function MatchCenter({
                       match.durationSec,
                       match.championId,
                       match.queueId,
-                      match.win,
+                      outcome(match).label,
                       match.kills,
                       match.deaths,
                       match.assists,

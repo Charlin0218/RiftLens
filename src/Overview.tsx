@@ -1,5 +1,5 @@
 import { summarize } from './analytics.ts'
-import { fixed, hero } from './matches.ts'
+import { fixed, hero, outcome } from './matches.ts'
 import type { Match } from './review.ts'
 
 export function Overview({
@@ -12,6 +12,7 @@ export function Overview({
   const total = summarize(matches)
   const groups = new Map<number, Match[]>()
   for (const match of matches) {
+    if (!outcome(match).counted) continue
     const rows = groups.get(match.championId) ?? []
     rows.push(match)
     groups.set(match.championId, rows)
@@ -45,11 +46,11 @@ export function Overview({
             .reverse()
             .map((match) => (
               <span
-                className={match.win ? 'win' : 'loss'}
+                className={outcome(match).style}
                 key={match.gameId}
-                title={hero(match)}
+                title={hero(match) + ' · ' + outcome(match).label}
               >
-                {match.win ? '胜' : '负'}
+                {outcome(match).short}
               </span>
             ))}
         </div>
@@ -94,7 +95,7 @@ export function Overview({
         </table>
         <footer>
           整体 KDA
-          为击杀与助攻总和除以死亡总数。分母为零或没有有效样本时显示横线。统计仅限当前载入的对局。
+          为击杀与助攻总和除以死亡总数。分母为零或没有有效样本时显示横线。统计仅限当前载入的对局，重开和中止不计入。
         </footer>
       </section>
     </div>

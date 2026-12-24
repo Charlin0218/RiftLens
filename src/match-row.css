@@ -37,6 +37,10 @@
   background: linear-gradient(100deg, var(--tint), transparent 45%);
   font-variant-numeric: tabular-nums;
 }
+.match-row.match-neutral {
+  --accent: #bad0e1;
+  --tint: #1c2936;
+}
 .match-row.match-loss {
   --accent: #ff8797;
   --tint: #31212c;

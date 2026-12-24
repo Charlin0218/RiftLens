@@ -58,12 +58,12 @@ export function MatchDetail({
   }, [modelRequest])
 
   const isPersonal = !source.viewer || source.viewer.key === 'self'
-  const order: DetailTab[] =
-    source.kind === 'offline'
-      ? ['scoreboard', 'review']
-      : (Object.keys(tabs) as DetailTab[]).filter(
-          (key) => isPersonal || key !== 'review',
-        )
+  const canReview = isPersonal && !match.remake && !match.abort
+  const order = (Object.keys(tabs) as DetailTab[]).filter((key) =>
+    key === 'review'
+      ? canReview
+      : source.kind !== 'offline' || key === 'scoreboard',
+  )
   function switchTab(event: KeyboardEvent<HTMLDivElement>) {
     const index = order.indexOf(tab)
     const keys: Record<string, DetailTab> = {
@@ -107,7 +107,7 @@ export function MatchDetail({
         <small title={'对局 #' + match.gameId}>
           {source.kind === 'demo' ? '演示阵容' : '对局 #' + match.gameId}
         </small>
-        {isPersonal && (
+        {canReview && (
           <button
             className="match-detail-ai"
             onClick={() => {
@@ -158,7 +158,7 @@ export function MatchDetail({
           </div>
         )}
       </MatchSelection>
-      {isPersonal && (
+      {canReview && (
         <div
           ref={reviewPanel}
           id="panel-review"

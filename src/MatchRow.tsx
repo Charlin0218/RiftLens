@@ -3,7 +3,7 @@ import type { Ref } from 'react'
 import { heroes } from './champions.ts'
 import { Items, Portrait, Spells } from './MatchIcons.tsx'
 import { Contribution, Kda, percent } from './MatchNumbers.tsx'
-import { date, duration, hero, kda, lane, mode } from './matches.ts'
+import { date, duration, hero, kda, lane, mode, outcome } from './matches.ts'
 import { mvpExplanation } from './mvp.ts'
 import { PlayerLink } from './PlayerHistory.tsx'
 import type { Match } from './review.ts'
@@ -150,16 +150,16 @@ export function MatchRow({
   rowRef,
   onToggle,
 }: Props) {
-  const outcome = match.win ? '胜利' : '失败'
+  const result = outcome(match)
   return (
     <div className="match-summary">
       <button
         type="button"
         ref={rowRef}
-        className={'match-row ' + (match.win ? 'match-win' : 'match-loss')}
+        className={'match-row match-' + result.style}
         aria-label={[
           mode(match),
-          outcome,
+          result.label,
           date(match),
           duration(match),
           hero(match),
@@ -172,7 +172,9 @@ export function MatchRow({
       >
         <span className="match-result">
           <b title={mode(match)}>{mode(match)}</b>
-          <strong>{outcome}</strong>
+          <strong title={result.counted ? undefined : '不计入胜负与复盘'}>
+            {result.label}
+          </strong>
           <small>{date(match)}</small>
           <small>{duration(match)}</small>
         </span>
