@@ -6,6 +6,18 @@ function exposeReview() {
     status: () => ipcRenderer.invoke('game:status'),
     teams: (gameId: string) => ipcRenderer.invoke('lobby:teams', gameId),
     timeline: (gameId: string) => ipcRenderer.invoke('lobby:timeline', gameId),
+    inventory: (account: string) =>
+      ipcRenderer.invoke('tools:inventory', account),
+    backgrounds: (account: string) =>
+      ipcRenderer.invoke('tools:backgrounds', account),
+    friends: (account: string) => ipcRenderer.invoke('tools:friends', account),
+    stopFriends: (account: string) => ipcRenderer.invoke('tools:stop', account),
+    friendGame: (account: string, key: string) =>
+      ipcRenderer.invoke('tools:friend-game', [account, key]),
+    replay: (account: string, game: string) =>
+      ipcRenderer.invoke('tools:replay', [account, game]),
+    toolAction: (account: string, action: string, target: string | number) =>
+      ipcRenderer.invoke('tools:act', [account, action, target]),
     findPlayer: (input: string) => ipcRenderer.invoke('players:find', input),
     playerProfile: (key: string) => ipcRenderer.invoke('players:profile', key),
     playerPage: (key: string, page: number) =>

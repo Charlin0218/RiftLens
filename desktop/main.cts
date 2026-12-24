@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { app, BrowserWindow, dialog, ipcMain, Menu } from 'electron'
 
 import { createHasagiProvider } from './hasagi.cjs'
+import { ToolSession } from './tool-session.cjs'
 import { TimelineStore, type TimelineReply } from './timeline-store.cjs'
 import { PlayerWorkspace } from './player-workspace.cjs'
 import { PlayerDirectory } from './players.cjs'
@@ -43,9 +44,48 @@ function registerSources(
     string,
     { controller: AbortController; request: Promise<unknown> }
   >()
+  function createTools() {
+    return new ToolSession(
+      directory,
+      (game) => {
+        const selected = game ? recent.get(game) : recent.values().next().value
+        return selected &&
+          selected.id === linkedId &&
+          selected.connection === connection
+          ? selected
+          : undefined
+      },
+      async (action, label) => {
+        const title = {
+          background: '更换生涯背景',
+          prepare: '创建录像索引',
+          watch: '播放录像',
+          download: '下载录像',
+        }[action]
+        if (window.isDestroyed()) return false
+        const decision = await dialog.showMessageBox(window, {
+          type: 'question',
+          title: 'RiftLens · ' + title,
+          message: title + ' · ' + label,
+          detail:
+            action === 'background'
+              ? '将修改当前大厅账号的公开生涯背景。'
+              : '将由当前游戏客户端处理这局录像。',
+          buttons: ['取消', '确认' + title],
+          defaultId: 0,
+          cancelId: 0,
+          noLink: true,
+        })
+        return decision.response === 1
+      },
+      stopForChange,
+    )
+  }
+  let tools = createTools()
   let players = new PlayerWorkspace(directory, listedPlayers)
   function listedPlayers(): Set<string> {
     const allowed = players.publicKeys()
+    for (const key of tools.keys()) allowed.add(key)
     for (const { board } of boards.values())
       for (const member of board.members)
         if (member.playerKey) allowed.add(member.playerKey)
@@ -81,9 +121,11 @@ function registerSources(
     boards.clear()
     for (const pending of details.values()) pending.controller.abort()
     details.clear()
+    tools.close()
     players.close()
     directory.close()
     directory = new PlayerDirectory()
+    tools = createTools()
     players = new PlayerWorkspace(directory, listedPlayers)
     active?.abort()
     active = undefined
@@ -384,6 +426,31 @@ function registerSources(
     if (reply.state === 'changed' || reply.state === 'login') stopForChange()
     return reply
   }
+  handle('tools:inventory', (account) => tools.inventory(account))
+  handle('tools:backgrounds', (account) => tools.backgrounds(account))
+  handle('tools:friends', async (account) => {
+    const result = await tools.friends(account)
+    directory.retain(listedPlayers())
+    return result
+  })
+  handle('tools:stop', (account) => {
+    if (linkedId && account === linkedId) tools.stopBatch()
+  })
+  handle('tools:friend-game', (input) =>
+    Array.isArray(input) && input.length === 2
+      ? tools.lastGame(input[0], input[1])
+      : { state: 'invalid' },
+  )
+  handle('tools:replay', (input) =>
+    Array.isArray(input) && input.length === 2
+      ? tools.replay(input[0], input[1])
+      : { state: 'invalid' },
+  )
+  handle('tools:act', (input) =>
+    Array.isArray(input) && input.length === 3
+      ? tools.act(input[0], input[1], input[2])
+      : { state: 'invalid' },
+  )
   handle('players:find', (input) =>
     playerRequest((workspace, selection) => workspace.find(selection, input)),
   )

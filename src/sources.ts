@@ -1,5 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 
+import type { ToolSession } from '../desktop/tool-session.cts'
+import type { ToolAction } from '../desktop/tool-actions.cts'
 import type { TimelineReply } from '../desktop/timeline-store.cts'
 import type { PlayerWorkspace } from '../desktop/player-workspace.cts'
 import type { PlayerDirectory } from '../desktop/players.cts'
@@ -16,7 +18,23 @@ type Check = Awaited<ReturnType<typeof checkGame>>
 type LobbyResult = Awaited<ReturnType<typeof readLobby>>
 type PlayerReply<Method extends 'find' | 'profile' | 'page' | 'detail'> =
   Promise<Awaited<ReturnType<PlayerWorkspace[Method]>> | { state: 'offline' }>
-export type SourceBridge = {
+export type ToolBridge = {
+  inventory: (account: string) => ReturnType<ToolSession['inventory']>
+  backgrounds: (account: string) => ReturnType<ToolSession['backgrounds']>
+  friends: (account: string) => ReturnType<ToolSession['friends']>
+  stopFriends: (account: string) => Promise<void>
+  friendGame: (
+    account: string,
+    key: string,
+  ) => ReturnType<ToolSession['lastGame']>
+  replay: (account: string, game: string) => ReturnType<ToolSession['replay']>
+  toolAction: (
+    account: string,
+    action: ToolAction,
+    target: number | string,
+  ) => ReturnType<ToolSession['act']>
+}
+export type SourceBridge = ToolBridge & {
   findPlayer: (input: string) => PlayerReply<'find'>
   playerProfile: (key: string) => PlayerReply<'profile'>
   playerPage: (key: string, page: number) => PlayerReply<'page'>
