@@ -12,6 +12,7 @@ import {
   matchesAccount,
   matchesPlatform,
   scoreboard,
+  type MatchRestrictions,
   type RegisterPlayer,
   type Selection,
 } from './history.cjs'
@@ -134,6 +135,7 @@ export async function loadHistory(
   read: Read,
   register?: RegisterPlayer,
   previous?: Selection,
+  restrictions?: MatchRestrictions,
 ) {
   const current = await read(CURRENT)
   const self = profile(current)
@@ -175,7 +177,10 @@ export async function loadHistory(
   )
     return { state: 'changed' } as const
   return result.state === 'ready'
-    ? { ...result, boards: historyBoards(raw, self, result, register) }
+    ? {
+        ...result,
+        boards: historyBoards(raw, self, result, register, restrictions),
+      }
     : result
 }
 
@@ -183,6 +188,7 @@ export async function loadTeams(
   read: Read,
   selection: Selection,
   register?: RegisterPlayer,
+  restrictions?: MatchRestrictions,
 ) {
   const before = profile(await read(CURRENT))
   if (!before || !matchesAccount(before, selection))
@@ -198,7 +204,7 @@ export async function loadTeams(
     before.account !== after.account
   )
     return { state: 'changed' } as const
-  const board = scoreboard(raw, before, selection, register)
+  const board = scoreboard(raw, before, selection, register, restrictions)
   return board
     ? ({ state: 'ready', board } as const)
     : ({ state: 'incomplete' } as const)
@@ -211,6 +217,7 @@ export async function readLobby(
   trace?: Trace,
   register?: RegisterPlayer,
   previous?: Selection,
+  restrictions?: MatchRestrictions,
 ) {
   trace?.('attempt', 'begin')
   let seenProfile = false
@@ -244,6 +251,7 @@ export async function readLobby(
         },
         register,
         previous,
+        restrictions,
       ),
     connection,
     trace,
@@ -275,10 +283,11 @@ export function readTeams(
   signal: AbortSignal,
   selection: LobbySelection,
   register?: RegisterPlayer,
+  restrictions?: MatchRestrictions,
 ) {
   return withLobby(
     signal,
-    (read) => loadTeams(read, selection, register),
+    (read) => loadTeams(read, selection, register, restrictions),
     selection.connection,
   )
 }

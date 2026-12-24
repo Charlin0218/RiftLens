@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto'
 
 import {
+  MatchRestrictions,
   displayName,
   historyFor,
   matchesAccount,
+  matchesPlatform,
   profile,
   publicPlayer,
   rosterIdentity,
@@ -44,6 +46,7 @@ export async function playerHistory(
   selection: Selection,
   player: Player,
   pageIndex = 0,
+  restrictions?: MatchRestrictions,
 ) {
   if (!Number.isSafeInteger(pageIndex) || pageIndex < 0 || pageIndex > 99)
     return { state: 'invalid' } as const
@@ -93,6 +96,20 @@ export async function playerHistory(
   )
   if (result.state !== 'ready') return result
   if (result.server !== selection.server) return { state: 'region' } as const
+  if (restrictions && matchesAccount(player, selection)) {
+    const selected = new Map(
+      result.matches.map((match) => [match.gameId, match]),
+    )
+    for (const entry of visible) {
+      const match = selected.get(String(entry.gameId))
+      if (
+        match &&
+        entry.gameCreation === match.creation &&
+        matchesPlatform(entry, selection.server)
+      )
+        restrictions.observe(entry, selection.server, match)
+    }
+  }
   const identity = identities.get(result.matches[0].gameId)
   return {
     state: 'ready',
@@ -236,6 +253,7 @@ export class PlayerDirectory {
   constructor(
     private readonly onRevoke?: (key: string, reason: AccessLoss) => void,
   ) {}
+  readonly restrictions = new MatchRestrictions()
   private readonly players = new Map<string, Player>()
   private readonly keys = new Map<string, string>()
   private readonly pending = new Map<string, Promise<PlayerResult>>()
@@ -286,6 +304,7 @@ export class PlayerDirectory {
 
   close() {
     this.stop.abort()
+    this.restrictions.clear()
     this.players.clear()
     this.keys.clear()
     this.pending.clear()

@@ -80,7 +80,11 @@ export class TagSession {
     const selection = this.current(board.gameId)
     if (!selection) return 0
     try {
-      return this.store.record(selection, board, (key) =>
+      const visible = this.directory.restrictions.visible(
+        selection.server,
+        board,
+      )
+      return this.store.record(selection, visible, (key) =>
         this.player(key, allowed),
       )
     } catch (reason) {

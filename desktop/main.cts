@@ -359,7 +359,14 @@ function registerSources(
       const syncTimeoutMs = 16000
       deadline = setTimeout(() => controller.abort(), syncTimeoutMs)
       const readHistory = () =>
-        readLobby(signal, target, trace, directory.register, currentSelection())
+        readLobby(
+          signal,
+          target,
+          trace,
+          directory.register,
+          currentSelection(),
+          directory.restrictions,
+        )
       const result = await Promise.race([
         start ? waitForLobby(signal, readHistory) : readHistory(),
         new Promise<{ state: 'timeout' }>((resolve) => {
@@ -422,7 +429,13 @@ function registerSources(
         if (!recent.has(key) || entry.until <= Date.now()) boards.delete(key)
         // Preserve a verified on-demand result across a partial list refresh.
         // Reusing the entry must not extend its expiry time.
-        else if (result.state === 'ready') result.boards[key] = entry.board
+        else if (result.state === 'ready') {
+          entry.board = directory.restrictions.visible(
+            result.server,
+            entry.board,
+          )
+          result.boards[key] = entry.board
+        }
       }
       if (result.state === 'ready') {
         for (const [id, task] of details)
@@ -458,7 +471,10 @@ function registerSources(
     const key = selection.match.gameId
     const cached = boards.get(key)
     if (cached && cached.until > Date.now())
-      return { state: 'ready', board: cached.board }
+      return {
+        state: 'ready',
+        board: directory.restrictions.visible(selection.server, cached.board),
+      }
     const pending = details.get(key)
     if (pending) return pending.request
     if (details.size >= 3) return { state: 'limited' }
@@ -468,7 +484,7 @@ function registerSources(
       AbortSignal.timeout(15000),
     ])
     const request = Promise.race([
-      readTeams(signal, selection, directory.register),
+      readTeams(signal, selection, directory.register, directory.restrictions),
       new Promise<{ state: 'timeout' }>((resolve) =>
         signal.addEventListener('abort', () => resolve({ state: 'timeout' }), {
           once: true,

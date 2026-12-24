@@ -59,6 +59,7 @@ async function loadResult(
   match: Match,
   onlyTimeline: boolean,
   register: PlayerDirectory['register'],
+  restrictions?: PlayerDirectory['restrictions'],
 ) {
   const before = profile(await read(current))
   if (!before || !matchesAccount(before, selection)) return changed
@@ -82,6 +83,7 @@ async function loadResult(
     owner,
     { id: history.id, server: history.server, match },
     onlyTimeline ? undefined : register,
+    restrictions,
   )
   if (!board) return { state: 'incomplete' } as const
   if (!onlyTimeline) return { state: 'ready', board } as const
@@ -267,7 +269,13 @@ export class PlayerWorkspace {
           const player = target ?? profile(await read(current))
           if (!player || (!target && !matchesAccount(player, selection)))
             return changed
-          const page = await playerHistory(read, selection, player, index)
+          const page = await playerHistory(
+            read,
+            selection,
+            player,
+            index,
+            key === 'self' ? this.directory.restrictions : undefined,
+          )
           if (page.state === 'ready' && key === 'self' && !signal.aborted)
             this.keep(key, player)
           return page
@@ -330,6 +338,7 @@ export class PlayerWorkspace {
             match,
             timeline,
             this.directory.register,
+            key === 'self' ? this.directory.restrictions : undefined,
           ),
         selection.connection,
       )
