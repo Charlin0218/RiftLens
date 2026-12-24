@@ -38,7 +38,7 @@ function validPage(page: unknown): page is number {
     page < 100
   )
 }
-function visibleTarget(raw: unknown, player: Player) {
+function visibleTarget(raw: unknown, player: Player, server: string) {
   if (
     !raw ||
     typeof raw !== 'object' ||
@@ -49,7 +49,7 @@ function visibleTarget(raw: unknown, player: Player) {
   const entries = raw.participantIdentities.filter(
     (entry) => entry?.player?.puuid === player.puuid,
   )
-  return entries.length === 1 && !!publicPlayer(entries[0].player)
+  return entries.length === 1 && !!publicPlayer(entries[0].player, server)
 }
 async function loadResult(
   read: Read,
@@ -62,7 +62,7 @@ async function loadResult(
   const before = profile(await read(current))
   if (!before || !matchesAccount(before, selection)) return changed
   const raw = await read('/lol-match-history/v1/games/' + match.gameId)
-  if (!visibleTarget(raw, target)) return hidden
+  if (!visibleTarget(raw, target, selection.server)) return hidden
   const owner = { puuid: target.puuid, summoner: null, account: null }
   const history = historyFor({ games: { games: [raw] } }, owner)
   if (

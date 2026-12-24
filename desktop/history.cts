@@ -61,21 +61,23 @@ export function matchIdentity(source: Row, target: Self): Row {
   return source
 }
 
-function isHidden(player: Row) {
+function isHidden(player: Row, server?: string) {
   return Boolean(
     (player.nameVisibilityType != null &&
       player.nameVisibilityType !== 'VISIBLE') ||
+    (server && !matchesPlatform(player, server)) ||
+    player.isPrivate ||
     player.isAnonymous ||
     player.isBot ||
     player.bot ||
     player.isHidden ||
-    player.privacy === 'PRIVATE' ||
-    player.privacy === 'HIDDEN',
+    (player.privacy != null &&
+      String(player.privacy).toUpperCase() !== 'PUBLIC'),
   )
 }
 
-export function publicPlayer(player: Row) {
-  return isHidden(player) ? null : profile(player)
+export function publicPlayer(player: Row, server?: string) {
+  return isHidden(player, server) ? null : profile(player)
 }
 
 function isSelf(player: Row, self: Self) {
@@ -342,7 +344,7 @@ export function scoreboard(
     if (slot === null || slots.has(slot) || !team) return null
     slots.add(slot)
     const identity = identities.get(slot) ?? {}
-    const verified = publicPlayer(identity)
+    const verified = publicPlayer(identity, selection.server)
     const canIdentify =
       verified &&
       [...identities.values()].filter(
@@ -366,7 +368,7 @@ export function scoreboard(
       isSelf: identity.puuid === self.puuid,
       placement: arena ? count(stats.subteamPlacement) || null : null,
       name:
-        isHidden(identity) || (identity.puuid && !verified)
+        isHidden(identity, selection.server) || (identity.puuid && !verified)
           ? null
           : displayName(identity),
       ...(canIdentify && register ? { playerKey: register(verified) } : {}),

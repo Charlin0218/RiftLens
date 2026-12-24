@@ -75,7 +75,8 @@ export async function playerHistory(
     const targets = list(game.participantIdentities)
       .map((item) => object(item.player))
       .filter((item) => item.puuid === player.puuid)
-    const identity = targets.length === 1 ? publicPlayer(targets[0]) : null
+    const identity =
+      targets.length === 1 ? publicPlayer(targets[0], selection.server) : null
     if (!identity || conflicts(player, identity)) return false
     identities.set(String(game.gameId), targets[0])
     return true
@@ -105,6 +106,7 @@ export function publicTeams(
   draftSession: unknown,
   self: Player,
   register: RegisterPlayer,
+  server?: string,
 ) {
   const { phase, gameData } = object(session)
   const game = object(gameData)
@@ -153,7 +155,11 @@ export function publicTeams(
       const isSelf = own[0] === item
       const visible =
         isSelf || !isDraft || item.nameVisibilityType === 'VISIBLE'
-      const identity = isSelf ? self : visible ? publicPlayer(item) : null
+      const identity = isSelf
+        ? self
+        : visible
+          ? publicPlayer(item, server)
+          : null
       const identifiable =
         identity &&
         all.filter((other) => other.puuid === identity.puuid).length === 1
@@ -198,7 +204,7 @@ async function ongoing(
   const raw = session.phase === 'ChampSelect' ? await read(draft) : null
   const after = profile(await read(current))
   if (!sameProfile(self, after)) return { state: 'changed' } as const
-  return publicTeams(session, raw, self, register)
+  return publicTeams(session, raw, self, register, selection.server)
 }
 
 function conflicts(left: Player, right: Player) {

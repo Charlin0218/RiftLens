@@ -171,6 +171,7 @@ function roster(gameData, draft) {
     draft,
     profile(user),
     directory.register,
+    'HN10',
   )
   directory.close()
   return result
@@ -279,4 +280,41 @@ test('并发查询合并，名单撤销后所有等待者均丢弃迟到结果',
   assert.deepEqual(calls, [current, firstPage, current])
   assert.notEqual(directory.register(profile(target)), key)
   directory.close()
+})
+
+test('受限或异区身份不注册短键，计分板保留匿名占位且禁止整局评选', async () => {
+  const { fullGame } = await import('./rosters.mjs')
+  for (const fields of [
+    { isPrivate: true },
+    { privacy: 'private' },
+    { currentPlatformId: 'HN11' },
+    { platformId: 'HN11' },
+  ]) {
+    const game = fullGame(73, 103)
+    const member = game.participantIdentities.find(
+      (row) => row.participantId === 6,
+    )
+    Object.assign(member.player, fields)
+    const raw = history([game])
+    const self = profile(user)
+    const registered = new Set()
+    const board = historyBoards(raw, self, historyFor(raw, self), (player) => {
+      registered.add(player.puuid)
+      return 'key-' + registered.size
+    })['73']
+    const row = board.members.find(
+      (member) => member.detail.participantId === 6,
+    )
+    assert.equal(row.name, null)
+    assert.equal(row.playerKey, undefined)
+    assert.equal(registered.has(member.player.puuid), false)
+    assert.equal(board.hasVerifiedRoster, false)
+    assert.equal((await query(history([record(75, fields)]))).state, 'hidden')
+    const currentGame = roster({
+      teamOne: [user],
+      teamTwo: [{ ...target, ...fields }],
+    })
+    assert.equal(currentGame.players[1].playerKey, null)
+    assert.equal(currentGame.players[1].name, null)
+  }
 })

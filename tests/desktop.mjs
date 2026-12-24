@@ -12,6 +12,7 @@ import { checkAutomation } from './automation.mjs'
 import { verifyConnections } from './connections.mjs'
 import { checkDiagnostics } from './diagnostics.mjs'
 import { checkFolder } from './folder.mjs'
+import { verifyIdentityRefresh } from './identity-refresh.mjs'
 import { verifyLongList, verifyMatchCenter } from './match-center.mjs'
 import { verifyPanels } from './panels.mjs'
 import { verifyPlayers } from './players.mjs'
@@ -178,6 +179,7 @@ async function verifyDesktop() {
     await withWindow(directory, verifyPlayers)
     await withWindow(directory, verifyPlayerPage)
     await withWindow(directory, verifyPlayerSession)
+    await withWindow(directory, verifyIdentityRefresh)
     await withWindow(directory, verifyPanels)
     await withWindow(directory, verifyTimelineIPC)
     await withWindow(directory, verifyToolkit)
