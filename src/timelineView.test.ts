@@ -19,6 +19,27 @@ test('演示事件与各局击杀、助攻和终局金币对齐，不能按英�
     const data = demoTimeline(match, board)
     assert.ok(sameRoster(data, board, String(match.gameId)))
     assert.ok(!sameRoster(data, board, 'wrong'))
+    for (const [flag, eventType] of [
+      ['firstBlood', 'CHAMPION_KILL'],
+      ['firstTower', 'BUILDING_KILL'],
+    ] as const) {
+      const recipients = board.groups
+        .flatMap((group) => group.players)
+        .filter((player) => player.detail?.[flag])
+      assert.equal(recipients.length, 1)
+      assert.equal(
+        data.events.find((event) => event.type === eventType)?.killerId,
+        recipients[0].detail!.participantId,
+      )
+    }
+    assert.deepEqual(
+      demoTimeline(match, { ...board, groups: [...board.groups].reverse() })
+        .events,
+      data.events,
+    )
+    assert.ok(
+      data.events.every((row) => row.timestamp <= match.durationSec * 1000),
+    )
     const frame = data.frames.at(-1)!
     assert.equal(frame.timestamp, match.durationSec * 1000)
     for (const member of board.groups.flatMap((group) => group.players)) {

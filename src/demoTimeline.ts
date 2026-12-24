@@ -86,8 +86,10 @@ export function demoTimeline(match: Match, board: BoardSummary): MatchTimeline {
     })
   }
   const events: TimelineEvent[] = []
-  for (const [index, group] of board.groups.entries()) {
-    const opponents = board.groups[1 - index]
+  // The same replay must look identical when opened from either team.
+  const teams = [...board.groups].sort((a, b) => a.team - b.team)
+  for (const [index, group] of teams.entries()) {
+    const opponents = teams[1 - index]
     const slots = (team: typeof group, key: 'kills' | 'deaths') =>
       team.players
         .flatMap((player) =>
@@ -96,6 +98,14 @@ export function demoTimeline(match: Match, board: BoardSummary): MatchTimeline {
         .sort((a, b) => a - b)
     const kills = slots(group, 'kills')
     const deaths = slots(opponents, 'deaths')
+    const firstBlood = group.players.find((member) => member.detail?.firstBlood)
+      ?.detail?.participantId
+    const firstTower = group.players.find((member) => member.detail?.firstTower)
+      ?.detail?.participantId
+    if (firstBlood && kills.includes(firstBlood)) {
+      kills.splice(kills.indexOf(firstBlood), 1)
+      kills.unshift(firstBlood)
+    }
     const blank = {
       killerTeamId: group.team,
       teamId: null,
@@ -112,9 +122,14 @@ export function demoTimeline(match: Match, board: BoardSummary): MatchTimeline {
       killerId,
       victimId: deaths[(turn + 3) % deaths.length],
       timestamp:
-        Math.round(((duration - 98000) * (turn + 0.5)) / kills.length) +
-        71000 +
-        index * 8700,
+        turn === 0 && firstBlood
+          ? 98000
+          : Math.max(
+              99000,
+              Math.round(((duration - 98000) * (turn + 0.5)) / kills.length) +
+                71000 +
+                index * 8700,
+            ),
     }))
     for (const member of group.players) {
       const slot = member.detail!.participantId
@@ -132,10 +147,13 @@ export function demoTimeline(match: Match, board: BoardSummary): MatchTimeline {
         ...blank,
         assistingParticipantIds: [],
         type: 'BUILDING_KILL',
-        timestamp: Math.round(
-          duration * (0.38 + (0.61 * (i + 0.5)) / objectives.towers!),
-        ),
-        killerId: teamIds[(i + 3) % 5],
+        timestamp:
+          i === 0 && firstTower
+            ? Math.round(duration * 0.38)
+            : Math.round(
+                duration * (0.38 + (0.61 * (i + 0.5)) / objectives.towers!),
+              ),
+        killerId: i === 0 && firstTower ? firstTower : teamIds[(i + 3) % 5],
         victimId: null,
         teamId: opponents.team,
         buildingType: 'TOWER_BUILDING',
