@@ -22,6 +22,9 @@ export async function verifyPlayerSession(page, app) {
         app.once('finish:test-search', resolve),
       )
       const change = { owner: sample.profile }
+      app.once('refresh:test-tags', () => {
+        sample.self.games.games.push(sample.all[1])
+      })
       app.once('change:test-user', () => {
         change.owner = { puuid: 'other-account' }
       })
@@ -175,6 +178,13 @@ export async function verifyPlayerSession(page, app) {
   await page.setViewportSize({ width: 920, height: 660 })
   if (process.env.RIFTLENS_MARK)
     await page.screenshot({ path: process.env.RIFTLENS_MARK, scale: 'css' })
+  await mark.getByLabel('玩家备注').fill('草稿仍在')
+  await app.evaluate(({ app, BrowserWindow }) => {
+    app.emit('refresh:test-tags')
+    BrowserWindow.getAllWindows()[0].webContents.send('lobby:tick')
+  })
+  await mark.locator('.meetings li').nth(1).waitFor()
+  assert.equal(await mark.getByLabel('玩家备注').inputValue(), '草稿仍在')
   await page.keyboard.press('Escape')
   await mark.waitFor({ state: 'hidden' })
   assert.equal(
@@ -203,7 +213,8 @@ export async function verifyPlayerSession(page, app) {
   await page.getByText('第 2 页', { exact: true }).waitFor()
   await rows.first().waitFor()
   assert.equal(await rows.count(), 1, '分页边界去重')
-  await click('★ 收藏 · 1 局')
+  await click('★ 收藏 · 2 局')
+  assert.equal(await mark.locator('.meetings li').count(), 2)
   assert.equal(await mark.getByLabel('玩家备注').inputValue(), '适合双排')
   await click('取消')
   assert.ok(await page.getByRole('button', { name: '下一页' }).isDisabled())
@@ -236,8 +247,28 @@ export async function verifyPlayerSession(page, app) {
   await rows.nth(19).waitFor()
   await page.locator('.profile-identity h2').getByText('对手甲').waitFor()
   await page.locator('.players-page .match-roster').nth(19).waitFor()
-  await click('★ 收藏 · 1 局')
+  await click('★ 收藏 · 2 局')
+  assert.equal(await mark.getByLabel('玩家备注').inputValue(), '适合双排')
+  await mark.getByLabel('玩家备注').fill('甲'.repeat(241))
   await click('删除标记')
+  await app.evaluate(({ app }) => {
+    const { DatabaseSync } = process.getBuiltinModule('node:sqlite')
+    const { join } = process.getBuiltinModule('node:path')
+    app.tagWriter = new DatabaseSync(
+      join(app.getPath('userData'), 'player-tags.sqlite'),
+    )
+    app.tagWriter.exec('BEGIN IMMEDIATE')
+  })
+  try {
+    await click('确认删除')
+    await mark.getByText(/删除失败/).waitFor()
+    assert.doesNotMatch(await mark.innerText(), /备注最多 240 字/)
+  } finally {
+    await app.evaluate(({ app }) => {
+      app.tagWriter.exec('ROLLBACK')
+      app.tagWriter.close()
+    })
+  }
   await click('确认删除')
   await page.getByRole('button', { name: '☆ 标记玩家' }).waitFor()
   await app.evaluate(({ app }) => app.emit('change:test-user'))

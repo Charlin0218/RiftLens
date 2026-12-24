@@ -39,6 +39,13 @@ function exposeReview() {
       ipcRenderer.invoke('players:detail', [key, page, id, timeline]),
     closePlayer: (key: string) => ipcRenderer.invoke('players:close', key),
     playerHistory: (key: string) => ipcRenderer.invoke('lobby:player', key),
+    onTagsChanged: (receive: () => void) => {
+      const listener = () => receive()
+      ipcRenderer.on('tags:changed', listener)
+      return () => {
+        ipcRenderer.removeListener('tags:changed', listener)
+      }
+    },
     playerTag: (key: string) => ipcRenderer.invoke('tags:get', key),
     playerTags: (keys: string[]) => ipcRenderer.invoke('tags:lookup', keys),
     savePlayerTag: (key: string, input: unknown) =>

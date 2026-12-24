@@ -125,6 +125,20 @@ function registerSources(
     )
   }
   let tags = createTags()
+  function tagsChanged(changed: unknown) {
+    if (
+      changed &&
+      linkedId &&
+      !window.isDestroyed() &&
+      !window.webContents.isDestroyed()
+    )
+      window.webContents.send('tags:changed')
+  }
+  function updateTags<Result>(change: () => Result): Result {
+    const result = tagRequest(change)
+    tagsChanged(result)
+    return result
+  }
   function listedPlayers(): Set<string> {
     const allowed = players.publicKeys()
     for (const key of tools.keys()) allowed.add(key)
@@ -401,7 +415,7 @@ function registerSources(
           if (!window.isDestroyed()) window.webContents.send('lobby:tick')
         }, 60000)
       }
-      if (result.state === 'ready') tags.recordRecent()
+      if (result.state === 'ready') tagsChanged(tags.recordRecent())
       return result
     } catch (reason) {
       trace('finish', 'failed', reason)
@@ -446,7 +460,7 @@ function registerSources(
         return { state: 'timeout' }
       if (result.state === 'ready') {
         remember(key, result.board)
-        tags.record(result.board)
+        tagsChanged(tags.record(result.board))
       } else {
         log.failure('detail', result.state)
         if (result.state === 'changed' || result.state === 'login')
@@ -557,7 +571,7 @@ function registerSources(
             'board' in result &&
             result.board
           )
-            tags.record(result.board)
+            tagsChanged(tags.record(result.board))
           return result
         })
       : { state: 'invalid' },
@@ -586,10 +600,10 @@ function registerSources(
   )
   handle('tags:save', (input) =>
     Array.isArray(input) && input.length === 2 && typeof input[0] === 'string'
-      ? tagRequest(() => tags.save(input[0], input[1]))
+      ? updateTags(() => tags.save(input[0], input[1]))
       : null,
   )
-  handle('tags:remove', (key) => tagRequest(() => tags.remove(key)))
+  handle('tags:remove', (key) => updateTags(() => tags.remove(key)))
   handle('tags:clear', async (account) => {
     const session = tags
     if (!linkedId || account !== linkedId || window.isDestroyed()) return null
@@ -606,7 +620,7 @@ function registerSources(
       tags === session &&
       account === linkedId &&
       !window.isDestroyed()
-      ? tagRequest(() => session.clear())
+      ? updateTags(() => session.clear())
       : null
   })
   handle('lobby:player', async (key) => {

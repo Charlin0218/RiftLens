@@ -43,6 +43,7 @@ export type ToolBridge = {
   ) => ReturnType<ToolSession['act']>
 }
 export type SourceBridge = ToolBridge & {
+  onTagsChanged: (receive: () => void) => () => void
   playerTag: (key: string) => Promise<PlayerTag | null>
   playerTags: (keys: string[]) => Promise<(PlayerTag | null)[]>
   savePlayerTag: (key: string, input: TagInput) => Promise<PlayerTag | null>

@@ -53,33 +53,40 @@ export function PlayerMark({
   const [note, setNote] = useState('')
   const [labels, setLabels] = useState('')
   const [favorite, setFavorite] = useState(false)
-  const [busy, setBusy] = useState(true)
+  const [loading, setLoading] = useState(true)
+  const [submitting, setSubmitting] = useState(false)
+  const busy = loading || submitting
   const [remove, setRemove] = useState(false)
   const [message, setMessage] = useState('')
   const [failed, setFailed] = useState(false)
   const dialog = useRef<HTMLDialogElement>(null)
   const [attempt, reload] = useState(0)
   useEffect(() => {
-    let active = true
-    setBusy(true)
+    let revision = 0
+    setLoading(true)
     setFailed(false)
-    void bridge
-      .playerTag(playerKey)
-      .then((mark) => {
-        if (active) setSaved(mark)
-      })
-      .catch((error) => {
+    async function read() {
+      const ticket = ++revision
+      try {
+        const mark = await bridge.playerTag(playerKey)
+        if (revision !== ticket) return
+        setSaved(mark)
+        setFailed(false)
+      } catch (error) {
         console.warn(
           '未能读取本地玩家标记',
           error instanceof Error ? error.name : '未知错误',
         )
-        if (active) setFailed(true)
-      })
-      .finally(() => {
-        if (active) setBusy(false)
-      })
+        if (revision === ticket) setFailed(true)
+      } finally {
+        if (revision === ticket) setLoading(false)
+      }
+    }
+    const unsubscribe = bridge.onTagsChanged(() => void read())
+    void read()
     return () => {
-      active = false
+      revision++
+      unsubscribe()
     }
   }, [playerKey, bridge, attempt])
 
@@ -103,15 +110,16 @@ export function PlayerMark({
         .filter(Boolean),
     ),
   )
-  const error =
-    tags.length > 6 || tags.some((tag) => Array.from(tag).length > 16)
+  const error = remove
+    ? ''
+    : tags.length > 6 || tags.some((tag) => Array.from(tag).length > 16)
       ? '最多 6 个标签，每个不超过 16 字。'
       : Array.from(note.trim()).length > 240
         ? '备注最多 240 字。'
         : ''
   async function submit() {
     if (busy || (!remove && error)) return
-    setBusy(true)
+    setSubmitting(true)
     setMessage('')
     try {
       if (remove) {
@@ -133,9 +141,13 @@ export function PlayerMark({
         '未能更新玩家标记',
         reason instanceof Error ? reason.name : '未知错误',
       )
-      setMessage('未能更新，请检查备注内容及本地存储。')
+      setMessage(
+        remove
+          ? '删除失败或结果未确认，请刷新核对本地标记。'
+          : '未能更新，请检查备注内容及本地存储。',
+      )
     } finally {
-      setBusy(false)
+      setSubmitting(false)
     }
   }
   return (
@@ -212,7 +224,10 @@ export function PlayerMark({
             <button
               className="danger"
               disabled={busy}
-              onClick={() => setRemove(true)}
+              onClick={() => {
+                setMessage('')
+                setRemove(true)
+              }}
             >
               删除标记
             </button>
