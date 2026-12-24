@@ -63,7 +63,28 @@ export async function verifyPanels(page) {
           values,
         )
       } else if (label === '详尽表格') {
+        const viewport = panel.locator('.measure-scroll')
+        await viewport.focus()
+        await viewport.evaluate((node) => {
+          node.scrollLeft = node.scrollWidth
+        })
+        await page.keyboard.press('Tab')
+        assert.ok(
+          await viewport.evaluate((node) => {
+            const button = document.activeElement
+            return (
+              node.contains(button) &&
+              button.getBoundingClientRect().left >=
+                node.querySelector('th[rowspan]').getBoundingClientRect().right
+            )
+          }),
+          '焦点不应被固定列遮挡',
+        )
+        await viewport.evaluate((node) => {
+          node.scrollLeft = node.scrollWidth
+        })
         await panel.getByLabel('详尽表格分类').selectOption('对英雄伤害')
+        assert.equal(await viewport.evaluate((node) => node.scrollLeft), 0)
         assert.equal(await panel.locator('tbody td').count(), 40)
       } else if (label === '符文') {
         assert.equal(await panel.locator('.rune-effect').count(), 12)
@@ -80,13 +101,34 @@ export async function verifyPanels(page) {
         const before = await panel.locator('.event-line').count()
         await panel.getByLabel('英雄击杀').uncheck()
         assert.ok((await panel.locator('.event-line').count()) < before)
-        await panel.locator('.event-line button').first().click()
+        const target = panel.locator('.event-line button').first()
+        await target.focus()
+        await page.keyboard.press('Enter')
         await panel.locator('.timeline-chart').waitFor()
+        const slider = panel.locator('.frame-slider')
+        assert.ok(
+          await slider.evaluate(
+            (node) =>
+              node === document.activeElement &&
+              node.getBoundingClientRect().bottom <= innerHeight + 1,
+          ),
+        )
+        const frame = Number(await slider.inputValue())
+        await page.keyboard.press('ArrowRight')
+        assert.equal(Number(await slider.inputValue()), frame + 1)
         assert.ok(
           await panel
             .locator('.frame-slider')
             .evaluate((slider) => +slider.value < +slider.max),
         )
+        await page.keyboard.press('Escape')
+        assert.equal(await page.locator('.match-detail').count(), 0)
+        assert.ok(
+          await rows
+            .first()
+            .evaluate((node) => node === document.activeElement),
+        )
+        await rows.first().click()
       } else if (label === '时间线') {
         await panel.getByLabel('比较范围').selectOption('player')
         await panel.getByText('双线', { exact: true }).click()

@@ -169,7 +169,21 @@ export function MetricTable({ board }: { board: BoardSummary }) {
         <small>高亮为该行全场最大值，缺失项显示为 —</small>
       </div>
       <div
+        key={section}
         className="measure-scroll"
+        onFocus={(event) => {
+          const region = event.currentTarget
+          if (region === event.target) return
+          const header = region.querySelector('th[rowspan]')
+          if (!header) return
+          const target = event.target.getBoundingClientRect()
+          const left = header.getBoundingClientRect().right + 3
+          const right =
+            region.getBoundingClientRect().left + region.clientWidth - 3
+          if (target.left < left) region.scrollLeft += target.left - left
+          else if (target.right > right)
+            region.scrollLeft += target.right - right
+        }}
         tabIndex={0}
         role="region"
         aria-label="全部玩家统计"

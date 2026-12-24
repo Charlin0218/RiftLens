@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import type { TimelineReply } from '../desktop/timeline-store.cts'
 import type { MatchTimeline, TimelineEvent } from '../desktop/timeline.cts'
@@ -240,6 +240,18 @@ export function TimelinePanels({ game, board, isDemo, tab, change }: Props) {
   const [request, refresh] = useState(0)
   const [response, setResponse] = useState<TimelineReply | null>(null)
   const [time, seek] = useState<number | null>(null)
+  const panel = useRef<HTMLDivElement>(null)
+  const shouldFocusFrame = useRef(false)
+  useLayoutEffect(() => {
+    if (tab !== 'timeline' || !shouldFocusFrame.current || !panel.current)
+      return
+    shouldFocusFrame.current = false
+    const control =
+      panel.current.querySelector<HTMLInputElement>('.frame-slider') ??
+      panel.current
+    control.focus({ preventScroll: true })
+    control.scrollIntoView({ block: 'nearest' })
+  }, [tab])
   useEffect(() => {
     setResponse(null)
     let active = true
@@ -270,7 +282,7 @@ export function TimelinePanels({ game, board, isDemo, tab, change }: Props) {
       : undefined
   const state = response?.state === 'ready' ? 'invalid' : response?.state
   return (
-    <div className="timeline-tab">
+    <div className="timeline-tab" ref={panel} tabIndex={-1}>
       {!data && (
         <div className="timeline-error" role="status">
           {state ? messages[state] : '正在核对本局时间线…'}
@@ -308,6 +320,7 @@ export function TimelinePanels({ game, board, isDemo, tab, change }: Props) {
           board={board}
           data={data}
           jump={(ms) => {
+            shouldFocusFrame.current = true
             seek(ms)
             change('timeline')
           }}
