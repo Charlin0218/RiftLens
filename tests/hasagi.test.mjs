@@ -190,3 +190,29 @@ test('Riot ID 只允许定向查询昵称与标签，拒绝自动重试和重定
   assert.equal(calls.length, 1)
   session.disconnect()
 })
+
+test('背景监听只处理生涯资料路径，主动释放不触发失效', async (context) => {
+  let listener
+  let changed = 0
+  context.mock.method(HasagiClient.prototype, 'connect', async () => {})
+  context.mock.method(
+    HasagiClient.prototype,
+    'addLCUEventListener',
+    (entry) => {
+      listener = entry
+    },
+  )
+  const controller = new AbortController()
+  await createHasagiProvider().observeBackground(
+    controller.signal,
+    () => changed++,
+  )
+  assert.equal(
+    listener.path,
+    '/lol-summoner/v1/current-summoner/summoner-profile',
+  )
+  listener.callback({ eventType: 'Update' })
+  controller.abort()
+  listener.callback({ eventType: 'Delete' })
+  assert.equal(changed, 1)
+})

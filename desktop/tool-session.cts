@@ -13,6 +13,7 @@ import {
 
 type Current = (game?: string) => LobbySelection | undefined
 type Context = {
+  signal: AbortSignal
   read: Read
   session: LobbySession
   selection: LobbySelection
@@ -98,7 +99,7 @@ export class ToolSession {
       const result = await withLobby(
         signal,
         async (read, _submit, session) =>
-          load({ read, session, selection, isActive, markSubmitted }),
+          load({ read, session, selection, isActive, markSubmitted, signal }),
         selection.connection,
       )
       if (hasSubmitted && !isActive()) return { state: 'unverified' } as const
@@ -219,21 +220,49 @@ export class ToolSession {
     try {
       return await this.query(
         account,
-        ({ read, session, selection, isActive, markSubmitted }) =>
-          runToolAction(
-            read,
-            session.write
-              ? (command) => {
-                  markSubmitted()
-                  return session.write!(command)
-                }
-              : undefined,
-            selection,
-            action,
-            target,
-            isActive,
-            this.confirm,
-          ),
+        async ({
+          read,
+          session,
+          selection,
+          isActive,
+          markSubmitted,
+          signal,
+        }) => {
+          const watch = new AbortController()
+          let invalidated = false
+          try {
+            if (
+              action === 'background' &&
+              selection.connection.observeBackground
+            )
+              await selection.connection.observeBackground(
+                AbortSignal.any([signal, watch.signal]),
+                () => {
+                  invalidated = true
+                },
+              )
+            if (invalidated) return { state: 'stale' } as const
+            const result = await runToolAction(
+              read,
+              session.write
+                ? (command) => {
+                    // Changes caused by our own write belong to the read-back.
+                    watch.abort()
+                    markSubmitted()
+                    return session.write!(command)
+                  }
+                : undefined,
+              selection,
+              action,
+              target,
+              () => !invalidated && isActive(),
+              this.confirm,
+            )
+            return invalidated ? ({ state: 'stale' } as const) : result
+          } finally {
+            watch.abort()
+          }
+        },
         typeof target === 'string' ? target : undefined,
         undefined,
         true,

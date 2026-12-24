@@ -190,3 +190,25 @@ test('计分板登记后好友名单补齐编号，近局的同名同标识但�
   assert.deepEqual(await service.lastGame(id, key), { state: 'hidden' })
   assert.equal(target.summoner, null)
 })
+
+test('确认期间背景改变后即使改回或监听断开也停止，监听随操作释放', async () => {
+  for (const changed of [true, false]) {
+    const { id, state, service, writes, selection } = setup()
+    const gate = Promise.withResolvers()
+    state.answer = gate.promise
+    let invalidate
+    let lifetime
+    selection.connection.observeBackground = async (signal, update) => {
+      lifetime = signal
+      invalidate = update
+    }
+    const pending = service.act(id, 'background', 103001)
+    await new Promise((resolve) => setImmediate(resolve))
+    assert.equal(lifetime.aborted, false)
+    if (changed) invalidate()
+    gate.resolve(true)
+    assert.equal((await pending).state, changed ? 'stale' : 'unverified')
+    assert.equal(writes.length, changed ? 0 : 1)
+    assert.ok(lifetime.aborted)
+  }
+})

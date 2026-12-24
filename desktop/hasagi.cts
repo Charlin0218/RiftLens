@@ -172,6 +172,38 @@ function createSession(
   }
 }
 
+async function observe(
+  discovery: LobbyConnection,
+  signal: AbortSignal,
+  listen: (client: HasagiClient) => void,
+  disconnected: () => void,
+) {
+  signal.throwIfAborted()
+  const client = new HasagiClient()
+  const stop = () => {
+    client.removeAllLCUEventListeners()
+    client.disconnect()
+  }
+  const lost = () => {
+    if (!signal.aborted) disconnected()
+  }
+  listen(client)
+  signal.addEventListener('abort', stop, { once: true })
+  try {
+    await discovery.connect(
+      { connect: (target) => connectTarget(client, target, true) },
+      signal,
+    )
+    signal.throwIfAborted()
+    client.once('disconnected', lost)
+    client.once('websocket-error', lost)
+  } catch (reason) {
+    signal.removeEventListener('abort', stop)
+    if (!signal.aborted) stop()
+    throw translate(reason, true)
+  }
+}
+
 export const createHasagiProvider: LobbyProviderFactory = (directory) => {
   const discovery = new LobbyConnection(directory)
   return {
@@ -179,41 +211,40 @@ export const createHasagiProvider: LobbyProviderFactory = (directory) => {
       return discovery.viaFolder
     },
     createSession: (signal) => createSession(discovery, signal),
-    async observePhases(signal, changed, disconnected) {
-      signal.throwIfAborted()
-      const client = new HasagiClient()
-      const stop = () => {
-        client.removeAllLCUEventListeners()
-        client.disconnect()
-      }
-      const lost = () => {
-        if (!signal.aborted) disconnected()
-      }
-      client.addLCUEventListener({
-        name: 'OnJsonApiEvent_lol-gameflow_v1_gameflow-phase',
-        callback(event) {
-          if (!signal.aborted)
-            changed(
-              event.eventType !== 'Delete' && typeof event.data === 'string'
-                ? event.data
-                : 'None',
-            )
+    observePhases(signal, changed, disconnected) {
+      return observe(
+        discovery,
+        signal,
+        (client) => {
+          client.addLCUEventListener({
+            name: 'OnJsonApiEvent_lol-gameflow_v1_gameflow-phase',
+            callback(event) {
+              if (!signal.aborted)
+                changed(
+                  event.eventType !== 'Delete' && typeof event.data === 'string'
+                    ? event.data
+                    : 'None',
+                )
+            },
+          })
         },
-      })
-      signal.addEventListener('abort', stop, { once: true })
-      try {
-        await discovery.connect(
-          { connect: (target) => connectTarget(client, target, true) },
-          signal,
-        )
-        signal.throwIfAborted()
-        client.once('disconnected', lost)
-        client.once('websocket-error', lost)
-      } catch (reason) {
-        signal.removeEventListener('abort', stop)
-        if (!signal.aborted) stop()
-        throw translate(reason, true)
-      }
+        disconnected,
+      )
+    },
+    observeBackground(signal, invalidate) {
+      return observe(
+        discovery,
+        signal,
+        (client) => {
+          client.addLCUEventListener({
+            path: '/lol-summoner/v1/current-summoner/summoner-profile',
+            callback() {
+              if (!signal.aborted) invalidate()
+            },
+          })
+        },
+        invalidate,
+      )
     },
   }
 }
