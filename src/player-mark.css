@@ -1,0 +1,114 @@
+.player-profile button.player-mark {
+  flex: none;
+  padding: 5px 10px;
+  font-size: 12px;
+}
+button.player-mark.marked,
+.mark-title button[aria-pressed='true'] {
+  color: #ffd37a;
+  background: #3a3022;
+  border-color: #7e6233;
+}
+.mark-dialog {
+  width: min(510px, 92vw);
+  max-height: 90vh;
+  padding: 20px 22px;
+  border: 1px solid #395267;
+  border-radius: 14px;
+  background: #101d2a;
+  color: inherit;
+  box-shadow: 0 20px 65px #0009;
+  font-size: 13px;
+}
+.mark-dialog[open] {
+  display: grid;
+  gap: 14px;
+}
+.mark-dialog::backdrop {
+  background: #050b13b8;
+}
+.mark-dialog .mark-title,
+.meetings > div,
+.mark-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.mark-title > div {
+  min-width: 0;
+}
+.mark-dialog h2 {
+  font-size: 19px;
+}
+.mark-dialog button {
+  padding: 6px 14px;
+  white-space: nowrap;
+}
+.mark-dialog small {
+  font-size: 12px;
+  color: var(--dim);
+}
+.mark-dialog label small {
+  float: right;
+}
+.mark-dialog input,
+.mark-dialog textarea {
+  display: block;
+  width: 100%;
+  margin-top: 5px;
+  padding: 8px 11px;
+  background: #0c1620;
+  color: inherit;
+  border: 1px solid #314758;
+  border-radius: 7px;
+  font: inherit;
+  resize: vertical;
+}
+.mark-dialog textarea:focus-visible {
+  outline: 2px solid var(--mint);
+}
+.mark-dialog .danger,
+.mark-dialog [role='alert'] {
+  color: #ff9eaa;
+}
+.mark-actions {
+  justify-content: flex-end;
+}
+.mark-actions .danger:first-child {
+  margin-right: auto;
+  background: none;
+}
+.meetings {
+  border-top: 1px solid var(--stroke);
+  padding-top: 12px;
+}
+.meetings ul {
+  max-height: 142px;
+  overflow: auto;
+  list-style: none;
+  padding: 0;
+  margin: 6px 0 0;
+  scrollbar-width: thin;
+}
+.meetings li {
+  display: grid;
+  grid-template-columns: 1.2fr auto 1fr 42px auto 1fr;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 2px;
+  font-size: 12px;
+}
+.meetings .portrait {
+  --icon-size: 23px;
+}
+.meetings time {
+  color: #b6c7d7;
+}
+.meetings em {
+  font-style: normal;
+  color: var(--mint);
+}
+.meetings em.enemy {
+  color: #ffa3ac;
+}

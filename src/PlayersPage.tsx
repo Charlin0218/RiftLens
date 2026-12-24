@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { heroes } from './champions.ts'
 import { MatchCenter } from './MatchCenter.tsx'
 import { Portrait, type AwardAnimation } from './MatchIcons.tsx'
+import { PlayerMark } from './PlayerMark.tsx'
 import { PlayerInspector } from './PlayerHistory.tsx'
 import {
   playerTab,
@@ -112,6 +113,9 @@ function Results({
               ? '以下为合成对局，段位与成就需连接大厅。'
               : '资料 · ' + queryStatus(infoStatus)}
           </span>
+        )}
+        {bridge && isOther && view.status === 'ready' && (
+          <PlayerMark bridge={bridge} name={name} playerKey={tab.key} />
         )}
         <div className="page-buttons">
           <button
