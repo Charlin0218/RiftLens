@@ -79,6 +79,7 @@ const states: Record<string, string> = {
   changed: '账号或对局已变化，已停止',
   limited: '大厅限制了本次操作',
   timeout: '大厅响应超时',
+  'queue-timeout': '已达到等待时长，匹配仍由大厅管理，请在大厅查看。',
   unsupported: '当前客户端不支持所选操作',
   conflict: 'RiftLens 专页重复或不可编辑，请先在大厅检查',
   invalid: '配置不完整或不符合当前模式',

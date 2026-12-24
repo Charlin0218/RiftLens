@@ -19,6 +19,7 @@ export function useOperations(
   const [pending, setPending] = useState<
     Partial<Record<OperationKind, boolean>>
   >({})
+  const inFlight = useRef<Partial<Record<OperationKind, 'start' | 'stop'>>>({})
   const sequence = useRef({ preset: 0, queue: 0 })
   useEffect(() => {
     setUpdates({})
@@ -28,6 +29,7 @@ export function useOperations(
       setUpdates((previous) => ({ ...previous, [notice.kind]: notice }))
     })
     return () => {
+      inFlight.current = {}
       sequence.current.preset++
       sequence.current.queue++
       remove()
@@ -37,6 +39,12 @@ export function useOperations(
     const bridge = window.riftlens
     const { kind } = request
     if (!bridge || !account) return
+    if (
+      inFlight.current[kind] === 'stop' ||
+      (request.plan && inFlight.current[kind])
+    )
+      return
+    inFlight.current[kind] = request.plan ? 'start' : 'stop'
     const id = ++sequence.current[kind]
     setPending((previous) => ({ ...previous, [kind]: true }))
     try {
@@ -60,12 +68,18 @@ export function useOperations(
       )
       disconnect()
     } finally {
-      if (id === sequence.current[kind])
+      if (id === sequence.current[kind]) {
+        delete inFlight.current[kind]
         setPending((previous) => ({ ...previous, [kind]: false }))
+      }
     }
   }
   function stop(kind: OperationKind) {
     void submit({ kind, plan: null })
+  }
+  function stopAll() {
+    for (const kind of ['preset', 'queue'] as const)
+      if (updates[kind]?.active || inFlight.current[kind]) stop(kind)
   }
   function dismiss(kind: OperationKind) {
     setUpdates((previous) => ({ ...previous, [kind]: undefined }))
@@ -76,6 +90,7 @@ export function useOperations(
     pending,
     submit,
     stop,
+    stopAll,
     dismiss,
   }
 }

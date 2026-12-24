@@ -56,7 +56,11 @@ export function OperationNotices({ operations }: { operations: Operations }) {
             <b>{label}</b>
             <Status notice={notice} />
             {notice.active ? (
-              <button className="danger" onClick={() => operations.stop(kind)}>
+              <button
+                className="danger"
+                disabled={operations.pending[kind]}
+                onClick={() => operations.stop(kind)}
+              >
                 停止{label}
               </button>
             ) : (
@@ -179,7 +183,11 @@ export function QueueSettingsPanel({ operations }: { operations: Operations }) {
       <div className="operation-panel">
         <b>匹配与重连已授权</b>
         <small>手动接管会停止后续操作，已发出的请求无法撤回。</small>
-        <button className="danger" onClick={() => operations.stop('queue')}>
+        <button
+          className="danger"
+          disabled={operations.pending.queue}
+          onClick={() => operations.stop('queue')}
+        >
           手动接管
         </button>
       </div>
@@ -262,8 +270,8 @@ export function QueueSettingsPanel({ operations }: { operations: Operations }) {
               }
             >
               <option value="never">继续等待</option>
-              <option value="fixed-duration">按固定时长取消</option>
-              <option value="estimated-duration">按预计时长取消</option>
+              <option value="fixed-duration">按固定时长提醒</option>
+              <option value="estimated-duration">按预计时长提醒</option>
             </select>
           </label>
           {requeue === 'fixed-duration' && (
@@ -301,9 +309,7 @@ export function QueueSettingsPanel({ operations }: { operations: Operations }) {
               我是当前房主
             </label>
             {requeue !== 'never' && (
-              <small>
-                只管理本次搜索。无法确认取消结果时停止，不自动重排。
-              </small>
+              <small>到时提醒，保留当前匹配。请在大厅手动取消或重排。</small>
             )}
           </div>
         </div>

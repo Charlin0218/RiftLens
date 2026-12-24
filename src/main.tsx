@@ -278,7 +278,10 @@ function App() {
           <button
             className="danger"
             disabled={automation.actions.pending}
-            onClick={automation.actions.stop}
+            onClick={() => {
+              automation.operations.stopAll()
+              automation.actions.stop()
+            }}
           >
             停止大厅操作
           </button>

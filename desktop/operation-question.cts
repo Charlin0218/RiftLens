@@ -43,7 +43,7 @@ export function operationQuestion(input: OperationQuestion) {
       details.push(
         '搜索超过' +
           (input.estimated ? '预计时长' : input.timeout + ' 秒') +
-          '后尝试取消一次。无法核实取消归属时会停止，不再自动重排。',
+          '后提醒一次。不会替你取消匹配或重排，提醒后停止计时。',
       )
   }
   if (input.reconnect) details.push('检测到本人对局断线 10 秒后尝试重连一次。')
