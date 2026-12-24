@@ -1,8 +1,16 @@
-import type { Board, LobbySelection } from './lobby.cjs'
-import { PlayerDirectory } from './players.cjs'
-import { PlayerTags, type PlayerTag, type TagInput } from './player-tags.cjs'
+import { z } from 'zod'
 
-type Current = () => LobbySelection | undefined
+import type { Board, LobbySelection } from './lobby.cjs'
+import type { PlayerDirectory } from './players.cjs'
+import { PlayerTags, type PlayerTag } from './player-tags.cjs'
+
+const draftSchema = z.strictObject({
+  note: z.string().max(480),
+  tags: z.array(z.string().max(32)).max(6),
+  favorite: z.boolean(),
+})
+
+type Current = (gameId?: string) => LobbySelection | undefined
 type Boards = () => Iterable<Board>
 type Allowed = () => Set<string>
 
@@ -16,6 +24,11 @@ export class TagSession {
     private readonly directory: PlayerDirectory,
     private readonly allowed: Allowed,
     private readonly boards: Boards = () => [],
+    private readonly onError: (reason: unknown) => void = (reason) =>
+      console.warn(
+        '相遇记录未保存',
+        reason instanceof Error ? reason.name : '未知错误',
+      ),
   ) {
     this.store = new PlayerTags(path)
   }
@@ -45,11 +58,15 @@ export class TagSession {
     return this.store.lookup(context.selection, players)
   }
 
-  save(key: unknown, input: TagInput): PlayerTag | null {
+  save(key: unknown, input: unknown): PlayerTag | null {
     const context = this.context()
     if (!context) return null
     const player = this.player(key, context.allowed)
-    return player ? this.store.save(context.selection, player, input) : null
+    const data = draftSchema.safeParse(input).data
+    if (!data || !player) return null
+    this.store.save(context.selection, player, data)
+    this.recordRecent(key, context.allowed)
+    return this.store.get(context.selection, player)
   }
 
   remove(key: unknown): boolean {
@@ -59,18 +76,29 @@ export class TagSession {
     return player ? this.store.remove(context.selection, player) : false
   }
 
-  record(board: Board): number {
-    const selection = this.current()
+  record(board: Board, allowed = this.allowed()): number {
+    const selection = this.current(board.gameId)
     if (!selection) return 0
-    const allowed = this.allowed()
-    return this.store.record(selection, board, (key) =>
-      this.player(key, allowed),
-    )
+    try {
+      return this.store.record(selection, board, (key) =>
+        this.player(key, allowed),
+      )
+    } catch (reason) {
+      this.onError(reason)
+      return 0
+    }
   }
 
-  recordRecent(): number {
+  recordRecent(target?: unknown, allowed = this.allowed()): number {
     let added = 0
-    for (const board of this.boards()) added += this.record(board)
+    for (const board of this.boards()) {
+      if (
+        target !== undefined &&
+        !board.members.some((member) => member.playerKey === target)
+      )
+        continue
+      added += this.record(board, allowed)
+    }
     return added
   }
 

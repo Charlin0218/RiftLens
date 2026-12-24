@@ -42,7 +42,8 @@ function exposeReview() {
     savePlayerTag: (key: string, input: unknown) =>
       ipcRenderer.invoke('tags:save', [key, input]),
     removePlayerTag: (key: string) => ipcRenderer.invoke('tags:remove', key),
-    clearPlayerTags: () => ipcRenderer.invoke('tags:clear'),
+    clearPlayerTags: (account: string) =>
+      ipcRenderer.invoke('tags:clear', account),
     ongoing: () => ipcRenderer.invoke('lobby:ongoing'),
     connectLobby: () => ipcRenderer.invoke('lobby:start'),
     chooseLobbyFolder: () => ipcRenderer.invoke('lobby:folder'),

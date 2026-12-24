@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 
+import type { PlayerTag, TagInput } from '../desktop/player-tags.cts'
 import type { OperationNotice } from '../desktop/session-operations.cts'
 import type { PresetPlan } from '../desktop/preset-plan.cts'
 import type { QueueSettings } from '../desktop/queue-flow.cts'
@@ -38,11 +39,11 @@ export type ToolBridge = {
   ) => ReturnType<ToolSession['act']>
 }
 export type SourceBridge = ToolBridge & {
-  playerTag: (key: string) => Promise<unknown>
-  playerTags: (keys: string[]) => Promise<unknown[]>
-  savePlayerTag: (key: string, input: unknown) => Promise<unknown>
+  playerTag: (key: string) => Promise<PlayerTag | null>
+  playerTags: (keys: string[]) => Promise<(PlayerTag | null)[]>
+  savePlayerTag: (key: string, input: TagInput) => Promise<PlayerTag | null>
   removePlayerTag: (key: string) => Promise<boolean>
-  clearPlayerTags: () => Promise<number>
+  clearPlayerTags: (account: string) => Promise<number | null>
   onPlayerRevoked: (
     receive: (key: string, reason: AccessLoss) => void,
   ) => () => void

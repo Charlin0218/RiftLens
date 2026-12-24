@@ -41,11 +41,6 @@ function registerSources(
   const boards = new Map<string, { board: Board; until: number }>()
   function remember(gameId: string, board: Board) {
     boards.set(gameId, { board, until: Date.now() + 600000 })
-    try {
-      tags?.record(board)
-    } catch (error) {
-      log.failure('tags', 'record-failed', error)
-    }
   }
   const timelines = new TimelineStore()
   function createDirectory() {
@@ -64,17 +59,19 @@ function registerSources(
     string,
     { controller: AbortController; request: Promise<unknown> }
   >()
+  function currentSelection(game?: string) {
+    const selected =
+      game === undefined ? recent.values().next().value : recent.get(game)
+    return selected &&
+      selected.id === linkedId &&
+      selected.connection === connection
+      ? selected
+      : undefined
+  }
   function createTools() {
     return new ToolSession(
       directory,
-      (game) => {
-        const selected = game ? recent.get(game) : recent.values().next().value
-        return selected &&
-          selected.id === linkedId &&
-          selected.connection === connection
-          ? selected
-          : undefined
-      },
+      currentSelection,
       async (action, label) => {
         const title = {
           background: '更换生涯背景',
@@ -103,24 +100,17 @@ function registerSources(
   }
   let tools = createTools()
   let players = new PlayerWorkspace(directory, listedPlayers)
-  let tags: TagSession | undefined
   function createTags() {
     return new TagSession(
       join(app.getPath('userData'), 'player-tags.sqlite'),
-      () => {
-        const selection = recent.values().next().value
-        return selection &&
-          selection.id === linkedId &&
-          selection.connection === connection
-          ? selection
-          : undefined
-      },
+      currentSelection,
       directory,
       listedPlayers,
       () => Array.from(boards.values(), (entry) => entry.board),
+      (reason) => log.failure('tags', 'failed', reason),
     )
   }
-  tags = createTags()
+  let tags = createTags()
   function listedPlayers(): Set<string> {
     const allowed = players.publicKeys()
     for (const key of tools.keys()) allowed.add(key)
@@ -130,14 +120,7 @@ function registerSources(
     return allowed
   }
   const operations = new SessionOperations(
-    () => {
-      const selection = recent.values().next().value
-      return selection &&
-        selection.id === linkedId &&
-        selection.connection === connection
-        ? selection
-        : undefined
-    },
+    currentSelection,
     async (input) => {
       if (window.isDestroyed()) return false
       const { response } = await dialog.showMessageBox(window, {
@@ -189,7 +172,7 @@ function registerSources(
     for (const pending of details.values()) pending.controller.abort()
     details.clear()
     tools.close()
-    tags?.close()
+    tags.close()
     players.close()
     directory.close()
     directory = createDirectory()
@@ -404,6 +387,7 @@ function registerSources(
           if (!window.isDestroyed()) window.webContents.send('lobby:tick')
         }, 60000)
       }
+      if (result.state === 'ready') tags.recordRecent()
       return result
     } catch (reason) {
       trace('finish', 'failed', reason)
@@ -446,8 +430,10 @@ function registerSources(
         !sameMatch(current.match, selection.match)
       )
         return { state: 'timeout' }
-      if (result.state === 'ready') remember(key, result.board)
-      else {
+      if (result.state === 'ready') {
+        remember(key, result.board)
+        tags.record(result.board)
+      } else {
         log.failure('detail', result.state)
         if (result.state === 'changed' || result.state === 'login')
           stopForChange()
@@ -548,26 +534,31 @@ function registerSources(
       directory.retain(listedPlayers())
     }
   })
-  handle('tags:get', (key) =>
-    typeof key === 'string' ? (tags?.get(key) ?? null) : null,
-  )
+  function tagRequest<Result>(read: () => Result) {
+    try {
+      return read()
+    } catch (reason) {
+      log.failure('tags', 'failed', reason)
+      throw new Error('无法读写本地标记，请检查输入或本地存储。')
+    }
+  }
+  handle('tags:get', (key) => tagRequest(() => tags.get(key)))
   handle('tags:lookup', (keys) =>
     Array.isArray(keys) &&
     keys.length <= 100 &&
     keys.every((key) => typeof key === 'string')
-      ? (tags?.lookup(keys) ?? keys.map(() => null))
+      ? tagRequest(() => tags.lookup(keys))
       : [],
   )
   handle('tags:save', (input) =>
     Array.isArray(input) && input.length === 2 && typeof input[0] === 'string'
-      ? (tags?.save(input[0], input[1] as never) ?? null)
+      ? tagRequest(() => tags.save(input[0], input[1]))
       : null,
   )
-  handle('tags:remove', (key) =>
-    typeof key === 'string' ? (tags?.remove(key) ?? false) : false,
-  )
-  handle('tags:clear', async () => {
-    if (!tags || window.isDestroyed()) return 0
+  handle('tags:remove', (key) => tagRequest(() => tags.remove(key)))
+  handle('tags:clear', async (account) => {
+    const session = tags
+    if (!linkedId || account !== linkedId || window.isDestroyed()) return null
     const decision = await dialog.showMessageBox(window, {
       type: 'warning',
       title: '清除玩家标记',
@@ -577,7 +568,12 @@ function registerSources(
       cancelId: 0,
       noLink: true,
     })
-    return decision.response === 1 ? tags.clear() : 0
+    return decision.response === 1 &&
+      tags === session &&
+      account === linkedId &&
+      !window.isDestroyed()
+      ? tagRequest(() => session.clear())
+      : null
   })
   handle('lobby:player', async (key) => {
     const selection = recent.values().next().value
