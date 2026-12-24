@@ -380,3 +380,91 @@ test('单局身份编号冲突不写入目录，也不阻断旁人的下一局�
     directory.close()
   }
 })
+
+function liveRoom(gameId, summonerId = 75) {
+  return {
+    phase: 'InProgress',
+    gameData: {
+      gameId,
+      queue: { id: 420 },
+      teamOne: [{ ...user, championId: 103 }],
+      teamTwo: [{ ...target, summonerId, championId: 157 }],
+    },
+  }
+}
+function liveSelection(read) {
+  return {
+    ...selection(),
+    connection: {
+      createSession: () => ({
+        async connect() {},
+        disconnect() {},
+        read: async (path) => (path === current ? user : read(path)),
+      }),
+    },
+  }
+}
+test('同一场明确拒绝后持续轮询不发新键，下一场重新核对', async () => {
+  const directory = new PlayerDirectory()
+  let gameId = 332
+  let requests = 0
+  const source = liveSelection((path) => {
+    if (path.endsWith('/session')) return liveRoom(gameId)
+    requests++
+    throw new LobbyError('denied')
+  })
+  try {
+    const first = await directory.roster(source)
+    const key = first.players[1].playerKey
+    assert.ok(key)
+    assert.equal(
+      (await directory.history(source, key, new Set())).state,
+      'denied',
+    )
+    for (let i = 0; i < 3; i++) {
+      const next = await directory.roster(source)
+      assert.equal(next.players[1].playerKey, null)
+      assert.equal(next.players[1].name, null)
+    }
+    assert.equal(requests, 1)
+    gameId++
+    const fresh = await directory.roster(source)
+    assert.ok(fresh.players[1].playerKey)
+    assert.notEqual(fresh.players[1].playerKey, key)
+  } finally {
+    directory.close()
+  }
+})
+test('旧阵容最后返回也不能登记冲突编号或撤掉新局的有效键', async () => {
+  const losses = []
+  const directory = new PlayerDirectory((key) => losses.push(key))
+  const wait = Promise.withResolvers()
+  const started = Promise.withResolvers()
+  try {
+    const slow = directory.roster(
+      liveSelection(() => {
+        started.resolve()
+        return wait.promise
+      }),
+    )
+    await started.promise
+    const source = liveSelection((path) =>
+      path.endsWith('/session') ? liveRoom(334) : history([record(55)]),
+    )
+    const fresh = await directory.roster(source)
+    const key = fresh.players[1].playerKey
+    assert.equal(
+      (await directory.history(source, key, new Set())).state,
+      'ready',
+    )
+    wait.resolve(liveRoom(333, 888))
+    assert.equal((await slow).state, 'cancelled')
+    assert.deepEqual(losses, [])
+    assert.equal(
+      (await directory.history(source, key, new Set())).state,
+      'ready',
+    )
+  } finally {
+    directory.close()
+  }
+})

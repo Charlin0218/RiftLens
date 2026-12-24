@@ -123,7 +123,7 @@ export function publicTeams(
   session: unknown,
   draftSession: unknown,
   self: Player,
-  register: RegisterPlayer,
+  register: (player: Player) => string | null,
   server?: string,
 ) {
   const { phase, gameData } = object(session)
@@ -178,7 +178,8 @@ export function publicTeams(
         : visible
           ? rosterIdentity(item, all, self, server)
           : null
-      const identifiable = !!identity
+      const playerKey = identity ? register(identity) : null
+      const identifiable = !!identity && !!playerKey
       const champions =
         !isDraft && identifiable
           ? selections.filter((row) => row.puuid === identity.puuid)
@@ -195,7 +196,7 @@ export function publicTeams(
           positiveId(item.championId) ??
           (champions.length === 1 ? positiveId(champions[0].championId) : null),
         name: identifiable ? displayName(item) : null,
-        playerKey: identifiable ? register(identity) : null,
+        playerKey,
       }
     }),
   )
@@ -208,11 +209,7 @@ export function publicTeams(
   } as const
 }
 
-async function ongoing(
-  read: Read,
-  selection: Selection,
-  register: RegisterPlayer,
-) {
+async function ongoing(read: Read, selection: Selection) {
   const self = profile(await read(current))
   if (!self || !matchesAccount(self, selection))
     return { state: 'changed' } as const
@@ -220,7 +217,7 @@ async function ongoing(
   const raw = session.phase === 'ChampSelect' ? await read(draft) : null
   const after = profile(await read(current))
   if (!sameProfile(self, after)) return { state: 'changed' } as const
-  return publicTeams(session, raw, self, register, selection.server)
+  return { state: 'received', session, raw, self } as const
 }
 
 function conflicts(left: Player, right: Player) {
@@ -264,6 +261,8 @@ export class PlayerDirectory {
   private readonly stop = new AbortController()
   private live = new Set<string>()
   private revision = 0
+  private liveGame = ''
+  private readonly deniedInGame = new Set<string>()
 
   readonly register: RegisterPlayer = (player) => {
     const previous = this.keys.get(player.puuid)
@@ -310,11 +309,14 @@ export class PlayerDirectory {
     this.pending.clear()
     this.cache.clear()
     this.live.clear()
+    this.deniedInGame.clear()
+    this.liveGame = ''
   }
 
   revoke(key: string, reason: AccessLoss | null = 'hidden') {
     const player = this.players.get(key)
     if (!player) return
+    if (reason && this.live.has(key)) this.deniedInGame.add(player.puuid)
     this.players.delete(key)
     this.keys.delete(player.puuid)
     this.live.delete(key)
@@ -331,13 +333,17 @@ export class PlayerDirectory {
 
   async roster(selection: LobbySelection) {
     const revision = ++this.revision
-    const result = await withLobby(
+    const response = await withLobby(
       AbortSignal.any([this.stop.signal, AbortSignal.timeout(12000)]),
-      (read) => ongoing(read, selection, this.register),
+      (read) => ongoing(read, selection),
       selection.connection,
     )
     if (revision !== this.revision || this.stop.signal.aborted)
       return { state: 'cancelled' } as const
+    const result =
+      response.state === 'received'
+        ? this.project(response, selection.server)
+        : response
     this.live = new Set(
       result.state === 'ready'
         ? result.players.flatMap((player) =>
@@ -345,6 +351,37 @@ export class PlayerDirectory {
           )
         : [],
     )
+    return result
+  }
+
+  private project(
+    data: Extract<Awaited<ReturnType<typeof ongoing>>, { state: 'received' }>,
+    server: string,
+  ) {
+    const { session, raw, self } = data
+    const next = String(
+      object(session.gameData).gameId ?? object(raw).gameId ?? '',
+    )
+    if (next && next !== this.liveGame) {
+      this.deniedInGame.clear()
+      this.live.clear()
+      this.liveGame = next
+    }
+    const result = publicTeams(
+      session,
+      raw,
+      self,
+      (player) => {
+        if (this.deniedInGame.has(player.puuid)) return null
+        const key = this.register(player)
+        return this.players.has(key) ? key : null
+      },
+      server,
+    )
+    if (result.state === 'idle') {
+      this.deniedInGame.clear()
+      this.liveGame = ''
+    }
     return result
   }
 
