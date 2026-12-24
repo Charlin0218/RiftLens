@@ -340,9 +340,16 @@ export class PlayerDirectory {
       target,
     )
       .then((result) => {
-        if (this.players.get(key) !== target || this.stop.signal.aborted)
+        // Enrichment replaces the evidence object, never the opaque key.
+        // An older positive result may be stale, but a denial still applies.
+        if (this.stop.signal.aborted || !this.players.has(key))
           return { state: 'hidden' } as const
-        if (lostAccess(result.state)) this.revoke(key, result.state)
+        if (lostAccess(result.state)) {
+          this.revoke(key, result.state)
+          return result
+        }
+        if (this.players.get(key) !== target)
+          return { state: 'hidden' } as const
         if (result.state === 'ready')
           this.cache.set(key, { result, until: Date.now() + 60000 })
         return result

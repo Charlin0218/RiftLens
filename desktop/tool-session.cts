@@ -180,12 +180,14 @@ export class ToolSession {
         batch.signal,
       )
       if (batch.signal.aborted || !this.keys().has(key)) return cancelled
-      if (this.directory.resolve(key, this.friendsAllowed) !== target)
-        return cancelled
+      const current = this.directory.resolve(key, this.friendsAllowed)
+      if (!current) return cancelled
       if (lostAccess(result.state)) {
         this.friendsAllowed.delete(key)
         this.directory.revoke(key, result.state)
+        return result
       }
+      if (current !== target) return cancelled
       if (result.state === 'limited') this.stopBatch()
       return result
     } finally {

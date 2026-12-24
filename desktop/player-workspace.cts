@@ -281,11 +281,12 @@ export class PlayerWorkspace {
       typeof gameId !== 'string'
     )
       return invalid
-    const target = this.targets.get(key)
+    const target = this.resolve(key)
     const id = key + ':' + page
     const matches = this.pages.get(id)
     const match = matches?.find((row) => row.gameId === gameId)
-    if (!target || !match || this.resolve(key) !== target) return hidden
+    if (!target || !match || this.targets.get(key)?.puuid !== target.puuid)
+      return hidden
     return this.run(async (signal) => {
       const result = await withLobby(
         signal,
@@ -302,8 +303,9 @@ export class PlayerWorkspace {
       )
       if (
         this.pages.get(id) !== matches ||
-        target !== this.targets.get(key) ||
-        this.resolve(key) !== target
+        this.targets.get(key)?.puuid !== target.puuid ||
+        this.resolve(key)?.puuid !== target.puuid ||
+        (timeline && this.resolve(key) !== target)
       )
         return { state: 'cancelled' } as const
       if (result.state === 'ready' && 'board' in result && result.board) {

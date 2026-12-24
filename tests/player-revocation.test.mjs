@@ -180,3 +180,48 @@ test('旧键被重新分配后，迟到分页拒绝不撤销新键', async () =>
   assert.ok(ctx.directory.resolve(fresh, ctx.allowed))
   assert.equal(ctx.revoked.length, 1)
 })
+
+for (const origin of ['board', 'page', 'recent']) {
+  test(origin + ' 在途拒绝不能被同键补号掩盖', async () => {
+    const ctx = await setup()
+    const gate = Promise.withResolvers()
+    const began = Promise.withResolvers()
+    ctx.state.result = () => {
+      began.resolve()
+      return gate.promise
+    }
+    const pending = ctx[origin]()
+    await began.promise
+    assert.equal(
+      ctx.directory.register({
+        puuid: ctx.friend.puuid,
+        summoner: '98765',
+        account: null,
+      }),
+      ctx.key,
+    )
+    ctx.state.result = () => ctx.games
+    assert.equal((await ctx.page()).state, 'ready')
+    assert.equal((await ctx.detail()).state, 'ready')
+    gate.reject(new LobbyError('denied'))
+    await pending
+    assert.equal((await ctx.detail()).state, 'hidden')
+    assert.equal((await ctx.board()).state, 'hidden')
+    assert.deepEqual(ctx.revoked, [{ key: ctx.key, reason: 'denied' }])
+  })
+}
+
+test('详情首次补齐同一目标的编号，不会误作撤权或使重开失效', async () => {
+  const ctx = await setup()
+  assert.equal((await ctx.page()).state, 'ready')
+  const item = ctx.games.games.games[0].participantIdentities.find(
+    (entry) => entry.player.puuid === ctx.friend.puuid,
+  )
+  item.player.summonerId = 98765
+  assert.equal((await ctx.detail()).state, 'ready')
+  assert.equal(ctx.directory.resolve(ctx.key, ctx.allowed).summoner, '98765')
+  assert.equal((await ctx.detail()).state, 'ready')
+  item.player.summonerId = 61
+  assert.notEqual((await ctx.detail()).state, 'ready')
+  assert.equal((await ctx.detail()).state, 'hidden')
+})
