@@ -171,7 +171,7 @@ export function MatchRow({
         onClick={(event) => onToggle(event.currentTarget)}
       >
         <span className="match-result">
-          <b>{mode(match)}</b>
+          <b title={mode(match)}>{mode(match)}</b>
           <strong>{outcome}</strong>
           <small>{date(match)}</small>
           <small>{duration(match)}</small>
