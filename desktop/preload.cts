@@ -8,6 +8,8 @@ function exposeReview() {
     timeline: (gameId: string) => ipcRenderer.invoke('lobby:timeline', gameId),
     championInfo: (account: string, championId: number) =>
       ipcRenderer.invoke('tools:champion', [account, championId]),
+    rewardChoices: (account: string) =>
+      ipcRenderer.invoke('tools:rewards', account),
     inventory: (account: string) =>
       ipcRenderer.invoke('tools:inventory', account),
     backgrounds: (account: string) =>

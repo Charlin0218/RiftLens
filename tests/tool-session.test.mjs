@@ -37,6 +37,8 @@ function setup() {
           if (path.endsWith('current-summoner')) return state.owner
           if (path === '/lol-game-data/assets/v1/champions/103.json')
             return state.champion()
+          if (path.endsWith('/grants?status=PENDING_SELECTION')) return []
+          if (path.endsWith('/missions')) return []
           if (path.endsWith('/friends'))
             return state.people.map((name) => ({
               puuid: name + '-puuid',
@@ -231,5 +233,19 @@ test('英雄图鉴校验编号和账号，关闭连接后丢弃旧请求', async
   service.close()
   hold.resolve({ id: 103, name: '过期数据' })
   assert.equal((await pending).state, 'cancelled')
+  assert.deepEqual(writes, [])
+})
+
+test('奖励明细只能用当前连接查询且不执行领取', async () => {
+  const { id, service, calls, writes } = setup()
+  assert.equal((await service.rewardChoices('other')).state, 'offline')
+  assert.deepEqual(calls, [])
+  assert.deepEqual(await service.rewardChoices(id), {
+    state: 'ready',
+    groups: [],
+  })
+  assert.equal((await service.act(id, 'claim', 1)).state, 'invalid')
+  service.close()
+  assert.equal((await service.rewardChoices(id)).state, 'offline')
   assert.deepEqual(writes, [])
 })

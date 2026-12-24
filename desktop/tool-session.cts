@@ -4,6 +4,7 @@ import { sameMatch } from './history.cjs'
 import { withLobby, type LobbySelection, type Read } from './lobby.cjs'
 import type { LobbySession } from './lobby-provider.cjs'
 import { lostAccess, type PlayerDirectory } from './players.cjs'
+import { RewardSession } from './reward-tools.cjs'
 import { runToolAction, type ConfirmTool } from './tool-actions.cjs'
 import {
   loadBackgrounds,
@@ -29,6 +30,7 @@ const limited = { state: 'limited' } as const
 // Lives only for one connected source. A refresh may replace match objects
 // without changing their identity. A changed connection invalidates every call.
 export class ToolSession {
+  private readonly rewards = new RewardSession()
   private readonly closeSignal = new AbortController()
   private pending = 0
   private isWriting = false
@@ -46,6 +48,7 @@ export class ToolSession {
   ) {}
   close() {
     this.closeSignal.abort()
+    this.rewards.clear()
     this.stopBatch()
     this.friendsAllowed.clear()
   }
@@ -125,6 +128,11 @@ export class ToolSession {
       return Promise.resolve(invalid)
     return this.query(account, ({ read, selection }) =>
       loadChampionInfo(read, selection, championId),
+    )
+  }
+  rewardChoices(account: unknown) {
+    return this.query(account, ({ read, selection }) =>
+      this.rewards.load(read, selection),
     )
   }
   inventory(account: unknown) {

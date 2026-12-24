@@ -27,6 +27,7 @@ export type ToolBridge = {
     account: string,
     championId: number,
   ) => ReturnType<ToolSession['championInfo']>
+  rewardChoices: (account: string) => ReturnType<ToolSession['rewardChoices']>
   inventory: (account: string) => ReturnType<ToolSession['inventory']>
   backgrounds: (account: string) => ReturnType<ToolSession['backgrounds']>
   friends: (account: string) => ReturnType<ToolSession['friends']>
