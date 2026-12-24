@@ -478,3 +478,49 @@ test('仅自动接受开启时订阅阶段，断开事件流后不再执行', as
   assert.equal(writes, 2)
   stop()
 })
+
+test('阶段事件先于轮询取消，提示结束；首次查本人时再次匹配，从新轮开始计时', async () => {
+  let time = 0
+  let round = 0
+  const cycle = actionCycle(
+    selection,
+    plan,
+    () => time,
+    () => round,
+  )
+  const data = { [current]: user, [phase]: 'ReadyCheck', [ready]: pending }
+  const accepted = []
+  const tick = () =>
+    cycle(
+      async (path) => data[path],
+      async () => accepted.push(time),
+    )
+  await tick()
+  time = 1500
+  round++
+  data[phase] = 'Matchmaking'
+  assert.match((await tick()).notice.message, /已取消/)
+  time = 2000
+  data[phase] = 'ReadyCheck'
+  await tick()
+  time = 3900
+  let once = false
+  const update = await cycle(
+    async (path) => {
+      if (path === current && !once) {
+        once = true
+        round++
+      }
+      return data[path]
+    },
+    async () => assert.fail('不能沿用上轮'),
+  )
+  assert.match(update.notice.message, /2 秒/)
+  time = 5899
+  await tick()
+  assert.deepEqual(accepted, [])
+  time = 5900
+  await tick()
+  await tick()
+  assert.deepEqual(accepted, [5900])
+})

@@ -161,8 +161,8 @@ function mergeSummary(previous: StoredMatch | undefined, current: StoredMatch) {
     loadout.items = loadout.items.map((item, index) => item ?? old.items[index])
     loadout.keystoneId ??= old.keystoneId
     loadout.secondaryStyleId ??= old.secondaryStyleId
-    loadout.spell1Id ??= old.spell1Id
-    loadout.spell2Id ??= old.spell2Id
+    if (old.spell1Id !== loadout.spell2Id) loadout.spell1Id ??= old.spell1Id
+    if (old.spell2Id !== loadout.spell1Id) loadout.spell2Id ??= old.spell2Id
   }
   return current
 }

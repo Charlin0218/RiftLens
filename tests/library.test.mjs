@@ -161,3 +161,25 @@ test('同局摘要不会清空已保存的详情，保留真实零值，账号�
     library.close()
   }
 })
+
+test('稀疏技能槽发生互换时不拼出相同的两个技能', () => {
+  const library = new MatchLibrary(':memory:')
+  const record = (spell1Id, spell2Id) => ({
+    ...sample,
+    loadout: {
+      items: Array(7).fill(null),
+      keystoneId: null,
+      secondaryStyleId: null,
+      spell1Id,
+      spell2Id,
+    },
+  })
+  try {
+    for (const swapped of [record(14, null), record(null, 4)]) {
+      library.save(first, [record(4, 14), swapped])
+      assert.deepEqual(library.load(first)[0], swapped)
+    }
+  } finally {
+    library.close()
+  }
+})

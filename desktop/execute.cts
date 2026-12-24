@@ -174,12 +174,6 @@ export function actionCycle(
   }
   return async (read: Read, submit: Submit) => {
     // Phase transitions can fall entirely between two HTTP snapshots.
-    const observed = currentRound()
-    if (observed !== round) {
-      round = observed
-      sent.delete('accept')
-      acceptAt = undefined
-    }
     const self = profile(await read(current))
     if (
       !self ||
@@ -190,6 +184,12 @@ export function actionCycle(
     const phase = await read(phasePath)
     if (typeof phase !== 'string' || !phase) return { state: 'format' } as const
     const waiting = acceptAt !== undefined || end !== undefined
+    const observed = currentRound()
+    if (observed !== round) {
+      round = observed
+      sent.delete('accept')
+      acceptAt = undefined
+    }
     if (phase !== 'ReadyCheck') acceptAt = undefined
     if (phase === 'Matchmaking' || phase === 'Lobby' || phase === 'ChampSelect')
       sent.delete('accept')
