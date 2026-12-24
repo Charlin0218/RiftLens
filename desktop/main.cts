@@ -41,7 +41,11 @@ function registerSources(
   const boards = new Map<string, { board: Board; until: number }>()
   function remember(gameId: string, board: Board) {
     boards.set(gameId, { board, until: Date.now() + 600000 })
-    tags?.record(board)
+    try {
+      tags?.record(board)
+    } catch (error) {
+      log.failure('tags', 'record-failed', error)
+    }
   }
   const timelines = new TimelineStore()
   function createDirectory() {

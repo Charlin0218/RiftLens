@@ -34,6 +34,7 @@ const labels = {
   library: '本地档案',
   ai: 'AI 复盘',
   export: '导出日志',
+  tags: '玩家标记',
 } as const
 type Stage = keyof typeof labels
 const states = {
