@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 
+import { useBlockedPlayers } from './PlayerAccess.tsx'
 import { heroes } from './champions.ts'
 import { Portrait } from './MatchIcons.tsx'
 import { Kda } from './MatchNumbers.tsx'
@@ -79,7 +80,15 @@ export function FriendTools({
       )
   }
   useEffect(() => stop, [account, bridge])
-  const rows = result?.state === 'ready' ? result.friends : []
+  const blocked = useBlockedPlayers()
+  const rows =
+    result?.state === 'ready'
+      ? result.friends.map((row) =>
+          row.playerKey && blocked.has(row.playerKey)
+            ? { name: null, group: null, playerKey: null, availability: null }
+            : row,
+        )
+      : []
   const visible = rows.filter(
     (row) =>
       (!group || row.group === group) &&

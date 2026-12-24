@@ -63,7 +63,11 @@ async function mockPlayers(app) {
           await release
           return data.late
         }
-        if (target === 'test-ally-6') return data.opponent
+        if (
+          target === 'test-ally-6' &&
+          targets.filter((key) => key === target).length === 1
+        )
+          return data.opponent
         if (target === 'test-ally-1') return data.ally
         throw Object.assign(new Error('denied'), { statusCode: 403 })
       }
@@ -200,6 +204,26 @@ export async function verifyPlayers(page, app) {
     ({ app }) => new Promise((resolve) => app.emit('test:targets', resolve)),
   )
   assert.deepEqual(queries, ['test-ally-6', 'test-ally-1', 'test-ally-7'])
+  await page.getByLabel('仅看同模式').uncheck()
+  await page.locator('.side-other .live-last').click()
+  await dialog.locator('.record-body').waitFor()
+  const reply = await page.evaluate(async () => {
+    const session = await window.riftlens.ongoing()
+    return window.riftlens.playerPage(
+      session.players.find((member) => member.name === '对手').playerKey,
+      0,
+    )
+  })
+  assert.equal(reply.state, 'denied')
+  await dialog.getByText('战绩未公开或暂无权限').waitFor()
+  assert.equal(await record.count(), 0)
+  assert.equal(await page.locator('.side-other .live-last').count(), 0)
+  assert.equal(await page.locator('.side-own .live-last').count(), 2)
+  await close()
+  await page.locator('.side-other button.live-player').click()
+  await dialog.getByText('战绩未公开或暂无权限').waitFor()
+  assert.equal(await record.count(), 0)
+  await close()
   await click('战绩中心')
   await player('.match-roster', 8).click()
   await dialog.getByText('正在读取战绩…').waitFor()

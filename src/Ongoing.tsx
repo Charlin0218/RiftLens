@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useState } from 'react'
 
 import type { PlayerDirectory } from '../desktop/players.cts'
+import { useBlockedPlayers } from './PlayerAccess.tsx'
 import { summarize } from './analytics.ts'
 import { heroes } from './champions.ts'
 import { demoBoard } from './demoBoard.ts'
@@ -133,7 +134,14 @@ function useRecords(game: Game, { isDemo, own, onChanged }: Props) {
       disposed = true
     }
   }, [keys, attempt, isDemo, game.gameId])
-  return { records, retry: () => retry((value) => value + 1) }
+  const blocked = useBlockedPlayers()
+  const visible = { ...records }
+  for (const member of game.players) {
+    const key = member.playerKey
+    const reason = key && blocked.get(key)
+    if (key && reason) visible[key] = { state: reason }
+  }
+  return { records: visible, retry: () => retry((value) => value + 1) }
 }
 
 function PlayerCard({

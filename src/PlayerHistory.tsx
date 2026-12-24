@@ -7,6 +7,7 @@ import {
   type ReactNode,
 } from 'react'
 
+import { useBlockedPlayers } from './PlayerAccess.tsx'
 import { summarize } from './analytics.ts'
 import { heroes } from './champions.ts'
 import { Items, Portrait, Spells } from './MatchIcons.tsx'
@@ -197,16 +198,20 @@ function HistoryDialog({
   const [filter, setFilter] = useState(
     player.queueId == null ? '' : String(player.queueId),
   )
-  const result: Recent = player.isSelf
-    ? { state: 'ready', matches: own, name: player.name }
-    : remote
+  const blocked = useBlockedPlayers().get(player.playerKey ?? '')
+  const result: Recent = blocked
+    ? { state: blocked }
+    : player.isSelf
+      ? { state: 'ready', matches: own, name: player.name }
+      : remote
   useEffect(() => {
     const element = dialog.current!
     element.showModal()
     return () => element.close()
   }, [])
   useEffect(() => {
-    if (player.isSelf || (recent?.state === 'ready' && !attempt)) return
+    if (blocked || player.isSelf || (recent?.state === 'ready' && !attempt))
+      return
     let stale = false
     setResult({ state: 'loading' })
     void loadPlayer(player, isDemo, own).then((value) => {
@@ -217,7 +222,7 @@ function HistoryDialog({
     return () => {
       stale = true
     }
-  }, [selection, attempt])
+  }, [selection, attempt, blocked])
   const matches = result.state === 'ready' ? result.matches : []
   const modes = new Map(
     matches.map((match) => [String(match.queueId ?? 'unknown'), mode(match)]),
