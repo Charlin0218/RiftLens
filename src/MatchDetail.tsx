@@ -1,5 +1,8 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 
+import { MetricBars, MetricTable } from './Comparison.tsx'
+import { RuneComparison } from './PlayerPair.tsx'
+import { TimelinePanels } from './TimelinePanels.tsx'
 import type { AwardAnimation } from './MatchIcons.tsx'
 import { Report, type PlanProps } from './Report.tsx'
 import type { Match } from './review.ts'
@@ -7,7 +10,16 @@ import type { BoardSummary } from './teamStats.ts'
 import { Teams, type TeamSource } from './Teams.tsx'
 import './match-detail.css'
 
-const tabs = { scoreboard: '计分板', review: '个人复盘' }
+const tabs = {
+  scoreboard: '计分板',
+  charts: '图表',
+  stats: '详尽表格',
+  runes: '符文',
+  builds: '构建',
+  events: '事件',
+  timeline: '时间线',
+  review: '个人复盘',
+}
 export type DetailTab = keyof typeof tabs
 
 type DetailProps = PlanProps & {
@@ -45,10 +57,15 @@ export function MatchDetail({
     }
   }, [modelRequest])
 
+  const order: DetailTab[] =
+    source.kind === 'offline'
+      ? ['scoreboard', 'review']
+      : (Object.keys(tabs) as DetailTab[])
   function switchTab(event: KeyboardEvent<HTMLDivElement>) {
+    const index = order.indexOf(tab)
     const keys: Record<string, DetailTab> = {
-      ArrowRight: tab === 'review' ? 'scoreboard' : 'review',
-      ArrowLeft: tab === 'review' ? 'scoreboard' : 'review',
+      ArrowRight: order[(index + 1) % order.length],
+      ArrowLeft: order[(index - 1 + order.length) % order.length],
       Home: 'scoreboard',
       End: 'review',
     }
@@ -70,7 +87,7 @@ export function MatchDetail({
           aria-label="对局详情"
           onKeyDown={switchTab}
         >
-          {(['scoreboard', 'review'] as const).map((key) => (
+          {order.map((key) => (
             <button
               key={key}
               id={'tab-' + key}
@@ -107,6 +124,28 @@ export function MatchDetail({
           <Teams source={source} summary={board} award={award} />
         )}
       </div>
+      {tab !== 'review' && tab !== 'scoreboard' && (
+        <div id={'panel-' + tab} role="tabpanel" aria-labelledby={'tab-' + tab}>
+          {!board ? (
+            <Teams source={source} summary={board} award={award} />
+          ) : tab === 'charts' ? (
+            <MetricBars board={board} seconds={match.durationSec} />
+          ) : tab === 'stats' ? (
+            <MetricTable board={board} />
+          ) : tab === 'runes' ? (
+            <RuneComparison board={board} />
+          ) : (
+            <TimelinePanels
+              key={match.gameId}
+              game={match}
+              isDemo={source.kind === 'demo'}
+              board={board}
+              tab={tab}
+              change={setTab}
+            />
+          )}
+        </div>
+      )}
       <div
         ref={reviewPanel}
         id="panel-review"

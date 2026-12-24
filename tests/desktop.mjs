@@ -13,6 +13,7 @@ import { verifyConnections } from './connections.mjs'
 import { checkDiagnostics } from './diagnostics.mjs'
 import { checkFolder } from './folder.mjs'
 import { verifyLongList, verifyMatchCenter } from './match-center.mjs'
+import { verifyPanels } from './panels.mjs'
 import { verifyPlayers } from './players.mjs'
 import { verifyRosters } from './rosters.mjs'
 
@@ -170,6 +171,7 @@ async function verifyDesktop() {
     await withWindow(directory, verifyLongList)
     await withWindow(directory, verifyRosters)
     await withWindow(directory, verifyPlayers)
+    await withWindow(directory, verifyPanels)
     await withWindow(directory, checkAutomation)
     await withWindow(directory, checkActions)
     await withWindow(directory, checkFolder)

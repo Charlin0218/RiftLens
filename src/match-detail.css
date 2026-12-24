@@ -14,9 +14,14 @@
 }
 .match-detail-tabs {
   display: flex;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  white-space: nowrap;
 }
 .match-detail-tabs button {
-  padding: 11px 15px;
+  padding: 11px 13px;
+  font-size: 13px;
   border: 0;
   border-bottom: 2px solid transparent;
   color: #b7cad9;
@@ -87,6 +92,17 @@
 }
 .personal-review input {
   min-width: 0;
+}
+@container results (max-width:870px) {
+  .match-detail-tabs button {
+    padding-inline: 10px;
+  }
+  .match-detail-bar > small {
+    display: none;
+  }
+  .match-detail-ai {
+    margin-left: auto;
+  }
 }
 @container results (max-width:600px) {
   .match-detail-bar > small {

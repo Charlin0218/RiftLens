@@ -67,6 +67,10 @@ async function checkKeys(page, row) {
   await row.press('Enter')
   await checkAnimation(page, true)
   await boardTab.press('ArrowRight')
+  const charts = page.getByRole('tab', { name: '图表', exact: true })
+  assert.equal(await charts.getAttribute('aria-selected'), 'true')
+  assert.ok(await charts.evaluate((el) => el === document.activeElement))
+  await charts.press('End')
   assert.equal(await reviewTab.getAttribute('aria-selected'), 'true')
   assert.ok(await reviewTab.evaluate((el) => document.activeElement === el))
   await reviewTab.press('Escape')
@@ -75,6 +79,13 @@ async function checkKeys(page, row) {
   await row.press('Space')
   assert.equal(await reviewTab.getAttribute('aria-selected'), 'true')
   await reviewTab.press('ArrowLeft')
+  assert.equal(
+    await page
+      .getByRole('tab', { name: '时间线', exact: true })
+      .getAttribute('aria-selected'),
+    'true',
+  )
+  await page.keyboard.press('Home')
   await checkAnimation(page, false)
   await page.locator('.match-detail-ai').click()
   assert.ok(await page.locator('.model').evaluate((el) => el.open))
