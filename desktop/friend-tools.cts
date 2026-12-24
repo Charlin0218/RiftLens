@@ -1,4 +1,4 @@
-import { matchesAccount, profile, publicPlayer, type RegisterPlayer, type Selection } from './history.cjs'
+import { matchIdentity, matchesAccount, profile, publicPlayer, type RegisterPlayer, type Selection } from './history.cjs'
 import { sameProfile, type Read } from './lobby.cjs'
 import { LobbyError } from './lobby-provider.cjs'
 import type { PlayerDirectory } from './players.cjs'
@@ -218,7 +218,7 @@ function lastGameFrom(raw: unknown, target: Player, self: Player, server: string
   if (selected.length !== 1 || selected[0].participantId !== slot) return { state: 'invalid' }
   const participant = selected[0]
   const stats = row(participant.stats)
-  const verified = verifyOwner([game, match, row(match.player), participant, row(participant.player), stats],
+  const verified = verifyOwner([game, match, matchIdentity(row(match.player), owner), participant, row(participant.player), stats],
     owner, self, server)
   if ('state' in verified) return verified
   if ((stats.participantId !== undefined && stats.participantId !== slot) ||

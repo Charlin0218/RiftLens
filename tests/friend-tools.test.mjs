@@ -95,6 +95,21 @@ test('昵称、分组和状态严格过滤，缺失时不推断在线状态', as
   }
 })
 
+test('国服好友历史忽略双零账号占位，召唤师号或实际账号冲突仍拒绝', async () => {
+  for (const [fields, expected] of [
+    [{ accountId: 0, currentAccountId: 0 }, 'ready'],
+    [{ accountId: 0, currentAccountId: 0, summonerId: 66 }, 'hidden'],
+    [{ accountId: 0, currentAccountId: 0, puuid: 'other' }, 'hidden'],
+    [{ accountId: 0, currentAccountId: 0, currentPlatformId: 'NA1' }, 'region'],
+    [{ accountId: 66, currentAccountId: 66 }, 'hidden'],
+  ]) {
+    const record = match()
+    Object.assign(record.participantIdentities[0].player, fields)
+    const result = await client(page(record)).last()
+    assert.equal(result.state, expected)
+  }
+})
+
 test('仅手动查询目录中选中的目标，按唯一参与者编号对应乱序战绩，保留零和负场', async () => {
   const directory = new PlayerDirectory()
   const { friends } = await client([friend]).friends(directory.register)

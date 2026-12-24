@@ -1,4 +1,4 @@
-import { historyFor, matchesAccount, profile, sameMatch, type Selection } from './history.cjs'
+import { historyFor, matchIdentity, matchesAccount, profile, sameMatch, type Selection } from './history.cjs'
 import { sameProfile, type Read } from './lobby.cjs'
 import { LobbyError } from './lobby-provider.cjs'
 
@@ -171,7 +171,7 @@ function verifyGame(game: Row, self: Player, match: Selection['match'], server: 
   if (owners.length !== 1 || owner.puuid !== self.puuid || !Array.isArray(game.participants))
     return { state: 'invalid' }
   const participant = game.participants.map(row).find(entry => entry.participantId === owners[0].participantId)
-  return conflict(owner, self, server) ?? conflict(row(participant), self, server)
+  return conflict(matchIdentity(owner, self), self, server) ?? conflict(row(participant), self, server)
 }
 
 // LCU documents version fields only as strings. Compare canonical dotted

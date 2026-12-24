@@ -41,6 +41,20 @@ export function profile(value: unknown) {
 type Self = NonNullable<ReturnType<typeof profile>>
 export type RegisterPlayer = (player: Self) => string
 
+// HN10 publishes both account numbers as zero on match participants.
+// This exception applies only to the exact participant with a verified summoner ID.
+export function matchIdentity(source: Row, target: Self): Row {
+  if (
+    source.accountId === 0 &&
+    source.currentAccountId === 0 &&
+    source.puuid === target.puuid &&
+    target.summoner !== null &&
+    id(source.summonerId) === target.summoner
+  )
+    return { ...source, accountId: undefined, currentAccountId: undefined }
+  return source
+}
+
 function isHidden(player: Row) {
   return Boolean(
     (player.nameVisibilityType != null &&

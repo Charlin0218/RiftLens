@@ -79,6 +79,23 @@ test('版本不兼容、缺失、关闭或不确定的配置均禁用操作，�
     { ...ready, gameVersion: null, status: 'watch' })
 })
 
+test('国服战绩双零账号在本人标识和召唤师号均匹配时不阻断录像', async () => {
+  for (const [fields, expected] of [
+    [{ accountId: 0, currentAccountId: 0 }, 'ready'],
+    [{ accountId: 0, currentAccountId: 0, summonerId: 777 }, 'invalid'],
+    [{ accountId: 0, currentAccountId: 0, puuid: 'other' }, 'invalid'],
+    [{ accountId: 0, currentAccountId: 0, currentPlatformId: 'NA1' }, 'region'],
+    [{ accountId: 30, currentAccountId: 30 }, 'invalid'],
+  ]) {
+    const sourceGame = game()
+    Object.assign(sourceGame.participantIdentities[0].player, fields)
+    const source = fixture({ [detail]: { ...sourceGame, gameVersion } })
+    const result = await source.load(loadReplay)
+    assert.equal(result.state, expected)
+    assert.equal(source.calls.filter(path => path === metadata).length, expected === 'ready' ? 1 : 0)
+  }
+})
+
 test('错局、身份冲突、缺失元数据和非法路径都不触发后续查询', async () => {
   const other = game()
   other.participantIdentities[0].player.accountId++
