@@ -8,6 +8,7 @@ import { Automation } from './Automation.tsx'
 import { useAutomation, type FlowBridge } from './useAutomation.ts'
 import { Toolkit } from './Toolkit.tsx'
 import { Navigation } from './Navigation.tsx'
+import { SettingsPage } from './SettingsPage.tsx'
 import { Ongoing } from './Ongoing.tsx'
 import { usePanel } from './usePanel.ts'
 import type { Target } from './playerHistory.ts'
@@ -455,6 +456,14 @@ function App() {
           changed={sync.changed}
           demoMode={source.kind === '演示数据'}
           own={games.map((game) => game.match)}
+        />
+      ) : page === '设置' ? (
+        <SettingsPage
+          key={sessionKey}
+          account={sync.link?.id}
+          bridge={bridge}
+          automation={automation}
+          open={changePage}
         />
       ) : page === '数据总览' ? (
         <Overview

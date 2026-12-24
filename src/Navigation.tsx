@@ -11,6 +11,7 @@ const pages = {
   连接与同步:
     'M4 10a8 8 0 0 1 14-4l2 3m0-5v5h-5m5 5a8 8 0 0 1-14 4l-2-3m0 5v-5h5',
   本地档案: 'M3 4h18v5H3zM5 9v11h14V9m-10 4h6',
+  设置: 'M4 6h8m4 0h4M4 12h2m4 0h10M4 18h9m4 0h3M12 4h4v4h-4zM6 10h4v4H6zM13 16h4v4h-4z',
 }
 export function Navigation({
   current,

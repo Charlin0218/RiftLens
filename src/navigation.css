@@ -9,6 +9,8 @@ nav.rail {
   gap: 5px;
   width: var(--rail);
   height: 100vh;
+  overflow-y: auto;
+  scrollbar-width: thin;
   position: fixed;
   inset: 0 auto auto 0;
   z-index: 3;
