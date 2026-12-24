@@ -1,0 +1,227 @@
+import { loadFriends, loadFriendLastGame } from './friend-tools.cjs'
+import { sameMatch } from './history.cjs'
+import { withLobby, type LobbySelection, type Read } from './lobby.cjs'
+import type { LobbySession } from './lobby-provider.cjs'
+import type { PlayerDirectory } from './players.cjs'
+import { runToolAction, type ConfirmTool } from './tool-actions.cjs'
+import {
+  loadBackgrounds,
+  loadInventory,
+  loadReplay,
+  currentBackground,
+} from './toolkit.cjs'
+
+type Current = (game?: string) => LobbySelection | undefined
+type Context = {
+  read: Read
+  session: LobbySession
+  selection: LobbySelection
+  isActive: () => boolean
+}
+const cancelled = { state: 'cancelled' } as const
+const invalid = { state: 'invalid' } as const
+const offline = { state: 'offline' } as const
+const limited = { state: 'limited' } as const
+
+// Lives only for one connected source. A refresh may replace match objects
+// without changing their identity. A changed connection invalidates every call.
+export class ToolSession {
+  private readonly closeSignal = new AbortController()
+  private pending = 0
+  private isWriting = false
+  private batch = new AbortController()
+  private revision = 0
+  private friendUntil = 0
+  private readonly friendsAllowed = new Set<string>()
+  private readonly pendingFriends = new Set<string>()
+
+  constructor(
+    private readonly directory: PlayerDirectory,
+    private readonly current: Current,
+    private readonly confirm: ConfirmTool,
+    private readonly onChange: () => void,
+  ) {}
+  close() {
+    this.closeSignal.abort()
+    this.stopBatch()
+    this.friendsAllowed.clear()
+  }
+  keys() {
+    if (Date.now() >= this.friendUntil) this.friendsAllowed.clear()
+    return new Set(this.friendsAllowed)
+  }
+  stopBatch() {
+    this.batch.abort()
+    this.batch = new AbortController()
+    this.pendingFriends.clear()
+  }
+
+  private async query<T extends { state: string }>(
+    account: unknown,
+    load: (context: Context) => Promise<T>,
+    game?: string,
+    batch?: AbortSignal,
+    isAction = false,
+  ) {
+    const selection = this.current(game)
+    if (
+      this.closeSignal.signal.aborted ||
+      !selection ||
+      selection.id !== account
+    )
+      return offline
+    if (this.pending >= 4) return limited
+    const signal = AbortSignal.any([
+      this.closeSignal.signal,
+      AbortSignal.timeout(isAction ? 90000 : 25000),
+      ...(batch ? [batch] : []),
+    ])
+    const isActive = () => {
+      const now = this.current(game)
+      return (
+        !signal.aborted &&
+        !!now &&
+        selection.id === now.id &&
+        selection.server === now.server &&
+        now.connection === selection.connection &&
+        (!game || sameMatch(selection.match, now.match))
+      )
+    }
+    this.pending++
+    try {
+      const result = await withLobby(
+        signal,
+        async (read, _submit, session) =>
+          load({ read, session, selection, isActive }),
+        selection.connection,
+      )
+      if (this.closeSignal.signal.aborted || batch?.aborted) return cancelled
+      if (signal.aborted)
+        return { state: isAction ? 'unverified' : 'timeout' } as const
+      if (!isActive()) return cancelled
+      if (result.state === 'changed' || result.state === 'login')
+        this.onChange()
+      return result
+    } finally {
+      this.pending--
+    }
+  }
+  inventory(account: unknown) {
+    return this.query(account, ({ read, selection }) =>
+      loadInventory(read, selection),
+    )
+  }
+  backgrounds(account: unknown) {
+    return this.query(account, async ({ read, selection }) => {
+      const result = await loadBackgrounds(read, selection)
+      if (result.state !== 'ready') return result
+      const profile = await currentBackground(read, selection)
+      if (profile.state === 'changed' || profile.state === 'region')
+        return profile
+      return {
+        ...result,
+        current: profile.state === 'ready' ? profile.skinId : null,
+      }
+    })
+  }
+  replay(account: unknown, game: unknown) {
+    if (typeof game !== 'string' || !/^\d{1,20}$/.test(game))
+      return Promise.resolve(invalid)
+    return this.query(
+      account,
+      ({ read, selection }) => loadReplay(read, selection),
+      game,
+    )
+  }
+  async friends(account: unknown) {
+    if (this.current()?.id !== account) return offline
+    this.stopBatch()
+    this.friendsAllowed.clear()
+    const revision = ++this.revision
+    const result = await this.query(
+      account,
+      ({ read, selection, isActive }) =>
+        loadFriends(read, selection, (player) =>
+          isActive() && revision === this.revision
+            ? this.directory.register(player)
+            : '',
+        ),
+      undefined,
+      this.batch.signal,
+    )
+    if (this.revision !== revision) return cancelled
+    if (result.state === 'ready') {
+      this.friendUntil = Date.now() + 600000
+      for (const friend of result.friends)
+        if (friend.playerKey) this.friendsAllowed.add(friend.playerKey)
+    }
+    return result
+  }
+  async lastGame(account: unknown, key: unknown) {
+    if (typeof key !== 'string' || !this.keys().has(key)) return invalid
+    const target = this.directory.resolve(key, this.friendsAllowed)
+    if (!target) return invalid
+    if (this.pendingFriends.size >= 2 || this.pendingFriends.has(key))
+      return limited
+    this.pendingFriends.add(key)
+    const batch = this.batch
+    try {
+      const result = await this.query(
+        account,
+        ({ read, selection }) => loadFriendLastGame(read, selection, target),
+        undefined,
+        batch.signal,
+      )
+      if (batch.signal.aborted || !this.keys().has(key)) return cancelled
+      if (result.state === 'denied' || result.state === 'hidden')
+        this.friendsAllowed.delete(key)
+      if (result.state === 'limited') this.stopBatch()
+      return result
+    } finally {
+      if (this.batch === batch) this.pendingFriends.delete(key)
+    }
+  }
+  async act(account: unknown, action: unknown, target: unknown) {
+    if (
+      action !== 'prepare' &&
+      action !== 'download' &&
+      action !== 'watch' &&
+      action !== 'background'
+    )
+      return invalid
+    if (
+      action !== 'background' &&
+      (typeof target !== 'string' || !/^\d{1,20}$/.test(target))
+    )
+      return invalid
+    if (
+      action === 'background' &&
+      (typeof target !== 'number' ||
+        !Number.isSafeInteger(target) ||
+        target <= 0)
+    )
+      return invalid
+    if (this.isWriting) return { state: 'busy' } as const
+    this.isWriting = true
+    try {
+      return await this.query(
+        account,
+        ({ read, session, selection, isActive }) =>
+          runToolAction(
+            read,
+            session.write?.bind(session),
+            selection,
+            action,
+            target,
+            isActive,
+            this.confirm,
+          ),
+        typeof target === 'string' ? target : undefined,
+        undefined,
+        true,
+      )
+    } finally {
+      this.isWriting = false
+    }
+  }
+}
