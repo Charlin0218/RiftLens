@@ -196,6 +196,7 @@ function inspectLobby(raw: unknown, plan: Plan, self: Self) {
 }
 
 type Room = ReturnType<typeof inspectLobby>['room']
+type Search = z.infer<typeof searchSchema>
 type Run = {
   plan: Plan
   self?: Self
@@ -204,8 +205,7 @@ type Run = {
   room?: Room
   countdown?: { target: unknown; due: number }
   startedAt?: number
-  elapsed?: number
-  penalty?: number
+  search?: { observedAt: number; elapsed: number; penalty: number; version: Search['version'] }
 }
 type Candidate =
   | { kind: 'reconnect'; target: ReturnType<typeof reconnectTarget> }
@@ -219,28 +219,29 @@ function countdown(run: Run, candidate: Candidate, now: number, delay: number): 
   return candidate
 }
 
-function timeoutAction(
-  run: Run,
-  search: z.infer<typeof searchSchema>,
-  target: unknown,
-  now: number,
-): Candidate | QueueResult {
+// 同房重排后计时也可能比上一次大。对照开排时刻和相邻观测，只容许不足一秒的取整偏差。
+const clockToleranceMs = 1000
+function timeoutAction(run: Run, search: Search, target: unknown, now: number): Candidate | QueueResult {
   const { plan, startedAt } = run
   const elapsed = search.timeInQueue
   requireState(startedAt !== undefined && elapsed !== undefined && run.room)
   requireState(search.isCurrentlyInQueue && search.searchState === 'Searching' &&
     search.lobbyId === run.room.party && search.queueId === plan.queueId)
-  // 既不能接管此前的搜索，也不能沿用手动取消再排后的计时。
-  const age = (now - startedAt) / 1000
-  requireState(elapsed >= (run.elapsed ?? 0) && elapsed <= age + 1)
+  const ageMs = now - startedAt
+  requireState(ageMs >= 0 && Math.abs(ageMs - elapsed * 1000) < clockToleranceMs)
   const penalty = search.lowPriorityData?.penaltyTime ?? 0
-  run.penalty ??= penalty
-  requireState(penalty === run.penalty)
-  run.elapsed = elapsed
+  const previous = run.search
+  if (previous) {
+    const interval = now - previous.observedAt
+    const progress = (elapsed - previous.elapsed) * 1000
+    requireState(interval >= 0 && progress >= 0 && Math.abs(interval - progress) < clockToleranceMs)
+    requireState(search.version === previous.version && penalty === previous.penalty)
+  }
+  run.search = { observedAt: now, elapsed, penalty, version: search.version }
   const threshold = plan.requeue === 'fixed-duration' ? plan.timeoutSeconds : search.estimatedQueueTime
   if (!threshold || search.lowPriorityData?.penaltyTimeRemaining || search.errors.length)
     return result('searching')
-  const remaining = threshold + penalty - Math.min(age, elapsed)
+  const remaining = threshold + penalty - Math.min(ageMs / 1000, elapsed)
   if (remaining > 0)
     return result('searching', null, Math.min(plan.expiresAt, now + Math.ceil(remaining * 1000)))
   return { kind: 'cancelMatchmaking', target: { target, threshold } }
@@ -313,9 +314,14 @@ export class QueueFlow {
 
   /** 配置变更会废弃旧轮次。重新启用须使用更高版本，不能用旧计划恢复。 */
   configure(input: QueuePlan, party?: string): boolean {
-    this.disarm('invalid')
+    // 旧确认可能晚于新授权返回，拒绝它时必须保留当前倒计时和在途核验。
     const plan = planSchema.safeParse(input).data
-    if (!plan || plan.version <= this.version) return false
+    const incoming = plan?.version ?? positive.safeParse(input?.version).data
+    if (incoming !== undefined && incoming <= this.version) return false
+    if (!plan) {
+      this.disarm('invalid')
+      return false
+    }
     this.version = plan.version
     const now = this.now()
     if (!Number.isFinite(now) || now >= plan.expiresAt) {
@@ -423,6 +429,11 @@ export class QueueFlow {
       requireState(await guarded(phasePath) === phase)
       await account()
       const sentAt = check()
+      if (first.kind === 'cancelMatchmaking') {
+        // 阶段和账号核验也可能阻塞，不能用过期的搜索快照取消。
+        requireState(run.search && sentAt >= run.search.observedAt &&
+          sentAt - run.search.observedAt < clockToleranceMs)
+      }
       action = first.kind
       // 在调用写端之前占用重连机会，异常和回读失败均不自动重试。
       if (first.kind === 'reconnect') this.reconnectAttempts.add(first.target.gameId)

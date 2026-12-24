@@ -187,6 +187,29 @@ test('房主确认延迟开始，一轮一条语义命令，默认不管理超�
   client.checkWrites(start)
 })
 
+test('迟到的 v1 和重复的 v2 不撤销当前授权，也不重置 v2 的原倒计时', async () => {
+  const client = fixture({ ...solo, version: 2 })
+  const countdown = { state: 'countdown', action: null, deadline: 6000 }
+  assert.deepEqual(await client.tick(), countdown)
+  client.advance(2000)
+  assert.equal(client.flow.configure(solo, 'old-party'), false)
+  assert.equal(client.flow.configure({ ...solo, queueId: 0 }), false)
+  assert.deepEqual(await client.tick(), countdown)
+  assert.equal(client.flow.configure({ ...solo, version: 2, delaySeconds: 0 }), false)
+  client.advance(2999)
+  assert.deepEqual(await client.tick(), countdown)
+  client.checkWrites()
+  const late = []
+  client.hooks.read = (path) => {
+    if (path === lobby) late.push(client.flow.configure(solo))
+  }
+  client.advance(1)
+  assert.deepEqual(await client.tick(), { state: 'submitted', action: start, deadline: null })
+  assert.deepEqual(late, [false, false])
+  await client.tick()
+  client.checkWrites(start)
+})
+
 test('组队等待人数、邀请及处罚解除后重新倒计时，可显式关闭等待邀请', async () => {
   const client = fixture({ ...solo, mode: 'party', minimumMembers: 3 })
   assert.equal((await client.tick()).state, 'waiting')
@@ -361,6 +384,81 @@ test('绝不接管外部排队，手动回房、队伍或搜索身份改变、�
     client.backToLobby()
     client.advance(30000)
     await client.tick()
+    client.checkWrites(start)
+  }
+})
+
+test('同房同队手动重排后计时仍递增，第 25 秒连续读到 20 秒也不能取消新搜索', async () => {
+  const client = fixture({ ...timed, mode: 'party' })
+  client.room.members.push(teammate)
+  await client.beginSearch()
+  client.advance(2000)
+  client.status.timeInQueue = 2
+  assert.equal((await client.tick()).state, 'searching')
+  // 第 5 秒手动重排，房间、队友与队列均未变化，期间没有观察到回房。
+  client.advance(23000)
+  client.status.timeInQueue = 20
+  client.hooks.write = () => confirmed
+  const stopped = { state: 'manual', action: null, deadline: null }
+  assert.deepEqual(await client.tick(), stopped)
+  assert.deepEqual(await client.tick(), stopped)
+  client.advance(5000)
+  client.status.timeInQueue = 25
+  assert.deepEqual(await client.tick(), stopped)
+  client.checkWrites(start)
+})
+
+test('同房同队连续搜索仍按时取消一次，普通回执不能触发重排', async () => {
+  const client = fixture({ ...timed, mode: 'party' })
+  client.room.members.push(teammate)
+  await client.beginSearch()
+  client.advance(2000)
+  client.status.timeInQueue = 2
+  assert.equal((await client.tick()).deadline, 26000)
+  client.advance(23000)
+  client.status.timeInQueue = 25
+  assert.deepEqual(await client.tick(), { state: 'unverified', action: cancel, deadline: null })
+  client.backToLobby()
+  client.advance(10000)
+  await client.tick()
+  client.checkWrites(start, cancel)
+})
+
+test('秒级取整的连续搜索可正常超时，提交与实际计时都达标才可取消', async () => {
+  const client = fixture({ ...solo, requeue: 'estimated-duration' })
+  await client.beginSearch()
+  client.advance(2250)
+  client.status.timeInQueue = 2
+  assert.equal((await client.tick()).state, 'searching')
+  client.advance(9800)
+  client.status.timeInQueue = 11.9
+  assert.equal((await client.tick()).state, 'searching')
+  client.checkWrites(start)
+  client.advance(150)
+  client.status.timeInQueue = 12
+  assert.equal((await client.tick()).state, 'unverified')
+  client.checkWrites(start, cancel)
+})
+
+test('搜索版本变化、计时不连续或最后一次读取耗时过长时停止管理', async () => {
+  for (const scenario of ['version', 'progress', 'search', 'account']) {
+    const client = fixture(timed)
+    await client.beginSearch()
+    client.status.version = 4
+    client.advance(2000)
+    client.status.timeInQueue = scenario === 'progress' ? 2.6 : 2
+    assert.equal((await client.tick()).state, 'searching')
+    client.advance(18500)
+    client.status.timeInQueue = scenario === 'progress' ? 20 : 20.5
+    if (scenario === 'version') client.status.version = 5
+    client.reads.length = 0
+    client.hooks.read = (path, count) => {
+      if (count !== 2) return
+      if (scenario === 'search' && path === search) client.advance(5000)
+      if (scenario === 'account' && path === current) client.advance(1000)
+    }
+    assert.equal((await client.tick()).state, 'manual', scenario)
+    assert.equal((await client.tick()).state, 'manual', scenario)
     client.checkWrites(start)
   }
 })
