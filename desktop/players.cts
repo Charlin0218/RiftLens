@@ -6,6 +6,7 @@ import {
   matchesAccount,
   profile,
   publicPlayer,
+  rosterIdentity,
   type RegisterPlayer,
   type Selection,
 } from './history.cjs'
@@ -158,11 +159,9 @@ export function publicTeams(
       const identity = isSelf
         ? self
         : visible
-          ? publicPlayer(item, server)
+          ? rosterIdentity(item, all, self, server)
           : null
-      const identifiable =
-        identity &&
-        all.filter((other) => other.puuid === identity.puuid).length === 1
+      const identifiable = !!identity
       const champions =
         !isDraft && identifiable
           ? selections.filter((row) => row.puuid === identity.puuid)

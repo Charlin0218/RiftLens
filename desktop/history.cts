@@ -65,8 +65,18 @@ function isHidden(player: Row, server?: string) {
   return Boolean(
     (player.nameVisibilityType != null &&
       player.nameVisibilityType !== 'VISIBLE') ||
-    (server && !matchesPlatform(player, server)) ||
+    (server &&
+      (!matchesPlatform(player, server) ||
+        (player.region != null && region(player.region) !== server))) ||
     player.isPrivate ||
+    player.isPublic === false ||
+    player.isAnonymousPlayer ||
+    player.denied ||
+    player.isDenied ||
+    player.isRestricted ||
+    player.blocked ||
+    player.isBlocked ||
+    player.unnamed ||
     player.isAnonymous ||
     player.isBot ||
     player.bot ||
@@ -77,7 +87,57 @@ function isHidden(player: Row, server?: string) {
 }
 
 export function publicPlayer(player: Row, server?: string) {
-  return isHidden(player, server) ? null : profile(player)
+  if (isHidden(player, server)) return null
+  const identity = profile(player)
+  if (
+    !identity ||
+    /^(?:[-_0]+|-1|null|undefined|unknown|anonymous|hidden|bot|none|current-summoner|redacted|placeholder|invalid|private)$/i.test(
+      identity.puuid,
+    )
+  )
+    return null
+  const current = id(player.currentAccountId)
+  if (current && identity.account && current !== identity.account) return null
+  return { ...identity, account: identity.account ?? current }
+}
+
+// Reject conflicting participant evidence before it can enrich a reusable directory entry.
+export function rosterIdentity(
+  player: Row,
+  roster: Row[],
+  self: Self,
+  server?: string,
+) {
+  const identity = publicPlayer(player, server)
+  if (
+    !identity ||
+    roster.filter((other) => other.puuid === identity.puuid).length !== 1
+  )
+    return null
+  if (identity.puuid === self.puuid) {
+    if (
+      (identity.summoner &&
+        self.summoner &&
+        identity.summoner !== self.summoner) ||
+      (identity.account && self.account && identity.account !== self.account)
+    )
+      return null
+    return identity
+  }
+  if (
+    (identity.summoner && identity.summoner === self.summoner) ||
+    (identity.account && identity.account === self.account)
+  )
+    return null
+  const clash = roster.some(
+    (other) =>
+      other !== player &&
+      ((identity.summoner && identity.summoner === id(other.summonerId)) ||
+        (identity.account &&
+          (identity.account === id(other.accountId) ||
+            identity.account === id(other.currentAccountId)))),
+  )
+  return clash ? null : identity
 }
 
 function isSelf(player: Row, self: Self) {
@@ -331,6 +391,7 @@ export function scoreboard(
     if (slot === null || identities.has(slot)) return null
     identities.set(slot, object(identity.player))
   }
+  const roster = [...identities.values()]
   const slots = new Set<number>()
   const arena = isArena(game)
   const verifiedPlayers = new Set<string>()
@@ -344,12 +405,7 @@ export function scoreboard(
     if (slot === null || slots.has(slot) || !team) return null
     slots.add(slot)
     const identity = identities.get(slot) ?? {}
-    const verified = publicPlayer(identity, selection.server)
-    const canIdentify =
-      verified &&
-      [...identities.values()].filter(
-        (player) => player.puuid === verified.puuid,
-      ).length === 1
+    const verified = rosterIdentity(identity, roster, self, selection.server)
     if (
       slot > 0 &&
       verified &&
@@ -371,7 +427,7 @@ export function scoreboard(
         isHidden(identity, selection.server) || (identity.puuid && !verified)
           ? null
           : displayName(identity),
-      ...(canIdentify && register ? { playerKey: register(verified) } : {}),
+      ...(verified && register ? { playerKey: register(verified) } : {}),
       championId: count(participant.championId),
       level: count(stats.champLevel),
       kills: count(stats.kills),

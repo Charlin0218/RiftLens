@@ -286,6 +286,14 @@ test('受限或异区身份不注册短键，计分板保留匿名占位且禁�
   const { fullGame } = await import('./rosters.mjs')
   for (const fields of [
     { isPrivate: true },
+    { isAnonymousPlayer: true },
+    { isPublic: false },
+    { isDenied: true },
+    { isRestricted: true },
+    { blocked: true },
+    { privacy: 'UNKNOWN' },
+    { region: 'NA1' },
+    { puuid: 'placeholder' },
     { privacy: 'private' },
     { currentPlatformId: 'HN11' },
     { platformId: 'HN11' },
@@ -316,5 +324,59 @@ test('受限或异区身份不注册短键，计分板保留匿名占位且禁�
     })
     assert.equal(currentGame.players[1].playerKey, null)
     assert.equal(currentGame.players[1].name, null)
+  }
+})
+
+test('单局身份编号冲突不写入目录，也不阻断旁人的下一局相遇', async () => {
+  const { fullGame } = await import('./rosters.mjs')
+  const { TagSession } = await import('../desktop-build/tag-session.cjs')
+  const directory = new PlayerDirectory()
+  const other = directory.register(profile({ puuid: 'test-ally-7' }))
+  const current = new Map()
+  const allowed = new Set([other])
+  const tags = new TagSession(
+    ':memory:',
+    (gameId) => current.get(gameId) ?? selection(),
+    directory,
+    () => allowed,
+  )
+  tags.save(other, { note: '乙', tags: [], favorite: false })
+  try {
+    for (const index of [66, 70]) {
+      const match = fullGame(index, 103)
+      if (index === 66)
+        match.participantIdentities.find(
+          (row) => row.participantId === 6,
+        ).player.accountId = user.accountId
+      const raw = history([match])
+      const recent = historyFor(raw, profile(user))
+      current.set(String(index), {
+        id: recent.id,
+        server: recent.server,
+        match: recent.matches[0],
+      })
+      const board = historyBoards(raw, profile(user), recent, (player) => {
+        const key = directory.register(player)
+        allowed.add(key)
+        return key
+      })[index]
+      const suspect = board.members.find(
+        (row) => row.detail.participantId === 6,
+      )
+      if (index === 66) assert.equal(suspect.playerKey, undefined)
+      else
+        assert.equal(
+          directory.resolve(suspect.playerKey, allowed).account,
+          null,
+        )
+      assert.equal(tags.record(board), 1)
+    }
+    assert.deepEqual(
+      tags.get(other).encounters.map((item) => item.gameId),
+      ['70', '66'],
+    )
+  } finally {
+    tags.close()
+    directory.close()
   }
 })
