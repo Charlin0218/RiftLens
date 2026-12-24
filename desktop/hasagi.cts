@@ -1,5 +1,6 @@
 import { HasagiClient } from '@hasagi/core'
 
+import { clientRequest } from './client-commands.cjs'
 import {
   DetectionError,
   discoveryIssue,
@@ -126,6 +127,23 @@ function createSession(
           proxy: false,
           maxRedirects: 0,
           maxContentLength: 256 * 1024,
+          retryOptions: { maxRetries: 0 },
+        })
+      } catch (reason) {
+        throw translate(reason)
+      }
+    },
+    async write(operation) {
+      signal.throwIfAborted()
+      const request = clientRequest(operation)
+      try {
+        return await client.request({
+          ...request,
+          signal,
+          timeout: 4500,
+          proxy: false,
+          maxRedirects: 0,
+          maxContentLength: 1024 * 1024,
           retryOptions: { maxRetries: 0 },
         })
       } catch (reason) {

@@ -1,5 +1,6 @@
 import { setTimeout as wait } from 'node:timers/promises'
 
+import type { ClientCommand } from './client-commands.cjs'
 import type { Move } from './decisions.cjs'
 import type { Trace } from './diagnostics.cjs'
 import type { ElevationComparison } from './windows-client.cjs'
@@ -24,6 +25,7 @@ export interface LobbySession {
   connect(trace?: Trace): Promise<void>
   read(path: string): Promise<unknown>
   lookup?(gameName: string, tagLine: string): Promise<unknown>
+  write?(operation: ClientCommand): Promise<unknown>
   submit(move: Move): Promise<void>
   disconnect(): void
 }
