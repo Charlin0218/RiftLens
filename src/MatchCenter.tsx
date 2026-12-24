@@ -250,6 +250,7 @@ export function MatchCenter({
                   match={match}
                   board={board}
                   isOffline={source.kind === 'offline'}
+                  hasError={source.kind === 'lobby' && !!source.errors[id]}
                   isExpanded={isExpanded}
                   isBoardVisible={isExpanded && tab === 'scoreboard'}
                   rowRef={isExpanded ? currentRow : null}

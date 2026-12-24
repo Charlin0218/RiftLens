@@ -1,9 +1,30 @@
+.match-summary {
+  display: grid;
+  grid-template-columns: 120px minmax(222px, 24%) 156px minmax(0, 1fr) 29px;
+  column-gap: 16px;
+  align-items: center;
+}
+.match-summary > :is(.match-roster, .roster-hint) {
+  grid-column: 4;
+  grid-row: 1;
+  z-index: 1;
+  pointer-events: none;
+  min-width: 0;
+}
+.match-summary button.roster-player {
+  pointer-events: auto;
+  overflow: visible;
+}
+.match-chevron {
+  grid-column: -2;
+}
 .match-row {
   --accent: #57edcb;
   --tint: #10312f;
   display: grid;
-  grid-template-columns: 102px minmax(222px, 24%) 156px minmax(0, 1fr) 12px;
-  gap: 16px;
+  grid-column: 1/-1;
+  grid-row: 1;
+  grid-template-columns: subgrid;
   align-items: center;
   text-align: left;
   padding: 0 17px 0 15px;
@@ -192,8 +213,8 @@
   color: var(--mint);
 }
 @media (max-width: 999px) {
-  .match-row {
-    grid-template-columns: 100px 226px 160px minmax(0, 1fr) 12px;
+  .match-summary {
+    grid-template-columns: 118px 226px 160px minmax(0, 1fr) 29px;
     gap: 12px;
   }
   .match-roster {
@@ -234,8 +255,8 @@
   }
 }
 @container results (max-width:800px) {
-  .match-row {
-    grid-template-columns: 86px 222px 130px minmax(0, 1fr) 12px;
+  .match-summary {
+    grid-template-columns: 104px 222px 130px minmax(0, 1fr) 29px;
     gap: 10px;
   }
   .roster-team {
@@ -246,8 +267,8 @@
   }
 }
 @container results (max-width:700px) {
-  .match-row {
-    grid-template-columns: 1fr 224px 1fr 12px;
+  .match-summary {
+    grid-template-columns: 1fr 224px 1fr 29px;
   }
   .match-roster,
   .roster-hint {
@@ -255,8 +276,8 @@
   }
 }
 @container results (max-width:550px) {
-  .match-row {
-    grid-template-columns: 1fr 224px 12px;
+  .match-summary {
+    grid-template-columns: 1fr 224px 29px;
     padding-inline: 10px;
   }
   .match-metrics {

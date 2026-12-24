@@ -7,6 +7,7 @@ import {
   type AwardAnimation,
 } from './MatchIcons.tsx'
 import { compact, Contribution, Kda } from './MatchNumbers.tsx'
+import { PlayerLink } from './PlayerHistory.tsx'
 import { mvpExplanation } from './mvp.ts'
 import type { BoardSummary, Member } from './teamStats.ts'
 import './teams.css'
@@ -26,7 +27,9 @@ function Summoner({
       <Spells loadout={member.loadout} />
       <div className="summoner-copy">
         <div className="summoner-name">
-          <b title={name}>{name}</b>
+          <PlayerLink player={member}>
+            <b title={name}>{name}</b>
+          </PlayerLink>
           {award && <MvpBadge {...award} />}
         </div>
         <small title={champion}>

@@ -5,6 +5,7 @@ import { Items, Portrait, Spells } from './MatchIcons.tsx'
 import { Contribution, Kda, percent } from './MatchNumbers.tsx'
 import { date, duration, hero, kda, lane, mode } from './matches.ts'
 import { mvpExplanation } from './mvp.ts'
+import { PlayerLink } from './PlayerHistory.tsx'
 import type { Match } from './review.ts'
 import type { BoardSummary } from './teamStats.ts'
 import './match-row.css'
@@ -73,7 +74,9 @@ function Roster({
   board,
   isOffline,
   showAward,
+  hasError,
 }: {
+  hasError: boolean
   board: BoardSummary | null
   isOffline: boolean
   showAward: boolean
@@ -85,7 +88,9 @@ function Roster({
           ? '展开查看 ' + board.groups.length + ' 支队伍'
           : isOffline
             ? '仅个人战绩'
-            : '展开查看双方阵容'}
+            : hasError
+              ? '阵容未加载 · 展开重试'
+              : '正在同步双方阵容…'}
       </span>
     )
   return (
@@ -98,7 +103,8 @@ function Roster({
             const champion = heroes[player.championId ?? 0] ?? '未知英雄'
             const isMvp = showAward && player === board.mvp
             return (
-              <span
+              <PlayerLink
+                player={player}
                 className={'roster-player' + (player.isSelf ? ' is-self' : '')}
                 key={index}
                 title={[
@@ -114,7 +120,7 @@ function Roster({
                 <Portrait id={player.championId} />
                 <span className="roster-name">{name}</span>
                 {isMvp && <span className="mvp-mini">MVP</span>}
-              </span>
+              </PlayerLink>
             )
           })}
         </span>
@@ -127,6 +133,7 @@ type Props = {
   match: Match
   board: BoardSummary | null
   isOffline: boolean
+  hasError: boolean
   isExpanded: boolean
   isBoardVisible: boolean
   onToggle: (row: HTMLButtonElement) => void
@@ -138,39 +145,47 @@ export function MatchRow({
   board,
   isOffline,
   isExpanded,
+  hasError,
   isBoardVisible,
   rowRef,
   onToggle,
 }: Props) {
   const outcome = match.win ? '胜利' : '失败'
   return (
-    <button
-      type="button"
-      ref={rowRef}
-      className={'match-row ' + (match.win ? 'match-win' : 'match-loss')}
-      aria-label={[
-        mode(match),
-        outcome,
-        date(match),
-        duration(match),
-        hero(match),
-        kda(match),
-        isExpanded ? '收起详情' : '展开详情',
-      ].join('，')}
-      aria-expanded={isExpanded}
-      aria-controls={isExpanded ? 'detail-' + match.gameId : undefined}
-      onClick={(event) => onToggle(event.currentTarget)}
-    >
-      <span className="match-result">
-        <b>{mode(match)}</b>
-        <strong>{outcome}</strong>
-        <small>{date(match)}</small>
-        <small>{duration(match)}</small>
-      </span>
-      <Player match={match} />
-      <Metrics match={match} board={board} />
-      <Roster board={board} isOffline={isOffline} showAward={!isBoardVisible} />
-      <span className="match-chevron" aria-hidden="true" />
-    </button>
+    <div className="match-summary">
+      <button
+        type="button"
+        ref={rowRef}
+        className={'match-row ' + (match.win ? 'match-win' : 'match-loss')}
+        aria-label={[
+          mode(match),
+          outcome,
+          date(match),
+          duration(match),
+          hero(match),
+          kda(match),
+          isExpanded ? '收起详情' : '展开详情',
+        ].join('，')}
+        aria-expanded={isExpanded}
+        aria-controls={isExpanded ? 'detail-' + match.gameId : undefined}
+        onClick={(event) => onToggle(event.currentTarget)}
+      >
+        <span className="match-result">
+          <b>{mode(match)}</b>
+          <strong>{outcome}</strong>
+          <small>{date(match)}</small>
+          <small>{duration(match)}</small>
+        </span>
+        <Player match={match} />
+        <Metrics match={match} board={board} />
+        <span className="match-chevron" aria-hidden="true" />
+      </button>
+      <Roster
+        board={board}
+        isOffline={isOffline}
+        showAward={!isBoardVisible}
+        hasError={hasError}
+      />
+    </div>
   )
 }
