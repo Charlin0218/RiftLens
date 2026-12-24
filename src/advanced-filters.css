@@ -1,0 +1,101 @@
+.match-filters .open-filters {
+  height: 34px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+.filter-dialog {
+  width: min(560px, 94vw);
+  padding: 0;
+  border-radius: 14px;
+  border: 1px solid #32495a;
+  background: #101d29;
+  color: inherit;
+  box-shadow: 0 18px 90px #0009;
+}
+.filter-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  max-height: 90vh;
+}
+.filter-dialog::backdrop {
+  background: rgba(4, 9, 15, 0.75);
+}
+.filter-dialog input,
+.filter-dialog select,
+.filter-dialog button {
+  min-width: 0;
+  font: inherit;
+  font-size: 13px;
+  padding: 7px 10px;
+}
+.filter-dialog small {
+  color: var(--dim);
+  font-size: 12px;
+}
+.filter-heading,
+.filter-confirm,
+.filter-save,
+.rule-toolbar,
+.filter-save-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.filter-heading,
+.filter-confirm {
+  justify-content: space-between;
+  padding: 14px 22px;
+  background: #142333;
+}
+.filter-heading h2 {
+  margin: 0;
+}
+.filter-body {
+  padding: 16px 22px;
+  overflow: auto;
+}
+.rule-toolbar {
+  margin-bottom: 14px;
+}
+.rule-toolbar select {
+  margin-right: auto;
+  flex: none;
+}
+.empty-filter {
+  display: block;
+  width: 100%;
+  margin-bottom: 12px;
+  background: transparent;
+  border: 1px dashed #426377;
+  color: #83dacb;
+}
+.advanced-rule {
+  display: grid;
+  grid-template-columns: 16px 1.1fr 0.85fr 1fr 34px;
+  gap: 8px;
+  align-items: center;
+  margin: 9px 0;
+}
+.advanced-rule b {
+  color: var(--dim);
+  font-size: 12px;
+}
+.filter-save {
+  border-top: 1px solid var(--stroke);
+  padding-top: 16px;
+  margin-top: 14px;
+}
+.filter-save select {
+  margin-left: 24px;
+}
+.filter-save-row {
+  margin: 10px 0 4px;
+}
+.filter-save-row input {
+  flex: 1;
+}
+.filter-confirm span {
+  margin-left: auto;
+  color: var(--mint);
+  font-size: 13px;
+}

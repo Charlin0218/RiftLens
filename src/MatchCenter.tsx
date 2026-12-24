@@ -1,5 +1,7 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 
+import { AdvancedFilters } from './AdvancedFilters.tsx'
+import { matchesFilter, type HistoryFilter } from './historyFilters.ts'
 import { ChampionArt } from './ChampionArt.tsx'
 import { MatchDetail, type DetailTab } from './MatchDetail.tsx'
 import { Portrait, type AwardAnimation } from './MatchIcons.tsx'
@@ -137,6 +139,10 @@ export function MatchCenter({
     reviewLatest && matches.length ? String(matches[0].gameId) : null
   const { expandedId, currentRow, close, toggle, clear } = useDisclosure(latest)
   const [champion, setChampion] = useState(initial)
+  const [advanced, setAdvanced] = useState<HistoryFilter>({
+    combine: 'all',
+    rules: [],
+  })
   const [queue, setQueue] = useState('')
   const [result, setResult] = useState('全部')
   const [tabs, setTabs] = useState<Record<string, DetailTab>>(() =>
@@ -144,12 +150,13 @@ export function MatchCenter({
   )
   const [plans, setPlans] = useState<Record<string, ReviewPlan>>({})
   const heroes = championStats(matches)
-  const rows = games.filter(
+  const basic = games.filter(
     ({ match }) =>
       (!queue || mode(match) === queue) &&
       (!champion || match.championId === champion) &&
       (result === '全部' || match.win === (result === '胜利')),
   )
+  const rows = basic.filter(({ match }) => matchesFilter(match, advanced))
   const active = rows.find((row) => row.id === expandedId)
   if (expandedId && !active) clear()
   const featured = active ?? rows[0] ?? games[0]
@@ -223,6 +230,11 @@ export function MatchCenter({
               <option>胜利</option>
               <option>失败</option>
             </select>
+            <AdvancedFilters
+              matches={basic.map((row) => row.match)}
+              filter={advanced}
+              apply={setAdvanced}
+            />
           </div>
         </div>
         <div className="match-list">
@@ -297,6 +309,7 @@ export function MatchCenter({
                 setChampion(0)
                 setQueue('')
                 setResult('全部')
+                setAdvanced({ combine: 'all', rules: [] })
               }}
             >
               重置筛选
