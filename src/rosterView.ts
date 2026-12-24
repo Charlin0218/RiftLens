@@ -1,5 +1,6 @@
 import type { PlayerDirectory } from '../desktop/players.cts'
 import { summarize } from './analytics.ts'
+import { outcome } from './matches.ts'
 import type { Recent } from './playerHistory.ts'
 import type { Match } from './review.ts'
 import { rosterSummary, topChampions } from './rosterSummary.ts'
@@ -73,9 +74,8 @@ export function rosterView(
 }
 
 export function recentResult(match: Match) {
-  if (match.abort) return { label: '中止', style: 'neutral' }
-  if (match.remake) return { label: '重开', style: 'neutral' }
-  return match.win
-    ? { label: '胜', style: 'won' }
-    : { label: '负', style: 'lost' }
+  const result = outcome(match)
+  return result.counted
+    ? { label: result.short, style: match.win ? 'won' : 'lost' }
+    : { label: result.label, style: 'neutral' }
 }

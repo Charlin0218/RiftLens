@@ -151,3 +151,23 @@ test('对手视角不会改变原始结算、获选者或混用两方参团率',
   assert.equal(local.self.viewLabel, undefined)
   assert.ok(!('viewLabel' in opponent))
 })
+
+test('中止和重开保留参赛人，不判胜负、不参与统计、不给 MVP，刷新不混用有效对局', () => {
+  const [sample] = demo()
+  const board = demoBoard(sample)
+  for (const status of ['remake', 'abort']) {
+    const row = { ...sample, [status]: true }
+    const [game] = centerGames([row], { [sample.gameId]: board })
+    assert.equal(game.board?.mvp, null)
+    assert.deepEqual(
+      game.board?.groups.map((group) => group.result),
+      Array(2).fill(status === 'remake' ? '重开' : '中止'),
+    )
+    const summary = recentSummary([row])
+    assert.equal(summary.winRate, null)
+    assert.equal(summary.wins + summary.losses, 0)
+    assert.equal(summary.participationCount, 0)
+    assert.equal(summary.kda, null)
+    assert.equal(refreshMatches([sample], [{ ...row, cs: null }])[0].cs, null)
+  }
+})

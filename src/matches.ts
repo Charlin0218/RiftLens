@@ -54,6 +54,30 @@ export function hero(match: Match) {
 export function mode(match: Pick<Match, 'queueId'>) {
   return modes[match.queueId ?? -1] ?? '队列 ' + (match.queueId ?? '未知')
 }
+type Result = Pick<Match, 'remake' | 'abort'> & { win: boolean | null }
+
+export function outcome(match: Result) {
+  if (match.abort)
+    return {
+      label: '中止',
+      short: '止',
+      style: 'neutral',
+      counted: false,
+    } as const
+  if (match.remake)
+    return {
+      label: '重开',
+      short: '重',
+      style: 'neutral',
+      counted: false,
+    } as const
+  if (match.win == null)
+    return { label: '—', short: '—', style: 'neutral', counted: false } as const
+  return match.win
+    ? ({ label: '胜利', short: '胜', style: 'win', counted: true } as const)
+    : ({ label: '失败', short: '负', style: 'loss', counted: true } as const)
+}
+
 export function kda(match: Match) {
   return [match.kills, match.deaths, match.assists].join(' / ')
 }

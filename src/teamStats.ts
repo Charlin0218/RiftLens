@@ -1,5 +1,6 @@
 import type { Board } from '../desktop/lobby.cts'
 import { summarize } from './analytics.ts'
+import { outcome } from './matches.ts'
 import { isFiveAside, matchMvp } from './mvp.ts'
 import type { Loadout, Match } from './review.ts'
 
@@ -25,7 +26,13 @@ function teamTotals(members: Member[], isComplete: boolean) {
   }
 }
 
-export function summarizeBoard(input: Board, win: boolean, isOther = false) {
+export function summarizeBoard(
+  input: Board,
+  win: boolean,
+  isOther = false,
+  resultFlags?: Pick<Match, 'abort' | 'remake'>,
+) {
+  const status = outcome({ ...resultFlags, win })
   const board = isOther
     ? {
         ...input,
@@ -58,13 +65,15 @@ export function summarizeBoard(input: Board, win: boolean, isOther = false) {
           ? 'TA 方'
           : '我方'
         : '敌方'
-    const result = board.arena
-      ? placement
-        ? '第 ' + placement + ' 名'
-        : ''
-      : isOwn === win
-        ? '胜利'
-        : '失败'
+    const result = !status.counted
+      ? status.label
+      : board.arena
+        ? placement
+          ? '第 ' + placement + ' 名'
+          : ''
+        : isOwn === win
+          ? '胜利'
+          : '失败'
     return {
       team,
       title,
@@ -75,7 +84,12 @@ export function summarizeBoard(input: Board, win: boolean, isOther = false) {
       totals: teamTotals(players, isStandard),
     }
   })
-  return { self, groups, isStandard, mvp: matchMvp(board, win) }
+  return {
+    self,
+    groups,
+    isStandard,
+    mvp: status.counted ? matchMvp(board, win) : null,
+  }
 }
 
 export type BoardSummary = NonNullable<ReturnType<typeof summarizeBoard>>
@@ -128,7 +142,9 @@ export function centerGames(
   return matches.map((match) => {
     const id = String(match.gameId)
     const snapshot = boards?.[id]
-    const board = snapshot ? summarizeBoard(snapshot, match.win, isOther) : null
+    const board = snapshot
+      ? summarizeBoard(snapshot, match.win, isOther, match)
+      : null
     return { id, board, match: enrichMatch(match, board) }
   })
 }
@@ -143,6 +159,7 @@ export function refreshMatches(previous: Match[], incoming: Match[]): Match[] {
       old.creation !== match.creation ||
       old.durationSec !== match.durationSec ||
       old.championId !== match.championId ||
+      outcome(old).label !== outcome(match).label ||
       old.win !== match.win ||
       old.kills !== match.kills ||
       old.deaths !== match.deaths ||
