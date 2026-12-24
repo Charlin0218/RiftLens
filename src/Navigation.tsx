@@ -1,0 +1,59 @@
+import './navigation.css'
+
+const pages = {
+  战绩中心: 'M4 20V11H8V20ZM10 20V4H14V20ZM16 20V8H20V20Z',
+  对局: 'm4 3 4 1 12 13-3 3L4 7Zm12 12-3 3m1-9 5-5 2-1-1 4-4 4m-7 3-5 5m1-5 5 5',
+  数据总览: 'M11 3a9 9 0 1 0 10 10H11ZM15 3v6h6a8 8 0 0 0-6-6Z',
+  自动化: 'M5 6h14v12H5zM12 6V2M2 10v4m20-4v4M9 10v2m6-2v2m-6 3h6M8 18v3m8-3v3',
+  连接与同步:
+    'M4 10a8 8 0 0 1 14-4l2 3m0-5v5h-5m5 5a8 8 0 0 1-14 4l-2-3m0 5v-5h5',
+  本地档案: 'M3 4h18v5H3zM5 9v11h14V9m-10 4h6',
+}
+export function Navigation({
+  current,
+  busy,
+  select,
+  version,
+}: {
+  current: string
+  busy: boolean
+  select: (page: string) => void
+  version: string
+}) {
+  return (
+    <nav className="rail" aria-label="主导航">
+      <div className="brand">
+        <img src="./lens.svg" width="30" alt="" />
+        <span>RiftLens</span>
+      </div>
+      {Object.entries(pages).map(([name, path]) => (
+        <button
+          key={name}
+          className={name === '连接与同步' ? 'bottom-nav' : ''}
+          type="button"
+          aria-label={name}
+          title={name}
+          disabled={busy}
+          aria-pressed={current === name}
+          onClick={() => select(name)}
+        >
+          <svg
+            viewBox="0 0 24 24"
+            width="19"
+            height="19"
+            aria-hidden="true"
+            stroke="currentColor"
+            fill="none"
+            strokeWidth="1.7"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d={path} />
+          </svg>
+          <span>{name}</span>
+        </button>
+      ))}
+      <small>v{version}</small>
+    </nav>
+  )
+}

@@ -1,0 +1,111 @@
+#root {
+  --rail: 146px;
+  padding-left: var(--rail);
+}
+nav.rail {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+  width: var(--rail);
+  height: 100vh;
+  position: fixed;
+  inset: 0 auto auto 0;
+  z-index: 3;
+  padding: 0 9px 16px;
+  border-right: 1px solid #1d2b3b;
+  background: #0c1621;
+}
+.rail .brand {
+  height: 62px;
+  margin: 0 0 8px;
+  justify-content: center;
+  font-size: 18px;
+  letter-spacing: 0.1px;
+  gap: 6px;
+}
+.rail button,
+.rail button[aria-pressed='false'] {
+  display: flex;
+  gap: 11px;
+  align-items: center;
+  padding: 11px 12px;
+  text-align: left;
+  background: none;
+  color: #a7bbcc;
+  border: 0;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.rail button:hover,
+.rail button[aria-pressed='true'] {
+  background: #153238;
+  color: #79f0d4;
+}
+.rail button[aria-pressed='true'] {
+  box-shadow: inset 3px 0 var(--mint);
+}
+.bottom-nav {
+  margin-top: auto;
+}
+.rail > small {
+  text-align: center;
+  margin-top: 10px;
+  font-size: 11px;
+  color: #8197aa;
+}
+#root > header {
+  min-height: 50px;
+  padding: 0 20px;
+  align-items: center;
+  gap: 10px;
+}
+#root > header > button,
+#root > header > .primary {
+  padding: 6px 12px;
+  font-size: 13px;
+}
+#root > header > small {
+  margin: 0 auto 0 0;
+  max-width: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#root > header > small::before {
+  content: '';
+  background: #8398aa;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+#root > header > small.connected::before {
+  background: var(--mint);
+  box-shadow: 0 0 8px #65f7cd66;
+}
+#root main.match-center {
+  padding-inline: 16px;
+}
+@media (min-width: 1180px) and (max-width: 1360px) {
+  #root main.match-center {
+    grid-template-columns: 166px minmax(0, 1fr);
+    gap: 12px;
+  }
+}
+@media (max-width: 1119px) {
+  #root {
+    --rail: 64px;
+  }
+  .rail button,
+  .rail button[aria-pressed] {
+    padding: 12px 0;
+    justify-content: center;
+  }
+  .rail .brand span,
+  .rail button span {
+    display: none;
+  }
+  .rail > small {
+    font-size: 10px;
+  }
+}

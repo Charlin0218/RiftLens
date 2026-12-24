@@ -5,6 +5,9 @@ import { version } from '../package.json'
 import { date, demo, hero } from './matches.ts'
 import { Automation } from './Automation.tsx'
 import { useAutomation, type FlowBridge } from './useAutomation.ts'
+import { Navigation } from './Navigation.tsx'
+import { Ongoing } from './Ongoing.tsx'
+import { PlayerInspector } from './PlayerHistory.tsx'
 import { Overview } from './Overview.tsx'
 import { MatchCenter } from './MatchCenter.tsx'
 import type { Board, readTeams } from '../desktop/lobby.cts'
@@ -104,6 +107,7 @@ function App() {
   function changePage(name: string, champion = 0, review = false) {
     setReviewLatest(review)
     setInitial(champion)
+    if (page !== name) window.scrollTo(0, 0)
     setPage(name)
     setRemoveId('')
     setMessage('')
@@ -189,37 +193,14 @@ function App() {
   }
   return (
     <>
+      <Navigation
+        current={page}
+        busy={busy}
+        select={changePage}
+        version={version}
+      />
       <header>
-        <div className="brand">
-          <svg viewBox="0 0 40 40" width="34" height="34" aria-hidden="true">
-            <path
-              d="M20 2 37 20 20 38 3 20Z"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-            />
-            <path
-              d="M20 7 23 17 31 20 23 23 20 33 17 23 9 20 17 17Z"
-              fill="currentColor"
-            />
-          </svg>
-          RiftLens
-        </div>
-        <nav>
-          {['战绩中心', '数据总览', '自动化', '连接与同步', '本地档案'].map(
-            (value) => (
-              <button
-                key={value}
-                aria-pressed={page === value}
-                disabled={busy}
-                onClick={() => changePage(value)}
-              >
-                {value}
-              </button>
-            ),
-          )}
-        </nav>
-        <small>
+        <small className={sync.link ? 'connected' : ''}>
           {sync.link ? sync.link.server + ' 大厅' : source.kind}
           {source.id ? ' · ' + shortId(source.id) : ''}
         </small>
@@ -338,28 +319,48 @@ function App() {
           </button>
         </div>
       )}
-      {page === '战绩中心' ? (
-        <MatchCenter
-          key={revision + '-' + (sync.link?.id ?? source.kind)}
-          awards={{ scope: sync.link?.id ?? source.kind, played: playedAwards }}
-          source={
-            source.kind === '演示数据'
-              ? { kind: 'demo' }
-              : sync.link
-                ? {
-                    kind: 'lobby',
-                    boards: sync.link.boards,
-                    receiveTeam: sync.receiveTeam,
-                  }
-                : { kind: 'offline' }
-          }
-          sourceLabel={
-            sync.link ? sync.link.server + ' · 国服大厅' : source.kind
-          }
-          games={games}
-          initial={initial}
-          reviewLatest={reviewLatest}
-        />
+      {page === '战绩中心' || page === '对局' ? (
+        <PlayerInspector
+          key={page + '-' + revision + '-' + (sync.link?.id ?? source.kind)}
+          own={games.map((game) => game.match)}
+          isDemo={source.kind === '演示数据'}
+          onChanged={sync.changed}
+        >
+          {page === '对局' ? (
+            <Ongoing
+              connected={!!sync.link}
+              isDemo={source.kind === '演示数据'}
+              own={games.map((game) => game.match)}
+              onChanged={sync.changed}
+              connect={() => changePage('连接与同步')}
+            />
+          ) : (
+            <MatchCenter
+              key={revision + '-' + (sync.link?.id ?? source.kind)}
+              awards={{
+                scope: sync.link?.id ?? source.kind,
+                played: playedAwards,
+              }}
+              source={
+                source.kind === '演示数据'
+                  ? { kind: 'demo' }
+                  : sync.link
+                    ? {
+                        kind: 'lobby',
+                        loader: sync.link.loader,
+                        errors: sync.link.errors,
+                      }
+                    : { kind: 'offline' }
+              }
+              sourceLabel={
+                sync.link ? sync.link.server + ' · 国服大厅' : source.kind
+              }
+              games={games}
+              initial={initial}
+              reviewLatest={reviewLatest}
+            />
+          )}
+        </PlayerInspector>
       ) : page === '自动化' ? (
         <Automation
           automation={automation}
