@@ -13,7 +13,7 @@ function targetHistory(slot, champion, kills) {
   return history([row])
 }
 
-async function mockPlayers(app) {
+export async function mockPlayers(app) {
   await app.evaluate(
     ({ app }, data) => {
       const local = process
@@ -32,14 +32,19 @@ async function mockPlayers(app) {
       HasagiClient.prototype.request = async ({ url, method }) => {
         if (method !== 'get') throw new Error('unexpected method')
         if (url === '/lol-summoner/v1/current-summoner') return data.profile
-        if (url === '/lol-gameflow/v1/session')
+        if (url === '/lol-gameflow/v1/session') {
+          app.rosterReads = (app.rosterReads ?? 0) + 1
           return {
             phase: 'InProgress',
             gameData: {
               gameId: 425,
               queue: { id: 450 },
               teamOne: [
-                { puuid: 'test-ally-6', summonerName: '对手', championId: 64 },
+                {
+                  puuid: 'test-ally-6',
+                  summonerName: '对手',
+                  championId: app.nextHero ?? 64,
+                },
                 {
                   puuid: 'hidden',
                   nameVisibilityType: 'HIDDEN',
@@ -52,6 +57,7 @@ async function mockPlayers(app) {
               ],
             },
           }
+        }
         const match = url.match(
           /\/products\/lol\/([^/]+)\/matches\?begIndex=0&endIndex=19$/,
         )

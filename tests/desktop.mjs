@@ -14,6 +14,7 @@ import { checkDiagnostics } from './diagnostics.mjs'
 import { checkFolder } from './folder.mjs'
 import { verifyIdentityRefresh } from './identity-refresh.mjs'
 import { verifyLongList, verifyMatchCenter } from './match-center.mjs'
+import { verifyPanelWindow } from './ongoing-window.mjs'
 import { verifyPanels } from './panels.mjs'
 import { verifyPlayers } from './players.mjs'
 import { verifyPlayerPage } from './player-page.mjs'
@@ -177,6 +178,7 @@ async function verifyDesktop() {
     await withWindow(directory, verifyLongList)
     await withWindow(directory, verifyRosters)
     await withWindow(directory, verifyPlayers)
+    await withWindow(directory, verifyPanelWindow)
     await withWindow(directory, verifyPlayerPage)
     await withWindow(directory, verifyPlayerSession)
     await withWindow(directory, verifyIdentityRefresh)
