@@ -21,9 +21,12 @@ import {
   type Target,
 } from './playerHistory.ts'
 import type { Match } from './review.ts'
+import type { usePanel } from './usePanel.ts'
 import './ongoing.css'
 
 type Props = {
+  active: boolean
+  panel: ReturnType<typeof usePanel>
   isDemo: boolean
   connected: boolean
   own: Match[]
@@ -251,6 +254,7 @@ function Teams({ game, options }: { game: Game; options: Props }) {
   const [filter, setFilter] = useState(false)
   const { records, retry } = useRecords(game, options)
   const [count, setCount] = useState(3)
+  if (!options.active) return null
   const queueId = filter ? (game.queueId ?? undefined) : undefined
   const groups = rosterView(game, records, options.own, queueId)
   return (
@@ -350,8 +354,9 @@ export function Ongoing(props: Props) {
   const [refresh, setRefresh] = useState(0)
   const session = useSession(props, refresh)
   const offline = !props.connected
+  const { panel } = props
   return (
-    <div className="wide ongoing">
+    <div className="wide ongoing" hidden={!props.active}>
       <div className="ongoing-title">
         <h1>对局</h1>
         <small>
@@ -359,6 +364,25 @@ export function Ongoing(props: Props) {
             ? '演示阵容 · 连接大厅后显示真实对局'
             : '只显示大厅提供的公开信息'}
         </small>
+        {panel.supported && (props.isDemo || !offline) && (
+          <>
+            {panel.failed && <small role="alert">小窗未能打开，请重试</small>}
+            <button onClick={() => panel.send(props.isDemo ? 'demo' : 'show')}>
+              {panel.open ? '显示小窗' : '打开对局小窗'}
+            </button>
+            {panel.open && (
+              <>
+                <button
+                  aria-pressed={panel.pinned}
+                  onClick={() => panel.send(panel.pinned ? 'unpin' : 'pin')}
+                >
+                  {panel.pinned ? '取消置顶' : '置顶小窗'}
+                </button>
+                <button onClick={() => panel.send('close')}>关闭小窗</button>
+              </>
+            )}
+          </>
+        )}
         <button
           onClick={
             offline ? props.connect : () => setRefresh((value) => value + 1)

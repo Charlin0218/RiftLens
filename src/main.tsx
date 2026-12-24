@@ -9,6 +9,8 @@ import { useAutomation, type FlowBridge } from './useAutomation.ts'
 import { Toolkit } from './Toolkit.tsx'
 import { Navigation } from './Navigation.tsx'
 import { Ongoing } from './Ongoing.tsx'
+import { usePanel } from './usePanel.ts'
+import type { Target } from './playerHistory.ts'
 import { PlayerAccess } from './PlayerAccess.tsx'
 import { PlayerInspector } from './PlayerHistory.tsx'
 import { PlayersPage } from './PlayersPage.tsx'
@@ -82,6 +84,7 @@ function App() {
   const [removeId, setRemoveId] = useState('')
   const [problem, setProblem] = useState('')
   const bridge = window.riftlens
+  const panel = usePanel(bridge)
   const game = useGame()
   const sync = useLobbySync(
     (data, first) => {
@@ -229,6 +232,19 @@ function App() {
       setMessage('已删除本地档案，原始文件未改动。')
     })
   }
+  const inspector = {
+    own: games.map((game) => game.match),
+    isDemo: source.kind === '演示数据',
+    onChanged: sync.changed,
+    openPage(player: Target) {
+      const target = playerTab(player)
+      if (target) {
+        playerTabs.open(target)
+        changePage('玩家查询')
+      }
+    },
+  }
+  const sessionKey = revision + '-' + (sync.link?.id ?? source.kind)
   return (
     <PlayerAccess account={sync.link?.id}>
       <Navigation
@@ -361,58 +377,47 @@ function App() {
           </button>
         </div>
       )}
-      {page === '战绩中心' || page === '对局' ? (
-        <PlayerInspector
-          key={page + '-' + revision + '-' + (sync.link?.id ?? source.kind)}
-          own={games.map((game) => game.match)}
-          isDemo={source.kind === '演示数据'}
-          onChanged={sync.changed}
-          openPage={(player) => {
-            const target = playerTab(player)
-            if (target) {
-              playerTabs.open(target)
-              changePage('玩家查询')
+      {(page === '对局' || (panel.open && !!sync.link)) && (
+        <PlayerInspector key={'ongoing-' + sessionKey} {...inspector}>
+          <Ongoing
+            active={page === '对局'}
+            panel={panel}
+            connected={!!sync.link}
+            isDemo={inspector.isDemo}
+            own={inspector.own}
+            onChanged={sync.changed}
+            connect={() => changePage('连接与同步')}
+          />
+        </PlayerInspector>
+      )}
+      {page === '对局' ? null : page === '战绩中心' ? (
+        <PlayerInspector key={'history-' + sessionKey} {...inspector}>
+          <MatchCenter
+            key={revision + '-' + (sync.link?.id ?? source.kind)}
+            awards={{
+              scope: sync.link?.id ?? source.kind,
+              played: playedAwards,
+            }}
+            source={
+              source.kind === '演示数据'
+                ? { kind: 'demo' }
+                : sync.link
+                  ? {
+                      kind: 'lobby',
+                      openReplay: (id) => {
+                        setReplayId(id)
+                        changePage('工具集')
+                      },
+                      loader: sync.link.loader,
+                      errors: sync.link.errors,
+                    }
+                  : { kind: 'offline' }
             }
-          }}
-        >
-          {page === '对局' ? (
-            <Ongoing
-              connected={!!sync.link}
-              isDemo={source.kind === '演示数据'}
-              own={games.map((game) => game.match)}
-              onChanged={sync.changed}
-              connect={() => changePage('连接与同步')}
-            />
-          ) : (
-            <MatchCenter
-              key={revision + '-' + (sync.link?.id ?? source.kind)}
-              awards={{
-                scope: sync.link?.id ?? source.kind,
-                played: playedAwards,
-              }}
-              source={
-                source.kind === '演示数据'
-                  ? { kind: 'demo' }
-                  : sync.link
-                    ? {
-                        kind: 'lobby',
-                        openReplay: (id) => {
-                          setReplayId(id)
-                          changePage('工具集')
-                        },
-                        loader: sync.link.loader,
-                        errors: sync.link.errors,
-                      }
-                    : { kind: 'offline' }
-              }
-              sourceLabel={
-                sync.link ? sync.link.server + ' · 大厅' : source.kind
-              }
-              games={games}
-              initial={initial}
-              reviewLatest={reviewLatest}
-            />
-          )}
+            sourceLabel={sync.link ? sync.link.server + ' · 大厅' : source.kind}
+            games={games}
+            initial={initial}
+            reviewLatest={reviewLatest}
+          />
         </PlayerInspector>
       ) : page === '自动化' ? (
         <Automation

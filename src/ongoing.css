@@ -24,7 +24,13 @@
   padding: 6px 12px;
   font-size: 13px;
 }
-.ongoing-title button,
+.wide.ongoing[hidden] {
+  display: none;
+}
+.ongoing-title {
+  flex-wrap: wrap;
+}
+.ongoing-title button:first-of-type,
 .live-options label {
   margin-left: auto;
 }

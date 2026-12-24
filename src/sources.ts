@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 
+import type { PanelCommand, PanelStatus } from '../desktop/ongoing-window.cts'
 import type { PlayerTag, TagInput } from '../desktop/player-tags.cts'
 import type { OperationNotice } from '../desktop/session-operations.cts'
 import type { PresetPlan } from '../desktop/preset-plan.cts'
@@ -44,6 +45,8 @@ export type ToolBridge = {
   ) => ReturnType<ToolSession['act']>
 }
 export type SourceBridge = ToolBridge & {
+  managePanel: (action: PanelCommand) => Promise<PanelStatus>
+  onPanelStatus: (receive: (status: PanelStatus) => void) => () => void
   onTagsChanged: (receive: () => void) => () => void
   playerTag: (key: string) => Promise<PlayerTag | null>
   playerTags: (keys: string[]) => Promise<(PlayerTag | null)[]>
