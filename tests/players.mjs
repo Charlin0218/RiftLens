@@ -125,6 +125,24 @@ export async function verifyPlayers(page, app) {
   await dialog.locator('.record-summary').first().click()
   await dialog.locator('.record-body').waitFor()
   await checkWidth(page)
+  const list = dialog.locator('.record-list')
+  await dialog.locator('.record-summary').last().click()
+  await page.waitForFunction(() => {
+    const area = document.querySelector('dialog .record-list')
+    return (
+      area.scrollTop > 0 &&
+      area.querySelector('.record-body').getBoundingClientRect().bottom <=
+        area.getBoundingClientRect().bottom + 1
+    )
+  })
+  await dialog.getByLabel('玩家模式筛选').selectOption({ label: '单双排' })
+  assert.equal(await list.evaluate((element) => element.scrollTop), 0)
+  assert.equal(await dialog.locator('.record-summary').count(), 10)
+  await close()
+  await page.getByLabel('仅看同模式').check()
+  await page.locator('.side-own .live-player').first().click()
+  assert.equal(await dialog.getByLabel('玩家模式筛选').inputValue(), '420')
+  assert.equal(await dialog.locator('.record-summary').count(), 10)
   await close()
 
   await mockPlayers(app)
@@ -171,6 +189,10 @@ export async function verifyPlayers(page, app) {
   await page.getByLabel('仅看同模式').check()
   assert.equal(await recent.count(), 0)
   await page.locator('.side-other button.live-player').click()
+  assert.equal(await dialog.getByLabel('玩家模式筛选').inputValue(), '450')
+  await dialog.getByText('近期无同模式战绩').waitFor()
+  assert.equal(await record.count(), 0)
+  await dialog.getByText('查看全部战绩').click()
   await record.waitFor()
   assert.match(await record.textContent(), /亚索.*17 \/ 3 \/ 8/)
   await close()

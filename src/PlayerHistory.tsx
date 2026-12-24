@@ -94,8 +94,24 @@ export function RecordList({
   initial?: string
 }) {
   const [expanded, setExpanded] = useState(initial)
+  const list = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!expanded) return
+    const frame = requestAnimationFrame(() => {
+      const area = list.current
+      const record = area?.querySelector('.record-body')?.parentElement
+      if (!area || !record) return
+      const bounds = area.getBoundingClientRect()
+      const item = record.getBoundingClientRect()
+      if (item.top < bounds.top || item.height > bounds.height)
+        area.scrollTop += item.top - bounds.top
+      else if (item.bottom > bounds.bottom)
+        area.scrollTop += Math.ceil(item.bottom - bounds.bottom)
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [expanded])
   return (
-    <div className="record-list">
+    <div className="record-list" ref={list}>
       {matches.map((match) => {
         const id = String(match.gameId)
         const open = expanded === id
@@ -168,18 +184,23 @@ function HistoryDialog({
 }: Props & { selection: Selection; close: () => void }) {
   const { player, gameId, recent } = selection
   const dialog = useRef<HTMLDialogElement>(null)
-  const [result, setResult] = useState<Recent>(
+  const [remote, setResult] = useState<Recent>(
     recent?.state === 'ready' ? recent : { state: 'loading' },
   )
   const [attempt, retry] = useState(0)
-  const [filter, setFilter] = useState('')
+  const [filter, setFilter] = useState(
+    player.queueId == null ? '' : String(player.queueId),
+  )
+  const result: Recent = player.isSelf
+    ? { state: 'ready', matches: own, name: player.name }
+    : remote
   useEffect(() => {
     const element = dialog.current!
     element.showModal()
     return () => element.close()
   }, [])
   useEffect(() => {
-    if (recent?.state === 'ready' && !attempt) return
+    if (player.isSelf || (recent?.state === 'ready' && !attempt)) return
     let stale = false
     setResult({ state: 'loading' })
     void loadPlayer(player, isDemo, own).then((value) => {
@@ -192,7 +213,14 @@ function HistoryDialog({
     }
   }, [selection, attempt])
   const matches = result.state === 'ready' ? result.matches : []
-  const shown = matches.filter((match) => !filter || mode(match) === filter)
+  const modes = new Map(
+    matches.map((match) => [String(match.queueId ?? 'unknown'), mode(match)]),
+  )
+  if (player.queueId != null)
+    modes.set(String(player.queueId), mode({ queueId: player.queueId }))
+  const shown = matches.filter(
+    (match) => !filter || String(match.queueId ?? 'unknown') === filter,
+  )
   const stats = summarize(shown)
   const name =
     player.name ||
@@ -246,12 +274,29 @@ function HistoryDialog({
                 onChange={(event) => setFilter(event.target.value)}
               >
                 <option value="">全部 {matches.length} 局</option>
-                {[...new Set(matches.map(mode))].map((label) => (
-                  <option key={label}>{label}</option>
+                {Array.from(modes, ([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
                 ))}
               </select>
             </div>
-            <RecordList matches={shown} initial={gameId} />
+            {shown.length ? (
+              <RecordList
+                key={filter}
+                matches={shown}
+                initial={
+                  filter === String(player.queueId ?? '') ? gameId : undefined
+                }
+              />
+            ) : (
+              <div className="history-message" role="status">
+                近期无同模式战绩
+                {filter && (
+                  <button onClick={() => setFilter('')}>查看全部战绩</button>
+                )}
+              </div>
+            )}
           </>
         ) : (
           <div className="history-message" role="status">

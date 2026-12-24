@@ -99,7 +99,9 @@ function useRecords(game: Game, { isDemo, own, onChanged }: Props) {
   const changed = useEffectEvent(onChanged)
   useEffect(() => {
     let disposed = false
-    const players = game.players.filter((member) => member.playerKey)
+    const players = game.players.filter(
+      (member) => !member.isSelf && member.playerKey,
+    )
     const queue = [...players]
     setRecords({})
     async function worker() {
@@ -149,6 +151,7 @@ function PlayerCard({
     (player.isSelf ? '我' : player.playerKey ? '召唤师' : '匿名玩家')
   const target: Target = {
     ...player,
+    queueId,
     name: player.name || (recent.state === 'ready' ? recent.name : null),
   }
   const list =
@@ -267,9 +270,15 @@ function Teams({ game, options }: { game: Game; options: Props }) {
               </h2>
               <div className="live-grid">
                 {players.map((player, index) => {
-                  const recent = player.playerKey
-                    ? (records[player.playerKey] ?? { state: 'loading' })
-                    : ({ state: 'hidden' } as const)
+                  const recent: Recent = player.isSelf
+                    ? {
+                        state: 'ready',
+                        matches: options.own,
+                        name: player.name,
+                      }
+                    : player.playerKey
+                      ? (records[player.playerKey] ?? { state: 'loading' })
+                      : ({ state: 'hidden' } as const)
                   return (
                     <PlayerCard
                       key={player.playerKey ?? index}

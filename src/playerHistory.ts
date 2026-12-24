@@ -5,6 +5,7 @@ import { parseSaved, type Match } from './review.ts'
 import { summarizeBoard } from './teamStats.ts'
 
 export type Target = {
+  queueId?: number
   name: string | null
   playerKey?: string | null
   isSelf: boolean
