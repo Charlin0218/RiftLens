@@ -125,7 +125,35 @@ export async function verifyPanelWindow(page, app) {
   await click('对局')
   await page.locator('.side-other .live-mark').waitFor({ state: 'detached' })
   await click('连接与同步')
-  await closed(live, () => click('断开连接'))
+  await closed(live, () => live.close())
+  await page.locator('.wide.ongoing').waitFor({ state: 'detached' })
+  // Hold back the fresh response and check the initial frame independently.
+  await app.evaluate(({ app }) => {
+    const local = process
+      .getBuiltinModule('module')
+      .createRequire(app.getAppPath() + '/package.json')
+    const { HasagiClient } = local('@hasagi/core')
+    const previous = HasagiClient.prototype.request
+    const wait = new Promise((resolve) =>
+      app.once('test:resume-roster', resolve),
+    )
+    HasagiClient.prototype.request = async function (input) {
+      if (input.url === '/lol-gameflow/v1/session') {
+        await wait
+        return { phase: 'GameStart' }
+      }
+      return previous.call(this, input)
+    }
+  })
+  // A new host may open before the next roster poll has completed.
+  const opening = app.waitForEvent('window', { timeout: 7000 })
+  await page.evaluate(() => window.riftlens.managePanel('show'))
+  const reopened = await opening
+  await reopened.getByText('等待选人或游戏开始').waitFor({ timeout: 7000 })
+  assert.equal(await reopened.locator('.who').count(), 0)
+  await app.evaluate(({ app }) => app.emit('test:resume-roster'))
+  await reopened.getByText('正在等待阵容公布').waitFor({ timeout: 7000 })
+  await closed(reopened, () => click('断开连接'))
   assert.deepEqual(errors, [])
   console.log(
     'Read-only roster window, one feed, pin, native close, revocation and disconnect OK',

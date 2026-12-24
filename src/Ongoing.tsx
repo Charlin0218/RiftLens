@@ -59,6 +59,20 @@ function useSession(
   const changed = useEffectEvent(onChanged)
   useEffect(() => {
     if (!connected) return
+    const bridge = window.riftlens
+    return () => {
+      void bridge
+        ?.managePanel('release')
+        .catch((error) =>
+          console.warn(
+            '未能关闭阵容预览',
+            error instanceof Error ? error.name : '未知错误',
+          ),
+        )
+    }
+  }, [connected])
+  useEffect(() => {
+    if (!connected) return
     let disposed = false
     let timer: number | undefined
     async function update() {

@@ -331,6 +331,12 @@ export class PlayerDirectory {
       if (!allowed.has(key) && !this.live.has(key)) this.revoke(key, null)
   }
 
+  releaseRoster(allowed: Set<string>) {
+    this.revision++
+    this.live.clear()
+    this.retain(allowed)
+  }
+
   async roster(selection: LobbySelection) {
     const revision = ++this.revision
     const response = await withLobby(

@@ -8,7 +8,7 @@ import { createWindow } from './window-host.cjs'
 import type { WindowLayout } from './window-layout.cjs'
 
 export type PanelCommand =
-  'demo' | 'show' | 'close' | 'pin' | 'unpin' | 'status'
+  'demo' | 'show' | 'close' | 'pin' | 'unpin' | 'status' | 'release'
 export type PanelStatus = { open: boolean; pinned: boolean; failed: boolean }
 
 function alive(window: BrowserWindow | undefined): window is BrowserWindow {
@@ -117,7 +117,11 @@ export class OngoingWindow {
     }
   }
 
-  async command(action: unknown, connected: boolean) {
+  async command(action: unknown, connected: boolean, release: () => void) {
+    if (action === 'release' && !alive(this.panel)) {
+      this.mirror.clear()
+      release()
+    }
     if (action === 'show' && connected) await this.show(false)
     else if (action === 'demo' && !connected) await this.show(true)
     else if (action === 'close') this.close()

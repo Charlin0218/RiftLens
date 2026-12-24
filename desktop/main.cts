@@ -236,7 +236,11 @@ function registerSources(
       return action(input)
     })
   }
-  handle('panel:manage', (action) => panel.command(action, !!linkedId))
+  handle('panel:manage', (action) =>
+    panel.command(action, !!linkedId, () => {
+      directory.releaseRoster(listedPlayers())
+    }),
+  )
   handle('diagnostics:export', () =>
     saveReport(log, app.getVersion(), async () => {
       const stamp = new Date().toISOString().replace(/[:.]/g, '-')
