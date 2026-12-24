@@ -12,7 +12,10 @@ import { fullGame } from './rosters.mjs'
 async function setup() {
   const games = history([fullGame(21, 103)])
   const { id, server, matches } = historyFor(games, profile(owner))
-  const directory = new PlayerDirectory()
+  const revoked = []
+  const directory = new PlayerDirectory((key, reason) =>
+    revoked.push({ key, reason }),
+  )
   const friend = {
     puuid: 'test-ally-6',
     gameName: '玩家六',
@@ -53,6 +56,7 @@ async function setup() {
   const page = () => workspace.page(selection, key, 0)
   const detail = () => workspace.detail(selection, key, 0, '21', false)
   return {
+    revoked,
     state,
     games,
     board,
@@ -121,3 +125,58 @@ for (const [first, second] of [
     assert.equal((await ctx.detail()).state, 'hidden')
   })
 }
+
+for (const order of ['denied-first', 'success-first', 'timeout']) {
+  test('失效分页的拒绝仍应撤销同一键，代次顺序 ' + order, async () => {
+    const ctx = await setup()
+    assert.equal((await ctx.board()).state, 'ready')
+    const gate = Promise.withResolvers()
+    const began = Promise.withResolvers()
+    ctx.state.result = () => {
+      began.resolve()
+      return gate.promise
+    }
+    const stale = ctx.page()
+    await began.promise
+    const next = Promise.withResolvers()
+    const entered = Promise.withResolvers()
+    ctx.state.result = () => {
+      entered.resolve()
+      return next.promise
+    }
+    const pending = ctx.page()
+    await entered.promise
+    if (order === 'success-first') {
+      next.resolve(ctx.games)
+      assert.equal((await pending).state, 'ready')
+      assert.equal((await ctx.detail()).state, 'ready')
+    }
+    gate.reject(new LobbyError('denied'))
+    await stale
+    if (order === 'timeout') next.reject(new LobbyError('timeout'))
+    else next.resolve(ctx.games)
+    if (order !== 'success-first')
+      assert.equal((await pending).state, 'cancelled')
+    assert.equal((await ctx.board()).state, 'hidden')
+    assert.equal((await ctx.detail()).state, 'hidden')
+    assert.deepEqual(ctx.revoked, [{ key: ctx.key, reason: 'denied' }])
+  })
+}
+test('旧键被重新分配后，迟到分页拒绝不撤销新键', async () => {
+  const ctx = await setup()
+  const gate = Promise.withResolvers()
+  const began = Promise.withResolvers()
+  ctx.state.result = () => {
+    began.resolve()
+    return gate.promise
+  }
+  const stale = ctx.page()
+  await began.promise
+  ctx.directory.revoke(ctx.key)
+  const fresh = ctx.directory.register(ctx.friend)
+  ctx.allowed.add(fresh)
+  gate.reject(new LobbyError('denied'))
+  await stale
+  assert.ok(ctx.directory.resolve(fresh, ctx.allowed))
+  assert.equal(ctx.revoked.length, 1)
+})

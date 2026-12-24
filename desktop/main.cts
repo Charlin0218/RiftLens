@@ -39,7 +39,18 @@ function registerSources(
     boards.set(gameId, { board, until: Date.now() + 600000 })
   }
   const timelines = new TimelineStore()
-  let directory = new PlayerDirectory()
+  function createDirectory() {
+    return new PlayerDirectory((key, reason) => {
+      players.forget(key)
+      if (
+        linkedId &&
+        !window.isDestroyed() &&
+        !window.webContents.isDestroyed()
+      )
+        window.webContents.send('players:revoked', key, reason)
+    })
+  }
+  let directory = createDirectory()
   const details = new Map<
     string,
     { controller: AbortController; request: Promise<unknown> }
@@ -124,7 +135,7 @@ function registerSources(
     tools.close()
     players.close()
     directory.close()
-    directory = new PlayerDirectory()
+    directory = createDirectory()
     tools = createTools()
     players = new PlayerWorkspace(directory, listedPlayers)
     active?.abort()

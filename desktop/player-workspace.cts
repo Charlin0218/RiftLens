@@ -13,7 +13,12 @@ import {
   type LobbySelection,
   type Read,
 } from './lobby.cjs'
-import { PlayerDirectory, playerHistory } from './players.cjs'
+import {
+  PlayerDirectory,
+  playerHistory,
+  lostAccess,
+  type AccessLoss,
+} from './players.cjs'
 import { findPlayer, loadProfile } from './profile.cjs'
 import { parseTimeline } from './timeline.cjs'
 
@@ -137,9 +142,9 @@ export class PlayerWorkspace {
     if (key === 'self') return this.targets.get(key) ?? null
     return this.directory.resolve(key, this.allowed())
   }
-  private revoke(key: string) {
+  private revoke(key: string, reason: AccessLoss) {
     this.forget(key)
-    if (key !== 'self') this.directory.revoke(key)
+    if (key !== 'self') this.directory.revoke(key, reason)
   }
   private async run<Result>(load: (signal: AbortSignal) => Promise<Result>) {
     if (this.stop.signal.aborted) return changed
@@ -200,13 +205,20 @@ export class PlayerWorkspace {
         },
         selection.connection,
       )
+      if (
+        !signal.aborted &&
+        key !== 'self' &&
+        this.resolve(key) &&
+        (result.state === 'hidden' || result.state === 'region')
+      ) {
+        this.revoke(key, result.state)
+        return result
+      }
       if (signal.aborted || this.profiles.get(key) !== generation)
         return { state: 'cancelled' } as const
       this.profiles.delete(key)
       if (key !== 'self' && this.resolve(key) !== target)
         return { state: 'cancelled' } as const
-      if (result.state === 'hidden' || result.state === 'region')
-        this.revoke(key)
       return result
     })
   }
@@ -231,6 +243,16 @@ export class PlayerWorkspace {
         },
         selection.connection,
       )
+      // Denial belongs to a directory key, not a particular visible page.
+      if (
+        !signal.aborted &&
+        key !== 'self' &&
+        this.resolve(key) &&
+        lostAccess(result.state)
+      ) {
+        this.revoke(key, result.state)
+        return result
+      }
       if (signal.aborted || this.versions.get(key) !== generation)
         return { state: 'cancelled' } as const
       this.versions.delete(key)
@@ -242,12 +264,7 @@ export class PlayerWorkspace {
         this.pages.set(pageKey, result.matches)
         if (this.pages.size > 80)
           this.pages.delete(this.pages.keys().next().value!)
-      } else if (
-        result.state === 'denied' ||
-        result.state === 'hidden' ||
-        result.state === 'region'
-      )
-        this.revoke(key)
+      } else if (lostAccess(result.state)) this.revoke(key, result.state)
       return result
     })
   }

@@ -223,7 +223,14 @@ function queryPlayer(
 
 // Only opaque, connection-local references ever cross IPC. The main process
 // additionally checks that the reference still belongs to a displayed roster.
+export type AccessLoss = 'denied' | 'hidden' | 'region'
+export function lostAccess(state: string): state is AccessLoss {
+  return state === 'denied' || state === 'hidden' || state === 'region'
+}
 export class PlayerDirectory {
+  constructor(
+    private readonly onRevoke?: (key: string, reason: AccessLoss) => void,
+  ) {}
   private readonly players = new Map<string, Player>()
   private readonly keys = new Map<string, string>()
   private readonly pending = new Map<string, Promise<PlayerResult>>()
@@ -281,7 +288,7 @@ export class PlayerDirectory {
     this.live.clear()
   }
 
-  revoke(key: string) {
+  revoke(key: string, reason: AccessLoss | null = 'hidden') {
     const player = this.players.get(key)
     if (!player) return
     this.players.delete(key)
@@ -290,11 +297,12 @@ export class PlayerDirectory {
     this.cache.delete(key)
     // In-flight results check the old key, which is never reissued.
     this.pending.delete(key)
+    if (reason) this.onRevoke?.(key, reason)
   }
 
   retain(allowed: Set<string>) {
     for (const key of this.players.keys())
-      if (!allowed.has(key) && !this.live.has(key)) this.revoke(key)
+      if (!allowed.has(key) && !this.live.has(key)) this.revoke(key, null)
   }
 
   async roster(selection: LobbySelection) {
@@ -334,8 +342,7 @@ export class PlayerDirectory {
       .then((result) => {
         if (this.players.get(key) !== target || this.stop.signal.aborted)
           return { state: 'hidden' } as const
-        if (['denied', 'hidden', 'region'].includes(result.state))
-          this.revoke(key)
+        if (lostAccess(result.state)) this.revoke(key, result.state)
         if (result.state === 'ready')
           this.cache.set(key, { result, until: Date.now() + 60000 })
         return result

@@ -2,7 +2,7 @@ import { loadFriends, loadFriendLastGame } from './friend-tools.cjs'
 import { sameMatch } from './history.cjs'
 import { withLobby, type LobbySelection, type Read } from './lobby.cjs'
 import type { LobbySession } from './lobby-provider.cjs'
-import type { PlayerDirectory } from './players.cjs'
+import { lostAccess, type PlayerDirectory } from './players.cjs'
 import { runToolAction, type ConfirmTool } from './tool-actions.cjs'
 import {
   loadBackgrounds,
@@ -182,9 +182,9 @@ export class ToolSession {
       if (batch.signal.aborted || !this.keys().has(key)) return cancelled
       if (this.directory.resolve(key, this.friendsAllowed) !== target)
         return cancelled
-      if (['denied', 'hidden', 'region'].includes(result.state)) {
+      if (lostAccess(result.state)) {
         this.friendsAllowed.delete(key)
-        this.directory.revoke(key)
+        this.directory.revoke(key, result.state)
       }
       if (result.state === 'limited') this.stopBatch()
       return result
