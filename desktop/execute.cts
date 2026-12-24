@@ -2,8 +2,10 @@ import {
   chooseDraft,
   currentGame,
   draftKind,
+  hasCandidates,
   isPending,
   type ActionPlan,
+  type DraftMove,
   type Move,
 } from './decisions.cjs'
 import { matchesAccount, profile, type Selection } from './history.cjs'
@@ -32,11 +34,12 @@ async function selectMove(
   read: Read,
   plan: ActionPlan,
   self: Self,
+  preview?: DraftMove,
 ): Promise<Proposal> {
   const raw = await read(draftPath + 'session')
-  const turn = draftKind(raw)
+  const turn = draftKind(raw, plan.preselect)
   if (!turn) return null
-  if (!plan[turn.kind].length) return { skip: '当前回合由你手动操作' }
+  if (!hasCandidates(plan, turn.kind)) return { skip: '当前回合由你手动操作' }
   const game = turn.needsQueue
     ? currentGame(await read(gamePath), 'ChampSelect')
     : undefined
@@ -44,13 +47,19 @@ async function selectMove(
     draftPath +
       (turn.kind === 'ban' ? 'bannable-champion-ids' : 'pickable-champion-ids'),
   )
-  return chooseDraft(raw, plan, self, ids, game)
+  return chooseDraft(raw, plan, self, ids, game, preview)
 }
 
 function moveKey(move: Move) {
   if (move.kind === 'accept') return 'accept'
   if (move.kind === 'playAgain') return 'return:' + move.gameId
-  return [move.gameId, move.id, move.cellId, move.kind].join(':')
+  return [
+    move.gameId,
+    move.id,
+    move.cellId,
+    move.kind,
+    move.stage ?? 'confirm',
+  ].join(':')
 }
 function success(move: Move): ActionNotice {
   switch (move.kind) {
@@ -58,12 +67,65 @@ function success(move: Move): ActionNotice {
       return { message: '已提交接受对局' }
     case 'playAgain':
       return { message: '已提交返回房间' }
-    default:
-      return {
-        message: move.kind === 'pick' ? '已提交选用' : '已提交禁用',
-        championId: move.championId,
-      }
+    case 'ban':
+      return { message: '已提交禁用', championId: move.championId }
+    case 'pick': {
+      const message =
+        move.stage === 'intent'
+          ? '已提交提前预选'
+          : move.stage === 'hover'
+            ? '已提交亮出'
+            : '已提交选用'
+      return { message, championId: move.championId }
+    }
   }
+}
+function draftSchedule(plan: ActionPlan, now: () => number) {
+  let preview: DraftMove | undefined
+  let lockAt: number | undefined
+  let ban: { key: string; at: number } | undefined
+  function reset() {
+    preview = undefined
+    lockAt = undefined
+    ban = undefined
+  }
+  // Only a planning intent can survive intervening turns. A hover cannot
+  // authorize a later lock once its original action is no longer active.
+  function observe(proposal: Proposal) {
+    const move = proposal && 'move' in proposal ? proposal.move : null
+    if (move?.kind !== 'ban') ban = undefined
+    if (
+      preview?.stage === 'hover' &&
+      (move?.kind !== 'pick' ||
+        move.gameId !== preview.gameId ||
+        move.id !== preview.id ||
+        move.cellId !== preview.cellId)
+    )
+      reset()
+  }
+  function submitted(move: Move) {
+    ban = undefined
+    if (move.kind !== 'pick') return
+    preview = move.stage ? move : undefined
+    if (move.stage === 'hover' && plan.lockMode === 'delay')
+      lockAt = now() + (plan.lockDelay ?? 0) * 1000
+  }
+  function countdown(move: Move): ActionNotice | undefined {
+    if (move.kind === 'ban' && plan.banDelay) {
+      const key = moveKey(move) + ':' + move.championId
+      if (ban?.key !== key) ban = { key, at: now() + plan.banDelay * 1000 }
+      const remaining = Math.ceil((ban.at - now()) / 1000)
+      if (remaining > 0)
+        return { message: remaining + ' 秒后禁用', championId: move.championId }
+    }
+    if (move.kind === 'pick' && !move.stage && plan.lockMode === 'delay') {
+      if (lockAt === undefined) return { message: '未确认亮出，请手动锁定' }
+      const remaining = Math.ceil((lockAt - now()) / 1000)
+      if (remaining > 0)
+        return { message: remaining + ' 秒后锁定', championId: move.championId }
+    }
+  }
+  return { preview: () => preview, reset, observe, submitted, countdown }
 }
 const changed = { state: 'changed' } as const
 function next(notice?: ActionNotice, delayMs = 1000) {
@@ -76,6 +138,8 @@ export function actionCycle(
   now = Date.now,
 ) {
   const sent = new Set<string>()
+  const schedule = draftSchedule(plan, now)
+  const hasDraft = hasCandidates(plan, 'pick') || hasCandidates(plan, 'ban')
   let acceptAt: number | undefined
   let end: { gameId: string; at: number } | undefined
   async function propose(
@@ -93,8 +157,8 @@ export function actionCycle(
       if (seconds > 0) return { skip: seconds + ' 秒后接受对局' }
       return { move: { kind: 'accept' } }
     }
-    if (phase === 'ChampSelect' && (plan.pick.length || plan.ban.length))
-      return selectMove(read, plan, self)
+    if (phase === 'ChampSelect' && hasDraft)
+      return selectMove(read, plan, self, schedule.preview())
     if (phase === 'EndOfGame' && plan.playAgain) {
       const game = currentGame(await read(gamePath), phase)
       if (!game) return { skip: '无法确认结算局号，请手动回房' }
@@ -121,7 +185,9 @@ export function actionCycle(
     if (phase === 'Matchmaking' || phase === 'Lobby' || phase === 'ChampSelect')
       sent.delete('accept')
     if (phase !== 'EndOfGame') end = undefined
+    if (phase !== 'ChampSelect') schedule.reset()
     const first = await propose(read, phase, self)
+    schedule.observe(first)
     if (!first) {
       const message = waiting
         ? { message: '倒计时已取消，等待大厅阶段变化' }
@@ -131,6 +197,8 @@ export function actionCycle(
     if ('skip' in first) return next({ message: first.skip })
     const key = moveKey(first.move)
     if (sent.has(key)) return next()
+    const waitingForDraft = schedule.countdown(first.move)
+    if (waitingForDraft) return next(waitingForDraft)
     const verify = await propose(read, phase, self)
     if (
       !verify ||
@@ -139,9 +207,12 @@ export function actionCycle(
       ('championId' in first.move &&
         (!('championId' in verify.move) ||
           first.move.championId !== verify.move.championId))
-    )
+    ) {
+      schedule.reset()
       return next({ message: '大厅状态已变，本次未提交' })
+    }
     if ((await read(phasePath)) !== phase) {
+      schedule.reset()
       acceptAt = undefined
       end = undefined
       return next({ message: '阶段已切换，本次未提交' })
@@ -158,6 +229,7 @@ export function actionCycle(
     acceptAt = undefined
     end = undefined
     await submit(first.move)
+    schedule.submitted(first.move)
     return next(success(first.move))
   }
 }

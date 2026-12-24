@@ -26,7 +26,14 @@ function command(move: Move) {
       return {
         method: 'patch',
         url: '/lol-champ-select/v1/session/actions/' + move.id,
-        data: { type: move.kind, championId: move.championId, completed: true },
+        data:
+          move.stage === 'intent'
+            ? { championId: move.championId }
+            : {
+                type: move.kind,
+                championId: move.championId,
+                completed: move.stage !== 'hover',
+              },
       }
   }
 }

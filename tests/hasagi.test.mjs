@@ -55,6 +55,33 @@ test('默认适配器保留只读请求约束及写入不重试策略', async (c
   assert.equal(requests[1].retryOptions.maxRetries, 0)
 })
 
+test('预选与亮出均不确认锁定，只有最终动作提交 completed=true', async (context) => {
+  const session = createHasagiProvider().createSession(new AbortController().signal)
+  const calls = []
+  context.mock.method(HasagiClient.prototype, 'connect', async () => {})
+  context.mock.method(HasagiClient.prototype, 'disconnect', () => {})
+  context.mock.method(HasagiClient.prototype, 'request', async (options) => {
+    calls.push(options)
+  })
+  try {
+    await session.connect()
+    for (const stage of ['intent', 'hover', undefined])
+      await session.submit({ kind: 'pick', id: 3, championId: 103, stage })
+  } finally {
+    session.disconnect()
+  }
+  for (const request of calls) {
+    assert.equal(request.method, 'patch')
+    assert.equal(request.url, '/lol-champ-select/v1/session/actions/3')
+    assert.equal(request.retryOptions.maxRetries, 0)
+  }
+  assert.deepEqual(calls.map(request => request.data), [
+    { championId: 103 },
+    { type: 'pick', championId: 103, completed: false },
+    { type: 'pick', championId: 103, completed: true },
+  ])
+})
+
 test('适配器将请求异常转换为稳定状态，错误消息不复制 SDK 原文', async (context) => {
   const session = createHasagiProvider().createSession(
     new AbortController().signal,

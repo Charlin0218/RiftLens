@@ -236,3 +236,149 @@ test('停止会中断在途读取，写入结果不明时停止且不重试', as
   assert.equal(messages[0].stopped, true)
   stop()
 })
+
+function draftRun(options) {
+  let now = 0
+  const moves = []
+  const data = {
+    [current]: user,
+    [phase]: 'ChampSelect',
+    [session]: turn('pick', 9),
+    '/lol-champ-select/v1/pickable-champion-ids': [103, 61, 134],
+    '/lol-champ-select/v1/bannable-champion-ids': [238, 7],
+  }
+  const cycle = actionCycle(selection, { ...plan, ...options }, () => now)
+  const tick = (time) => {
+    now = time
+    return cycle(
+      async (url) => data[url],
+      async (move) => moves.push(move),
+    )
+  }
+  return { moves, data, tick }
+}
+
+test('按分路预选、亮出、延迟锁定各一次，禁用回合保留原有预选', async () => {
+  const { data, moves, tick } = draftRun({
+    pick: [],
+    ban: [],
+    preselect: true,
+    lockMode: 'delay',
+    lockDelay: 3,
+    lanes: { top: { pick: [134], ban: [7] } },
+  })
+  const pick = data[session]
+  const action = pick.actions[0][0]
+  pick.myTeam[0].assignedPosition = 'TOP'
+  pick.timer.phase = 'PLANNING'
+  action.isInProgress = false
+  await tick(0)
+  pick.myTeam[0].championPickIntent = 134
+  assert.equal((await tick(500)).notice, undefined)
+  assert.deepEqual(
+    moves.map((move) => move.stage),
+    ['intent'],
+  )
+  data[session] = turn('ban', 0)
+  data[session].myTeam[0].assignedPosition = 'TOP'
+  await tick(1500)
+  data[session] = pick
+  pick.timer.phase = 'BAN_PICK'
+  action.isInProgress = true
+  action.championId = 134
+  await tick(2000)
+  assert.match((await tick(4999)).notice.message, /1 秒后锁定/)
+  assert.equal(moves.length, 3)
+  await tick(5000)
+  await tick(7000)
+  assert.deepEqual(
+    moves.map((move) => [move.kind, move.stage, move.championId]),
+    [
+      ['pick', 'intent', 134],
+      ['ban', undefined, 7],
+      ['pick', 'hover', 134],
+      ['pick', undefined, 134],
+    ],
+  )
+})
+
+test('仅亮出不锁定，重新开局后才可再次亮出', async () => {
+  const { data, moves, tick } = draftRun({
+    lockMode: 'hover',
+    ignoreAllyIntent: true,
+  })
+  await tick(0)
+  data[session].actions[0][0].championId = 103
+  await tick(20000)
+  data[session].actions[0][0].championId = 0
+  await tick(25000)
+  data[session].gameId++
+  await tick(30000)
+  assert.deepEqual(
+    moves.map((move) => [move.gameId, move.stage, move.championId]),
+    [
+      ['52', 'hover', 103],
+      ['53', 'hover', 103],
+    ],
+  )
+})
+
+test('已亮出后手动改选、未回显、队友改选、回合或阶段变化均取消原锁定', async () => {
+  for (const change of [
+    (data) => {
+      data[session].actions[0][0].championId = 134
+    },
+    (data) => {
+      data[session].actions[0][0].championId = 0
+    },
+    (data) => {
+      data[session].myTeam[1].championPickIntent = 61
+    },
+    (data) => {
+      data[session].actions[0][0].isInProgress = false
+    },
+    (data) => {
+      data[session] = turn('ban', 3)
+    },
+    (data) => {
+      data[phase] = 'Lobby'
+    },
+  ]) {
+    const { data, moves, tick } = draftRun({
+      lockMode: 'delay',
+      lockDelay: 2,
+      banDelay: 3,
+    })
+    await tick(0)
+    data[session].actions[0][0].championId = 61
+    const original = structuredClone(data)
+    change(data)
+    await tick(1000)
+    Object.assign(data, original)
+    await tick(3000)
+    assert.deepEqual(
+      moves.map((move) => move.stage),
+      ['hover'],
+    )
+  }
+})
+
+test('禁用目标或所在回合改变时重置延迟，倒计时内换号不再提交', async () => {
+  const { data, moves, tick } = draftRun({ banDelay: 2 })
+  data[session] = turn('ban', 3)
+  assert.match((await tick(0)).notice.message, /2 秒后禁用/)
+  data[session].myTeam[1].championPickIntent = 238
+  assert.equal((await tick(1500)).notice.championId, 7)
+  await tick(2000)
+  data[session].actions[0][0].id++
+  await tick(3000)
+  await tick(4999)
+  assert.equal(moves.length, 0)
+  await tick(5000)
+  assert.equal(moves[0].championId, 7)
+  data[session].gameId++
+  await tick(6000)
+  data[current] = { ...user, puuid: 'other' }
+  assert.equal((await tick(8500)).state, 'changed')
+  assert.equal(moves.length, 1)
+})
