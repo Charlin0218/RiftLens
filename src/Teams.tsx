@@ -5,7 +5,8 @@ import type { AwardAnimation } from './MatchIcons.tsx'
 import { Scoreboard } from './Scoreboard.tsx'
 import type { BoardSummary } from './teamStats.ts'
 
-export type TeamSource =
+export type PlayerView = { key: string; page: number }
+export type TeamSource = { viewer?: PlayerView } & (
   | { kind: 'offline' }
   | { kind: 'demo' }
   | {
@@ -13,6 +14,7 @@ export type TeamSource =
       loader: ReturnType<typeof rosterLoader>
       errors: Record<string, string>
     }
+)
 
 function LoadTeam({
   gameId,

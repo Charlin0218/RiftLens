@@ -196,7 +196,9 @@ export function TimelineChart({
     name:
       (heroes[member.championId ?? 0] ?? '英雄 ' + (index + 1)) +
       ' · ' +
-      (member.isSelf ? '我' : (member.name ?? '玩家 ' + (index + 1))),
+      (member.isSelf
+        ? (member.viewLabel ?? '我')
+        : (member.name ?? '玩家 ' + (index + 1))),
   }))
   const title = (slot: number) =>
     options.find((entry) => entry.id === slot)?.name ?? '未知玩家'

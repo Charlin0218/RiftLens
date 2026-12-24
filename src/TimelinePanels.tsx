@@ -8,6 +8,7 @@ import { Items, Icon, Portrait } from './MatchIcons.tsx'
 import { PlayerPair } from './PlayerPair.tsx'
 import type { Match } from './review.ts'
 import type { BoardSummary, Member } from './teamStats.ts'
+import type { PlayerView } from './Teams.tsx'
 import { TimelineChart } from './TimelineChart.tsx'
 import {
   clockText,
@@ -23,6 +24,7 @@ type Props = {
   game: Match
   board: BoardSummary
   isDemo: boolean
+  viewer?: PlayerView
   tab: TimelineTab
   change: (next: TimelineTab) => void
 }
@@ -132,7 +134,7 @@ function Events({
       <span className="event-player" title={player.name ?? '匿名玩家'}>
         <Portrait id={player.championId} />
         {heroes[player.championId ?? 0] ?? '未知英雄'}
-        {player.isSelf ? '（我）' : ''}
+        {player.isSelf ? '（' + (player.viewLabel ?? '我') + '）' : ''}
       </span>
     ) : (
       <span>{id === 0 ? '无击杀者' : '未知'}</span>
@@ -167,7 +169,7 @@ function Events({
           <option value={0}>全部玩家</option>
           {Array.from(members, ([id, member]) => (
             <option value={id} key={id}>
-              {member.isSelf ? '我 · ' : ''}
+              {member.isSelf ? (member.viewLabel ?? '我') + ' · ' : ''}
               {heroes[member.championId ?? 0]} · {member.name ?? '匿名玩家'}
             </option>
           ))}
@@ -235,7 +237,45 @@ const messages = {
   invalid: '时间线与结算无法核对，已停止展示',
   unavailable: '暂时无法获取时间线',
 }
-export function TimelinePanels({ game, board, isDemo, tab, change }: Props) {
+async function queryTimeline(
+  gameId: string,
+  viewer?: PlayerView,
+): Promise<TimelineReply> {
+  const bridge = window.riftlens
+  if (!bridge) return { state: 'unavailable' }
+  if (!viewer) return bridge.timeline(gameId)
+  const result = await bridge.playerDetail(
+    viewer.key,
+    viewer.page,
+    gameId,
+    true,
+  )
+  if (result.state === 'ready' && 'timeline' in result && result.timeline)
+    return { state: 'ready', timeline: result.timeline }
+  switch (result.state) {
+    case 'hidden':
+    case 'denied':
+      return { state: 'denied' }
+    case 'missing':
+    case 'limited':
+    case 'timeout':
+    case 'changed':
+    case 'invalid':
+    case 'cancelled':
+      return { state: result.state }
+    default:
+      return { state: 'unavailable' }
+  }
+}
+
+export function TimelinePanels({
+  game,
+  board,
+  isDemo,
+  tab,
+  change,
+  viewer,
+}: Props) {
   const gameId = String(game.gameId)
   const [request, refresh] = useState(0)
   const [response, setResponse] = useState<TimelineReply | null>(null)
@@ -259,9 +299,7 @@ export function TimelinePanels({ game, board, isDemo, tab, change }: Props) {
       try {
         const result: TimelineReply = isDemo
           ? { state: 'ready', timeline: demoTimeline(game, board) }
-          : window.riftlens
-            ? await window.riftlens.timeline(gameId)
-            : { state: 'unavailable' }
+          : await queryTimeline(gameId, viewer)
         if (active) setResponse(result)
       } catch (error) {
         console.warn(
@@ -275,7 +313,7 @@ export function TimelinePanels({ game, board, isDemo, tab, change }: Props) {
     return () => {
       active = false
     }
-  }, [isDemo, gameId, request])
+  }, [isDemo, gameId, request, viewer?.key, viewer?.page])
   const data =
     response?.state === 'ready' && sameRoster(response.timeline, board, gameId)
       ? response.timeline

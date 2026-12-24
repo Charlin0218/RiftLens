@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useContext, useState, createContext, type ReactNode } from 'react'
 
 import { heroes } from './champions.ts'
 import { Portrait } from './MatchIcons.tsx'
@@ -9,6 +9,26 @@ import { paths, runeName } from './runePage.ts'
 import type { BoardSummary, Member } from './teamStats.ts'
 import './player-pair.css'
 
+const Players = createContext<{
+  slots: Record<number, number>
+  select: (team: number, id: number) => void
+} | null>(null)
+
+export function MatchSelection({ children }: { children: ReactNode }) {
+  const [slots, setSlots] = useState<Record<number, number>>({})
+  return (
+    <Players.Provider
+      value={{
+        slots,
+        select: (team, id) =>
+          setSlots((current) => ({ ...current, [team]: id })),
+      }}
+    >
+      {children}
+    </Players.Provider>
+  )
+}
+
 function PlayerPicker({
   group,
   children,
@@ -16,13 +36,14 @@ function PlayerPicker({
   group: BoardSummary['groups'][number]
   children: (player: Member) => ReactNode
 }) {
-  const [selected, select] = useState(
-    Math.max(
-      0,
-      group.players.findIndex((player) => player.isSelf),
-    ),
-  )
-  const member = group.players[selected] ?? group.players[0]
+  const selection = useContext(Players)
+  const selected = selection?.slots[group.team]
+  const member =
+    group.players.find(
+      (row) => row.detail?.participantId === selected && selected !== undefined,
+    ) ??
+    group.players.find((row) => row.isSelf) ??
+    group.players[0]
   return (
     <div className={'pair-card ' + (group.isOwn ? 'is-ally' : 'is-enemy')}>
       <div className="pair-top">
@@ -37,7 +58,10 @@ function PlayerPicker({
                 ' · ' +
                 (player.name ?? '匿名玩家')
               }
-              onClick={() => select(index)}
+              onClick={() => {
+                if (player.detail)
+                  selection?.select(group.team, player.detail.participantId)
+              }}
             >
               <Portrait id={player.championId} />
             </button>
@@ -48,7 +72,7 @@ function PlayerPicker({
         <PlayerLink player={member}>{member.name ?? '匿名玩家'}</PlayerLink>
         <small>
           {heroes[member.championId ?? 0]}
-          {member.isSelf ? ' · 我' : ''}
+          {member.isSelf ? ' · ' + (member.viewLabel ?? '我') : ''}
         </small>
       </div>
       {children(member)}
