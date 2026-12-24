@@ -6,6 +6,8 @@ function exposeReview() {
     status: () => ipcRenderer.invoke('game:status'),
     teams: (gameId: string) => ipcRenderer.invoke('lobby:teams', gameId),
     timeline: (gameId: string) => ipcRenderer.invoke('lobby:timeline', gameId),
+    championInfo: (account: string, championId: number) =>
+      ipcRenderer.invoke('tools:champion', [account, championId]),
     inventory: (account: string) =>
       ipcRenderer.invoke('tools:inventory', account),
     backgrounds: (account: string) =>

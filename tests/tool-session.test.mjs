@@ -35,6 +35,8 @@ function setup() {
         read: async (path) => {
           calls.push(path)
           if (path.endsWith('current-summoner')) return state.owner
+          if (path === '/lol-game-data/assets/v1/champions/103.json')
+            return state.champion()
           if (path.endsWith('/friends'))
             return state.people.map((name) => ({
               puuid: name + '-puuid',
@@ -211,4 +213,23 @@ test('确认期间背景改变后即使改回或监听断开也停止，监听�
     assert.equal(writes.length, changed ? 0 : 1)
     assert.ok(lifetime.aborted)
   }
+})
+
+test('英雄图鉴校验编号和账号，关闭连接后丢弃旧请求', async () => {
+  const { id, state, service, calls, writes } = setup()
+  assert.equal((await service.championInfo(id, '103')).state, 'invalid')
+  assert.equal((await service.championInfo('other', 103)).state, 'offline')
+  assert.deepEqual(calls, [])
+  state.champion = () => ({ id: 103, name: '阿狸' })
+  const result = await service.championInfo(id, 103)
+  assert.equal(result.state, 'ready')
+  assert.equal(result.name, '阿狸')
+  const hold = Promise.withResolvers()
+  state.champion = () => hold.promise
+  const pending = service.championInfo(id, 103)
+  await new Promise((resolve) => setImmediate(resolve))
+  service.close()
+  hold.resolve({ id: 103, name: '过期数据' })
+  assert.equal((await pending).state, 'cancelled')
+  assert.deepEqual(writes, [])
 })

@@ -484,6 +484,11 @@ function registerSources(
     if (reply.state === 'changed' || reply.state === 'login') stopForChange()
     return reply
   }
+  handle('tools:champion', (input) =>
+    Array.isArray(input) && input.length === 2
+      ? tools.championInfo(input[0], input[1])
+      : { state: 'invalid' },
+  )
   handle('tools:inventory', (account) => tools.inventory(account))
   handle('tools:backgrounds', (account) => tools.backgrounds(account))
   handle('tools:friends', async (account) => {

@@ -23,6 +23,10 @@ type LobbyResult = Awaited<ReturnType<typeof readLobby>>
 type PlayerReply<Method extends 'find' | 'profile' | 'page' | 'detail'> =
   Promise<Awaited<ReturnType<PlayerWorkspace[Method]>> | { state: 'offline' }>
 export type ToolBridge = {
+  championInfo: (
+    account: string,
+    championId: number,
+  ) => ReturnType<ToolSession['championInfo']>
   inventory: (account: string) => ReturnType<ToolSession['inventory']>
   backgrounds: (account: string) => ReturnType<ToolSession['backgrounds']>
   friends: (account: string) => ReturnType<ToolSession['friends']>

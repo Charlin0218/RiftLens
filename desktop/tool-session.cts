@@ -1,3 +1,4 @@
+import { loadChampionInfo } from './champion-info.cjs'
 import { loadFriends, loadFriendLastGame } from './friend-tools.cjs'
 import { sameMatch } from './history.cjs'
 import { withLobby, type LobbySelection, type Read } from './lobby.cjs'
@@ -113,6 +114,18 @@ export class ToolSession {
     } finally {
       this.pending--
     }
+  }
+  championInfo(account: unknown, championId: unknown) {
+    if (
+      typeof championId !== 'number' ||
+      !Number.isInteger(championId) ||
+      championId < 1 ||
+      championId > 100000
+    )
+      return Promise.resolve(invalid)
+    return this.query(account, ({ read, selection }) =>
+      loadChampionInfo(read, selection, championId),
+    )
   }
   inventory(account: unknown) {
     return this.query(account, ({ read, selection }) =>
