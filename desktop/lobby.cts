@@ -128,6 +128,10 @@ export async function readLobby(
   if (!signal.aborted) trace?.('result', result.state)
   if (result.state === 'ready')
     return { ...result, viaFolder: connection.viaFolder }
+  // This is the login owner's history. Rejecting a different resource (for
+  // example a friend's history or the rune catalogue) is scoped to that request.
+  if (result.state === 'denied')
+    return { state: 'denied', disconnect: true } as const
   if (
     canRetryHistory &&
     !signal.aborted &&
