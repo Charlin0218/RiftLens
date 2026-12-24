@@ -17,6 +17,7 @@ import {
 } from './automation.ts'
 import { heroes } from './champions.ts'
 import { Icon, Portrait } from './MatchIcons.tsx'
+import { spellIds } from './presetPlan.ts'
 import { PresetRunes } from './PresetRunes.tsx'
 import { pageFromPreset, presetFromPage, type RunePage } from './runePage.ts'
 import './hero-presets.css'
@@ -30,18 +31,6 @@ const modeLabels: Record<DraftMode, string> = {
   'one-for-all': '克隆',
   ultimate: '终极魔典',
   bot: '人机',
-}
-const spellIds: Record<Preset['first'], number> = {
-  闪现: 4,
-  点燃: 14,
-  传送: 12,
-  惩戒: 11,
-  治疗术: 7,
-  屏障: 21,
-  净化: 1,
-  疾跑: 6,
-  虚弱: 3,
-  标记: 32,
 }
 type Props = {
   settings: Settings
