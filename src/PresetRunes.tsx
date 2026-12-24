@@ -15,7 +15,7 @@ type Props = {
   change: (page: RunePage) => void
 }
 
-function RuneIcon({ id }: { id: number }) {
+export function RuneIcon({ id }: { id: number }) {
   const icon = runeIcons[id]
   if (!icon) return <Icon kind="runes" id={id} />
   const column = icon.index % 8

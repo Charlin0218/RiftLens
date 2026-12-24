@@ -1,0 +1,100 @@
+.pair-grid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 14px;
+}
+.pair-card {
+  min-width: 0;
+  padding: 14px;
+  background: linear-gradient(160deg, var(--wash), #0c1925 73%);
+  border-radius: 9px;
+  --icon-size: 27px;
+  font-size: 13px;
+}
+.pair-top,
+.pair-top > div,
+.pair-name,
+.rune-effect,
+.rune-shards,
+.rune-shards > span,
+.path-name {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.pair-top {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  color: var(--side);
+}
+.pair-top > div {
+  flex-wrap: wrap;
+}
+.pair-top button {
+  background: none;
+  border: 0;
+  padding: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+}
+.pair-top .portrait {
+  --icon-size: 32px;
+  opacity: 0.68;
+}
+.pair-top :is([aria-pressed='true'], button:hover) .portrait {
+  opacity: 1;
+  box-shadow: 0 0 0 2px var(--side);
+}
+.pair-name {
+  border-bottom: 1px solid #ffffff14;
+  padding: 8px 0;
+  font-weight: 600;
+}
+.pair-name > *:first-child {
+  max-width: 64%;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.pair-name small {
+  white-space: nowrap;
+}
+.path-name,
+.rune-shards {
+  --icon-size: 18px;
+  margin: 11px 0 4px;
+  color: var(--side);
+  font-weight: 600;
+}
+.rune-effect {
+  min-height: 48px;
+  padding-left: 5px;
+}
+.rune-effect small {
+  display: block;
+  font-size: 12px;
+}
+.rune-effect .preset-sprite {
+  flex: none;
+}
+.rune-effect .game-icon {
+  border-radius: 50%;
+}
+.rune-shards {
+  padding-top: 9px;
+  border-top: 1px solid #ffffff14;
+  margin-bottom: 0;
+  font-size: 12px;
+  color: var(--dim);
+  flex-wrap: wrap;
+}
+.rune-shards span {
+  gap: 4px;
+}
+@container results (max-width:660px) {
+  .pair-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
