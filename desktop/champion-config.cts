@@ -107,7 +107,8 @@ function check(condition: unknown, state: State = 'changed'): asserts condition 
   if (!condition) throw new Halt(state)
 }
 
-function lockedCell(session: z.infer<typeof draft>, expected: Snapshot, self: Self) {
+type LockedChoice = Pick<Snapshot, 'gameId' | 'queueId' | 'championId' | 'position'>
+function lockedCell(session: z.infer<typeof draft>, expected: LockedChoice, self: Self) {
   const local = session.localPlayerCellId
   const members = session.myTeam.filter((member) => member.cellId === local)
   check(members.length === 1 && session.gameId === expected.gameId &&
@@ -123,6 +124,29 @@ function lockedCell(session: z.infer<typeof draft>, expected: Snapshot, self: Se
   check(picks.length === 1 && picks[0].completed && picks[0].isAllyAction !== false &&
     !picks[0].isInProgress && picks[0].championId === expected.championId)
   return local
+}
+
+function knownPosition(queueId: number, position: string) {
+  if (positions.includes(position)) return true
+  // Queues without lanes may return an explicit empty position. Ranked queues must identify a lane.
+  return position === '' && [450, 1700, 1710, 1750, 1900, 1020, 1400].includes(queueId)
+}
+
+export function lockedChoice(raw: unknown, self: Self): LockedChoice | null {
+  const session = draft.safeParse(raw).data
+  if (!session) return null
+  const local = session.myTeam.find((member) => member.cellId === session.localPlayerCellId)
+  const own = player.safeParse(local).data
+  if (!own || own.championId <= 0 || !knownPosition(session.queueId, own.assignedPosition)) return null
+  const choice = { gameId: session.gameId, queueId: session.queueId,
+    championId: own.championId, position: own.assignedPosition }
+  try {
+    lockedCell(session, choice, self)
+    return choice
+  } catch (error) {
+    if (error instanceof Halt) return null
+    throw new Error('校验本人选人记录失败', { cause: error })
+  }
 }
 
 const styleCatalog = z.object({
@@ -188,6 +212,14 @@ function dedicated(item?: Page) {
   return item?.name === PAGE_NAME && item.isEditable === true &&
     item.isTemporary === false && item.isRecommendationOverride !== true
 }
+export function pageGrant(raw: unknown) {
+  const list = pages.safeParse(raw).data
+  if (!list || new Set(list.map((entry) => entry.id)).size !== list.length) return null
+  const named = list.filter((entry) => entry.name === PAGE_NAME)
+  if (!named.length) return { kind: 'create' } as const
+  if (named.length !== 1 || !dedicated(named[0]) || named[0].id <= 0) return null
+  return { kind: 'reuse', pageId: named[0].id } as const
+}
 function matches(item: Page, target: Runes) {
   return item.primaryStyleId === target.primaryStyleId &&
     item.subStyleId === target.subStyleId && isDeepStrictEqual(item.selectedPerkIds, target.selectedPerkIds)
@@ -223,7 +255,7 @@ function sessionReader(read: Read, request: ConfigRequest, expected: Snapshot, c
   let local: number | undefined
   let level: number | undefined
   const mode = queues.get(expected.queueId)
-  check(mode && positions.includes(expected.position), 'unsupported')
+  check(mode && knownPosition(expected.queueId, expected.position), 'unsupported')
   function guard() {
     const blocked = claim.cancelled ?? gate(request)
     if (blocked) throw new Halt(blocked)
