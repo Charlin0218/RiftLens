@@ -70,7 +70,8 @@ function fixture(plan) {
   }
   async function write(command) {
     writes.push(structuredClone(command))
-    return hooks.write?.(command)
+    if (hooks.write) return hooks.write(command)
+    return command.kind === start ? { startedSearchId: 'sample-search' } : undefined
   }
   const advance = (ms) => { now += ms }
   function tick(signal = controller.signal) {
@@ -88,7 +89,7 @@ function fixture(plan) {
     data[phase] = 'Matchmaking'
     room.canStartActivity = false
     Object.assign(status, {
-      queueId: 420, lobbyId: room.partyId, searchState: 'Searching',
+      queueId: 420, lobbyId: room.partyId, searchState: 'Searching', searchId: 'sample-search',
       isCurrentlyInQueue: true, estimatedQueueTime: 12, timeInQueue: 0,
     })
   }
@@ -571,7 +572,7 @@ test('三种写操作异常均只调用一次，写后读取异常返回未核�
       client.advance(10000)
     }
     client.hooks.write = () => { throw new Error('private-payload') }
-    assert.deepEqual(await client.tick(), { state: 'write-failed', action: kind, deadline: null })
+    assert.deepEqual(await client.tick(), { state: 'unverified', action: kind, deadline: null })
     await client.tick()
     client.checkWrites(...(kind === cancel ? [start, cancel] : [kind]))
   }
@@ -692,4 +693,36 @@ test('轮询间手动停止会清除倒计时，旧版本与过期授权均不�
   client.advance(5000)
   assert.equal((await client.tick()).action, start)
   client.checkWrites(start)
+})
+
+test('房间和秒级计时完全一致也不能据此取消，必须有本次启动的独立搜索标识', async () => {
+  for (const proof of ['none', 'manual', 'absent']) {
+    const client = fixture(timed)
+    client.hooks.write = () => proof === 'none' ? undefined : { startedSearchId: 'owned' }
+    await client.beginSearch()
+    if (proof === 'manual') client.status.searchId = 'new-search'
+    else delete client.status.searchId
+    client.advance(100)
+    await client.tick()
+    client.advance(20400)
+    client.status.timeInQueue = 20
+    const reached = await client.tick()
+    assert.ok(['manual', 'queue-timeout'].includes(reached.state))
+    assert.equal(reached.action, null)
+    await client.tick()
+    client.checkWrites(start)
+  }
+})
+
+test('发出命令后回执超时不能报确定失败，明确拒绝和限流不重试', async () => {
+  for (const [issue, state] of [
+    ['timeout','unverified'],['unreachable','unverified'],['unavailable','unverified'],
+    ['denied','denied'],['limited','limited'],['badRequest','write-failed'],
+  ]) {
+    const client = fixture({ ...solo, delaySeconds: 0 })
+    client.hooks.write = () => { throw new LobbyError(issue) }
+    assert.equal((await client.tick()).state, state)
+    await client.tick()
+    client.checkWrites(start)
+  }
 })

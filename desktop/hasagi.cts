@@ -146,8 +146,11 @@ function createSession(
           maxContentLength: 1024 * 1024,
           retryOptions: { maxRetries: 0 },
         })
-        // The client cannot attribute a concurrent user cancellation to this request.
-        return operation.kind === 'cancelMatchmaking' ? undefined : result
+        // No independent search token is available. Neither a raw response
+        // nor elapsed time proves this request started or cancelled a search.
+        if (operation.kind === 'cancelMatchmaking' || operation.kind === 'startMatchmaking')
+          return undefined
+        return result
       } catch (reason) {
         throw translate(reason)
       }

@@ -66,7 +66,7 @@ export async function startingRoom(read: Read, selection: Selection, plan: Plan)
 export type QueueCommand = { kind: 'reconnect' | 'startMatchmaking' | 'cancelMatchmaking' }
 type Write = (command: QueueCommand) => Promise<unknown>
 type State = 'disabled' | 'invalid' | 'expired' | 'stopped' | 'manual' | 'changed'
-  | 'busy' | 'idle' | 'waiting' | 'countdown' | 'searching' | 'submitted' | 'done'
+  | 'queue-timeout' | 'busy' | 'idle' | 'waiting' | 'countdown' | 'searching' | 'submitted' | 'done'
   | 'denied' | 'limited' | 'timeout' | 'unavailable' | 'write-failed' | 'unverified'
 export type QueueResult = {
   state: State
@@ -124,6 +124,7 @@ const lobbySchema = z.object({
 })
 const seconds = z.number().nonnegative()
 const searchSchema = z.object({
+  searchId: key.optional(),
   version: revision,
   isCurrentlyInQueue: z.boolean(),
   searchState: key,
@@ -205,6 +206,7 @@ type Run = {
   room?: Room
   countdown?: { target: unknown; due: number }
   startedAt?: number
+  startedSearchId?: string
   search?: { observedAt: number; elapsed: number; penalty: number; version: Search['version'] }
 }
 type Candidate =
@@ -227,6 +229,7 @@ function timeoutAction(run: Run, search: Search, target: unknown, now: number): 
   requireState(startedAt !== undefined && elapsed !== undefined && run.room)
   requireState(search.isCurrentlyInQueue && search.searchState === 'Searching' &&
     search.lobbyId === run.room.party && search.queueId === plan.queueId)
+  if (run.startedSearchId) requireState(search.searchId === run.startedSearchId)
   const ageMs = now - startedAt
   requireState(ageMs >= 0 && Math.abs(ageMs - elapsed * 1000) < clockToleranceMs)
   const penalty = search.lowPriorityData?.penaltyTime ?? 0
@@ -244,6 +247,11 @@ function timeoutAction(run: Run, search: Search, target: unknown, now: number): 
   const remaining = threshold + penalty - Math.min(ageMs / 1000, elapsed)
   if (remaining > 0)
     return result('searching', null, Math.min(plan.expiresAt, now + Math.ceil(remaining * 1000)))
+  // A room, timestamps and a version cannot distinguish a user's instant restart.
+  if (!run.startedSearchId) {
+    run.stage = 'done'
+    return result('queue-timeout')
+  }
   return { kind: 'cancelMatchmaking', target: { target, threshold } }
 }
 
@@ -291,10 +299,17 @@ async function queueAction(
 }
 
 // 仅由能证明本次取消归属的 Provider 生成。HTTP 成功、空响应或回到 Lobby 均不足以证明。
+const ownership = z.strictObject({ startedSearchId: key })
 const cancellation = z.strictObject({ cancelledByThisRequest: z.literal(true) })
 function failure(reason: unknown, action: QueueResult['action'], returned: boolean): State {
   if (reason instanceof Halt) return reason.state
-  if (action) return returned ? 'unverified' : 'write-failed'
+  if (action) {
+    if (!returned && reason instanceof LobbyError) {
+      if (reason.issue === 'denied' || reason.issue === 'limited') return reason.issue
+      if (reason.issue === 'badRequest' || reason.issue === 'missing') return 'write-failed'
+    }
+    return 'unverified'
+  }
   if (reason instanceof z.ZodError) return 'invalid'
   if (reason instanceof LobbyError) {
     const issue = reason.issue
@@ -377,6 +392,7 @@ export class QueueFlow {
       run.stage = 'requeue'
     } else if (kind === 'startMatchmaking') {
       run.startedAt = sentAt
+      run.startedSearchId = ownership.safeParse(receipt).data?.startedSearchId
       run.stage = run.stage === 'initial' && run.plan.requeue !== 'never' ? 'searching' : 'done'
     }
   }
