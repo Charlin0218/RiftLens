@@ -95,6 +95,10 @@ export async function verifyPanels(page) {
           /听风过峡谷/,
         )
       } else if (label === '构建') {
+        assert.match(
+          await panel.locator('.pair-name').first().innerText(),
+          /听风过峡谷/,
+        )
         assert.equal(await panel.locator('.skill-grid').count(), 2)
         assert.ok((await panel.locator('.build-event').count()) > 8)
       } else if (label === '事件') {
