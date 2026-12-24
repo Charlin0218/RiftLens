@@ -10,7 +10,7 @@ import type {
 import { heroes } from './champions.ts'
 import { demoBoard } from './demoBoard.ts'
 import { Portrait } from './MatchIcons.tsx'
-import { demo, mode } from './matches.ts'
+import { demo, mode, outcome } from './matches.ts'
 import { exampleHistory } from './playerHistory.ts'
 import './panel.css'
 
@@ -49,7 +49,8 @@ function sample(): RosterView {
   }
 }
 
-function numbers(matches: PreviewMatch[]) {
+function numbers(recent: PreviewMatch[]) {
+  const matches = recent.filter((row) => outcome(row).counted)
   const total = matches.reduce(
     (sum, row) => ({
       wins: sum.wins + Number(row.win),
@@ -59,6 +60,7 @@ function numbers(matches: PreviewMatch[]) {
     { wins: 0, points: 0, deaths: 0 },
   )
   return {
+    count: matches.length,
     winRate: matches.length
       ? Math.round((100 * total.wins) / matches.length) + '%'
       : '—',
@@ -66,7 +68,7 @@ function numbers(matches: PreviewMatch[]) {
   }
 }
 function Row({ player }: { player: PreviewPlayer }) {
-  const { winRate, kda } = numbers(player.recent)
+  const { winRate, kda, count } = numbers(player.recent)
   const name =
     player.name ||
     (player.isSelf
@@ -88,7 +90,7 @@ function Row({ player }: { player: PreviewPlayer }) {
         <>
           <div className="rate">
             {winRate}
-            <small>{player.recent.length} 局</small>
+            <small>{count} 局</small>
           </div>
           <div>
             {kda}
@@ -98,14 +100,15 @@ function Row({ player }: { player: PreviewPlayer }) {
             {player.recent.slice(0, 3).map((match, index) => (
               <span
                 key={index}
-                className={match.win ? 'win' : 'loss'}
+                className={outcome(match).style}
                 title={
+                  (outcome(match).counted ? '' : outcome(match).label + ' · ') +
                   (heroes[match.championId] ?? '英雄') +
                   ' · ' +
                   [match.kills, match.deaths, match.assists].join(' / ')
                 }
               >
-                {match.win ? '胜' : '负'}
+                {outcome(match).short}
               </span>
             ))}
           </div>

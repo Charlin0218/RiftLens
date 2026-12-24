@@ -8,7 +8,7 @@ type Match = Selection['match']
 export type PreviewMatch = Pick<
   Match,
   'championId' | 'queueId' | 'win' | 'kills' | 'deaths' | 'assists'
->
+> & { remake?: boolean; abort?: boolean }
 export type PreviewPlayer = Pick<
   Room['players'][number],
   'side' | 'name' | 'isSelf' | 'championId'
@@ -26,17 +26,30 @@ export type RosterView =
     }
 export type RosterSnapshot = { sequence: number; view: RosterView }
 
-function preview(matches: Match[]) {
+function preview(matches: PreviewMatch[]) {
   return matches
     .slice(0, 20)
-    .map(({ championId, queueId, win, kills, deaths, assists }) => ({
-      championId,
-      queueId,
-      win,
-      kills,
-      deaths,
-      assists,
-    }))
+    .map(
+      ({
+        championId,
+        queueId,
+        win,
+        kills,
+        deaths,
+        assists,
+        remake,
+        abort,
+      }) => ({
+        ...(remake === true ? { remake: true } : {}),
+        ...(abort === true ? { abort: true } : {}),
+        championId,
+        queueId,
+        win,
+        kills,
+        deaths,
+        assists,
+      }),
+    )
 }
 
 // The small window only observes results already obtained for the main window.

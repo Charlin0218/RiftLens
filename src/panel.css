@@ -141,6 +141,10 @@ article small {
   height: 22px;
   border-radius: 4px;
 }
+.neutral {
+  color: #cfdeea;
+  background: #304254;
+}
 .win {
   background: #1b3c39;
   color: #82e9ca;

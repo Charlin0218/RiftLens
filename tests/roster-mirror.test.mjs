@@ -116,3 +116,20 @@ test('进入等待和读取失败时不保留上一场，已取消的旧请求�
     })
   }
 })
+
+test('重开和中止只传布尔值，不能透传中断原因或附加信息', () => {
+  const mirror = new RosterMirror(() => {})
+  mirror.roster(room, [
+    { ...match, remake: true },
+    { ...match, abort: true },
+    { ...match, abort: 'secret' },
+  ])
+  const result = mirror.snapshot(false).view.players[0].recent
+  assert.equal(result[0].remake, true)
+  assert.equal(result[1].abort, true)
+  assert.equal(result[2].abort, undefined)
+  assert.doesNotMatch(
+    JSON.stringify(result),
+    /secret|note|accountId|gameId|creation/,
+  )
+})
