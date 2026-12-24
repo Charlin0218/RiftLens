@@ -37,6 +37,24 @@ export function profile(value: unknown) {
   return { puuid, summoner: id(summonerId), account: id(accountId) }
 }
 type Self = NonNullable<ReturnType<typeof profile>>
+export type RegisterPlayer = (player: Self) => string
+
+function isHidden(player: Row) {
+  return Boolean(
+    (player.nameVisibilityType != null &&
+      player.nameVisibilityType !== 'VISIBLE') ||
+    player.isAnonymous ||
+    player.isBot ||
+    player.bot ||
+    player.isHidden ||
+    player.privacy === 'PRIVATE' ||
+    player.privacy === 'HIDDEN',
+  )
+}
+
+export function publicPlayer(player: Row) {
+  return isHidden(player) ? null : profile(player)
+}
 
 function isSelf(player: Row, self: Self) {
   if (player.puuid) return player.puuid === self.puuid
@@ -238,8 +256,12 @@ export function sameMatch(left: Selection['match'], right: Selection['match']) {
   )
 }
 
-function displayName(player: Row) {
-  for (const value of [player.gameName, player.summonerName]) {
+export function displayName(player: Row) {
+  for (const value of [
+    player.gameName,
+    player.riotIdGameName,
+    player.summonerName,
+  ]) {
     if (
       typeof value === 'string' &&
       value.trim() &&
@@ -257,7 +279,12 @@ function isArena(game: Row) {
   )
 }
 
-export function scoreboard(raw: unknown, self: Self, selection: Selection) {
+export function scoreboard(
+  raw: unknown,
+  self: Self,
+  selection: Selection,
+  register?: RegisterPlayer,
+) {
   const game = object(raw)
   const selected = selection.match
   const owned = matchFrom(game, self, selection.server)
@@ -289,7 +316,12 @@ export function scoreboard(raw: unknown, self: Self, selection: Selection) {
     if (slot === null || slots.has(slot) || !team) return null
     slots.add(slot)
     const identity = identities.get(slot) ?? {}
-    const verified = profile(identity)
+    const verified = publicPlayer(identity)
+    const canIdentify =
+      verified &&
+      [...identities.values()].filter(
+        (player) => player.puuid === verified.puuid,
+      ).length === 1
     if (
       slot > 0 &&
       verified &&
@@ -306,7 +338,11 @@ export function scoreboard(raw: unknown, self: Self, selection: Selection) {
       team,
       isSelf: identity.puuid === self.puuid,
       placement: arena ? count(stats.subteamPlacement) || null : null,
-      name: displayName(identity),
+      name:
+        isHidden(identity) || (identity.puuid && !verified)
+          ? null
+          : displayName(identity),
+      ...(canIdentify && register ? { playerKey: register(verified) } : {}),
       championId: count(participant.championId),
       level: count(stats.champLevel),
       kills: count(stats.kills),
@@ -340,25 +376,46 @@ export function scoreboard(raw: unknown, self: Self, selection: Selection) {
 
 // A history page sometimes already includes both teams. Keep these snapshots
 // separate from personal records so neither names nor rosters reach the library.
-export function historyBoards(raw: unknown, self: Self, history: History) {
+export function historyBoards(
+  raw: unknown,
+  self: Self,
+  history: History,
+  register?: RegisterPlayer,
+) {
   const boards: Record<string, NonNullable<ReturnType<typeof scoreboard>>> = {}
   const matches = new Map(history.matches.map((match) => [match.gameId, match]))
   for (const game of rows(object(object(raw).games).games)) {
     // A partial list can contain players on both sides. It must not prevent
-    // fetching the full game when the user expands it. Arena sizes vary.
+    // preloading the complete game. Arena sizes vary.
     if (
       !Array.isArray(game.participants) ||
       game.participants.length !== 10 ||
       isArena(game)
     )
       continue
+    const slots = new Set(
+      rows(game.participantIdentities).map((row) => count(row.participantId)),
+    )
+    if (
+      slots.size !== 10 ||
+      slots.has(null) ||
+      rows(game.participants).some(
+        (row) => !slots.has(count(row.participantId)),
+      )
+    )
+      continue
     const match = matches.get(String(game.gameId))
     if (!match || boards[match.gameId]) continue
-    const board = scoreboard(game, self, {
-      match,
-      server: history.server,
-      id: history.id,
-    })
+    const board = scoreboard(
+      game,
+      self,
+      {
+        match,
+        server: history.server,
+        id: history.id,
+      },
+      register,
+    )
     if (
       board &&
       board.members.filter((row) => row.team === 100).length === 5 &&

@@ -1,0 +1,296 @@
+import { randomUUID } from 'node:crypto'
+
+import {
+  displayName,
+  historyFor,
+  matchesAccount,
+  profile,
+  publicPlayer,
+  type RegisterPlayer,
+  type Selection,
+} from './history.cjs'
+import {
+  sameProfile,
+  withLobby,
+  type LobbySelection,
+  type Read,
+} from './lobby.cjs'
+import { LobbyError } from './lobby-provider.cjs'
+
+// Same-region League Client match history and gameflow grouping adapted from
+// LeagueAkari, MIT (Hanxven). See UPSTREAM.md for the source locations.
+type Player = NonNullable<ReturnType<typeof profile>>
+const current = '/lol-summoner/v1/current-summoner'
+const flow = '/lol-gameflow/v1/session'
+const draft = '/lol-champ-select/v1/session'
+type Row = Record<string, unknown>
+function object(raw: unknown): Row {
+  return raw && typeof raw === 'object' && !Array.isArray(raw)
+    ? (raw as Row)
+    : {}
+}
+function list(raw: unknown) {
+  return Array.isArray(raw) ? raw.slice(0, 24).map(object) : []
+}
+function positiveId(value: unknown) {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0
+    ? value
+    : null
+}
+
+export async function playerHistory(
+  read: Read,
+  selection: Selection,
+  player: Player,
+) {
+  const before = profile(await read(current))
+  if (!before || !matchesAccount(before, selection))
+    return { state: 'changed' } as const
+  const path = '/lol-match-history/v1/products/lol/' + player.puuid + '/matches'
+  let raw: unknown
+  try {
+    raw = await read(path + '?begIndex=0&endIndex=19')
+  } catch (reason) {
+    if (!(reason instanceof LobbyError) || reason.issue !== 'badRequest')
+      throw reason
+    const check = profile(await read(current))
+    if (!sameProfile(before, check)) return { state: 'changed' } as const
+    // Never use current-summoner as an alias for another player.
+    raw = await read(path)
+  }
+  const after = profile(await read(current))
+  if (!sameProfile(before, after)) return { state: 'changed' } as const
+  // PUUID is the only permitted match key for a different player.
+  const page = object(raw)
+  const games = object(page.games).games
+  if (!Array.isArray(games)) return { state: 'format' } as const
+  const identities = new Map<string, Row>()
+  const visible = games.filter((entry) => {
+    const game = object(entry)
+    const targets = list(game.participantIdentities)
+      .map((item) => object(item.player))
+      .filter((item) => item.puuid === player.puuid)
+    if (targets.length !== 1 || !publicPlayer(targets[0])) return false
+    identities.set(String(game.gameId), targets[0])
+    return true
+  })
+  if (games.length && !visible.length) return { state: 'hidden' } as const
+  const result = historyFor(
+    { platformId: page.platformId, games: { games: visible } },
+    {
+      puuid: player.puuid,
+      account: null,
+      summoner: null,
+    },
+  )
+  if (result.state !== 'ready') return result
+  if (result.server !== selection.server) return { state: 'region' } as const
+  const identity = identities.get(result.matches[0].gameId)
+  return {
+    state: 'ready',
+    matches: result.matches,
+    name: identity ? displayName(identity) : null,
+  } as const
+}
+
+export function publicTeams(
+  session: unknown,
+  draftSession: unknown,
+  self: Player,
+  register: RegisterPlayer,
+) {
+  const { phase, gameData } = object(session)
+  const game = object(gameData)
+  const isDraft = phase === 'ChampSelect'
+  if (phase !== 'InProgress' && phase !== 'Reconnect' && !isDraft)
+    return { state: phase === 'GameStart' ? 'starting' : 'idle' } as const
+  const select = object(draftSession)
+  if (
+    isDraft &&
+    select.gameId &&
+    game.gameId &&
+    String(select.gameId) !== String(game.gameId)
+  )
+    return { state: 'starting' } as const
+  const queue = object(game.queue)
+  const queueId =
+    game.isCustomGame || queue.isCustom || queue.id === 0
+      ? 0
+      : (positiveId(queue.id) ??
+        (select.queueId === 0 ? 0 : positiveId(select.queueId)))
+  const arena =
+    queue.gameMode === 'CHERRY' ||
+    queue.type === 'CHERRY' ||
+    [1700, 1710, 1750].includes(queueId ?? 0)
+  const teams = isDraft
+    ? [list(select.myTeam), list(select.theirTeam)]
+    : [list(game.teamOne), list(game.teamTwo)]
+  const all = teams.flat()
+  const own = all.filter((item) => item.puuid === self.puuid)
+  if (
+    own.length !== 1 ||
+    all.length > 24 ||
+    (isDraft &&
+      (select.isSpectating ||
+        !teams[0].includes(own[0]) ||
+        typeof select.localPlayerCellId !== 'number' ||
+        !Number.isSafeInteger(select.localPlayerCellId) ||
+        select.localPlayerCellId < 0 ||
+        own[0].cellId !== select.localPlayerCellId))
+  )
+    return { state: 'starting' } as const
+  const side = teams[0].includes(own[0]) ? 0 : 1
+  const selections = list(game.playerChampionSelections)
+  const players = teams.flatMap((team, index) =>
+    team.map((item) => {
+      const isSelf = own[0] === item
+      const visible =
+        isSelf || !isDraft || item.nameVisibilityType === 'VISIBLE'
+      const identity = isSelf ? self : visible ? publicPlayer(item) : null
+      const identifiable =
+        identity &&
+        all.filter((other) => other.puuid === identity.puuid).length === 1
+      const champions =
+        !isDraft && identifiable
+          ? selections.filter((row) => row.puuid === identity.puuid)
+          : []
+      return {
+        side: arena
+          ? ('all' as const)
+          : side === index
+            ? ('own' as const)
+            : ('other' as const),
+        team: isDraft || arena ? null : index === 0 ? 100 : 200,
+        isSelf,
+        championId:
+          positiveId(item.championId) ??
+          (champions.length === 1 ? positiveId(champions[0].championId) : null),
+        name: identifiable ? displayName(item) : null,
+        playerKey: identifiable ? register(identity) : null,
+      }
+    }),
+  )
+  return {
+    state: 'ready',
+    phase,
+    queueId,
+    players,
+    gameId: String(game.gameId ?? select.gameId ?? ''),
+  } as const
+}
+
+async function ongoing(
+  read: Read,
+  selection: Selection,
+  register: RegisterPlayer,
+) {
+  const self = profile(await read(current))
+  if (!self || !matchesAccount(self, selection))
+    return { state: 'changed' } as const
+  const session = object(await read(flow))
+  const raw = session.phase === 'ChampSelect' ? await read(draft) : null
+  const after = profile(await read(current))
+  if (!sameProfile(self, after)) return { state: 'changed' } as const
+  return publicTeams(session, raw, self, register)
+}
+
+type PlayerResult = Awaited<ReturnType<typeof queryPlayer>>
+function queryPlayer(
+  signal: AbortSignal,
+  selection: LobbySelection,
+  player: Player,
+) {
+  return withLobby(
+    signal,
+    (read) => playerHistory(read, selection, player),
+    selection.connection,
+  )
+}
+
+// Only opaque, connection-local references ever cross IPC. The main process
+// additionally checks that the reference still belongs to a displayed roster.
+export class PlayerDirectory {
+  private readonly players = new Map<string, Player>()
+  private readonly keys = new Map<string, string>()
+  private readonly pending = new Map<string, Promise<PlayerResult>>()
+  private readonly cache = new Map<
+    string,
+    { result: PlayerResult; until: number }
+  >()
+  private readonly stop = new AbortController()
+  private live = new Set<string>()
+  private revision = 0
+
+  readonly register: RegisterPlayer = (player) => {
+    const previous = this.keys.get(player.puuid)
+    if (previous) return previous
+    const key = randomUUID()
+    this.players.set(key, player)
+    this.keys.set(player.puuid, key)
+    return key
+  }
+
+  close() {
+    this.stop.abort()
+    this.players.clear()
+    this.keys.clear()
+    this.pending.clear()
+    this.cache.clear()
+    this.live.clear()
+  }
+
+  retain(allowed: Set<string>) {
+    for (const [key, player] of this.players) {
+      if (allowed.has(key) || this.live.has(key)) continue
+      this.players.delete(key)
+      this.keys.delete(player.puuid)
+      this.cache.delete(key)
+    }
+  }
+
+  async roster(selection: LobbySelection) {
+    const revision = ++this.revision
+    const result = await withLobby(
+      AbortSignal.any([this.stop.signal, AbortSignal.timeout(12000)]),
+      (read) => ongoing(read, selection, this.register),
+      selection.connection,
+    )
+    if (revision !== this.revision || this.stop.signal.aborted)
+      return { state: 'cancelled' } as const
+    this.live = new Set(
+      result.state === 'ready'
+        ? result.players.flatMap((player) =>
+            player.playerKey ? [player.playerKey] : [],
+          )
+        : [],
+    )
+    return result
+  }
+
+  async history(selection: LobbySelection, key: unknown, allowed: Set<string>) {
+    if (typeof key !== 'string' || (!allowed.has(key) && !this.live.has(key)))
+      return { state: 'hidden' } as const
+    const target = this.players.get(key)
+    if (!target || this.stop.signal.aborted) return { state: 'hidden' } as const
+    const cached = this.cache.get(key)
+    if (cached && cached.until > Date.now()) return cached.result
+    const active = this.pending.get(key)
+    if (active) return active
+    if (this.pending.size >= 4) return { state: 'limited' } as const
+    const request = queryPlayer(
+      AbortSignal.any([this.stop.signal, AbortSignal.timeout(15000)]),
+      selection,
+      target,
+    )
+      .then((result) => {
+        if (!this.players.has(key) || this.stop.signal.aborted)
+          return { state: 'hidden' } as const
+        if (result.state === 'ready')
+          this.cache.set(key, { result, until: Date.now() + 60000 })
+        return result
+      })
+      .finally(() => this.pending.delete(key))
+    this.pending.set(key, request)
+    return request
+  }
+}

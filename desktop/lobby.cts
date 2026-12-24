@@ -7,6 +7,7 @@ import {
   profile,
   matchesAccount,
   scoreboard,
+  type RegisterPlayer,
   type Selection,
 } from './history.cjs'
 
@@ -21,7 +22,7 @@ function failure(reason: unknown) {
 
 export type Board = NonNullable<ReturnType<typeof scoreboard>>
 
-function sameProfile(
+export function sameProfile(
   before: NonNullable<ReturnType<typeof profile>>,
   after: ReturnType<typeof profile>,
 ) {
@@ -33,7 +34,7 @@ function sameProfile(
   )
 }
 
-export async function loadHistory(read: Read) {
+export async function loadHistory(read: Read, register?: RegisterPlayer) {
   const self = profile(await read(CURRENT))
   if (!self) return { state: 'login' } as const
   let raw: unknown
@@ -52,11 +53,15 @@ export async function loadHistory(read: Read) {
   const after = profile(await read(CURRENT))
   if (!sameProfile(self, after)) return { state: 'changed' } as const
   return result.state === 'ready'
-    ? { ...result, boards: historyBoards(raw, self, result) }
+    ? { ...result, boards: historyBoards(raw, self, result, register) }
     : result
 }
 
-export async function loadTeams(read: Read, selection: Selection) {
+export async function loadTeams(
+  read: Read,
+  selection: Selection,
+  register?: RegisterPlayer,
+) {
   const before = profile(await read(CURRENT))
   if (!before || !matchesAccount(before, selection))
     return { state: 'changed' } as const
@@ -71,7 +76,7 @@ export async function loadTeams(read: Read, selection: Selection) {
     before.account !== after.account
   )
     return { state: 'changed' } as const
-  const board = scoreboard(raw, before, selection)
+  const board = scoreboard(raw, before, selection, register)
   return board
     ? ({ state: 'ready', board } as const)
     : ({ state: 'incomplete' } as const)
@@ -82,6 +87,7 @@ export async function readLobby(
   signal: AbortSignal,
   connection: LobbyProvider,
   trace?: Trace,
+  register?: RegisterPlayer,
 ) {
   trace?.('attempt', 'begin')
   let seenProfile = false
@@ -111,7 +117,7 @@ export async function readLobby(
           trace?.(stage, failure(reason), reason)
           throw reason
         }
-      }),
+      }, register),
     connection,
     trace,
   )
@@ -132,10 +138,14 @@ export async function readLobby(
   return result
 }
 
-export function readTeams(signal: AbortSignal, selection: LobbySelection) {
+export function readTeams(
+  signal: AbortSignal,
+  selection: LobbySelection,
+  register?: RegisterPlayer,
+) {
   return withLobby(
     signal,
-    (read) => loadTeams(read, selection),
+    (read) => loadTeams(read, selection, register),
     selection.connection,
   )
 }
