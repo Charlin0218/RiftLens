@@ -59,6 +59,7 @@ export function summarizeBoard(board: Board, win: boolean) {
       result,
       players,
       isOwn,
+      objectives: board.objectives?.[team],
       totals: teamTotals(players, isStandard),
     }
   })

@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto'
 
+import { objectives, playerDetails } from './boxscore.cjs'
+
 type Row = Record<string, unknown>
 function object(value: unknown): Row {
   return value && typeof value === 'object' && !Array.isArray(value)
@@ -275,7 +277,10 @@ export function displayName(player: Row) {
 
 function isArena(game: Row) {
   return (
-    game.gameMode === 'CHERRY' || game.queueId === 1700 || game.queueId === 1750
+    game.gameMode === 'CHERRY' ||
+    game.queueId === 1700 ||
+    game.queueId === 1710 ||
+    game.queueId === 1750
   )
 }
 
@@ -335,6 +340,7 @@ export function scoreboard(
     const minions = count(stats.totalMinionsKilled)
     const monsters = count(stats.neutralMinionsKilled)
     members.push({
+      ...playerDetails(slot, position(participant), stats),
       team,
       isSelf: identity.puuid === self.puuid,
       placement: arena ? count(stats.subteamPlacement) || null : null,
@@ -371,7 +377,12 @@ export function scoreboard(
     losers.size === 1 &&
     members.filter((member) => member.team === 100).length === 5 &&
     members.filter((member) => member.team === 200).length === 5
-  return { arena, members, hasVerifiedRoster }
+  return {
+    arena,
+    members,
+    hasVerifiedRoster,
+    ...objectives(arena ? [] : rows(game.teams), teams),
+  }
 }
 
 // A history page sometimes already includes both teams. Keep these snapshots
