@@ -146,8 +146,54 @@ export async function verifyToolkit(page, app) {
             },
           }
         if (url.includes('/grants?'))
-          return [{ info: { status: 'PENDING_SELECTION' } }]
-        if (url.endsWith('/missions')) return []
+          return [
+            {
+              info: {
+                id: 'sample-grant',
+                status: 'PENDING_SELECTION',
+                rewardGroupId: 'sample-group',
+                selectedIds: [],
+              },
+              rewardGroup: {
+                id: 'sample-group',
+                localizations: { title: '召唤师礼盒' },
+                active: true,
+                rewardStrategy: 'SELECTION',
+                selectionStrategyConfig: {
+                  minSelectionsAllowed: 1,
+                  maxSelectionsAllowed: 1,
+                },
+                rewards: [
+                  {
+                    id: 'first',
+                    localizations: { title: '英雄碎片' },
+                    quantity: 2,
+                  },
+                  {
+                    id: 'second',
+                    localizations: { title: '蓝色精萃' },
+                    quantity: 500,
+                  },
+                ],
+              },
+            },
+          ]
+        if (url.endsWith('/missions'))
+          return [
+            {
+              id: 'sample-mission',
+              title: '每周挑战',
+              status: 'SELECT_REWARDS',
+              endTime: 1700000000000,
+              rewards: [
+                {
+                  rewardGroup: 'group',
+                  description: '表情',
+                  rewardGroupSelected: false,
+                },
+              ],
+            },
+          ]
         if (url.includes('/summoners/puuid/'))
           return { ...friend, summonerLevel: 100 }
         if (url.includes('champion-mastery')) return []
@@ -193,6 +239,19 @@ export async function verifyToolkit(page, app) {
   assert.equal(await page.getByText('蓝色精萃').count(), 0)
   await page.getByText('英雄碎片', { exact: true }).waitFor()
   await snapshot('战利品')
+  await click('待选奖励明细')
+  const rewards = page.locator('.reward-groups')
+  await rewards.getByText('召唤师礼盒').waitFor()
+  assert.equal(await rewards.locator('article').count(), 2)
+  assert.equal(await rewards.getByText('可选', { exact: true }).count(), 2)
+  assert.match(await rewards.innerText(), /任务已结束/)
+  assert.match(await rewards.innerText(), /数量未知/)
+  assert.doesNotMatch(
+    await rewards.innerText(),
+    /sample-grant|sample-mission|sample-group/,
+  )
+  assert.equal(await rewards.locator('button').count(), 0)
+  await snapshot('待选奖励')
   await click('生涯背景')
   await page.getByRole('button', { name: /暗影妖狐/ }).click()
   await click('应用背景')

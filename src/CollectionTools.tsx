@@ -2,6 +2,7 @@ import { useState } from 'react'
 
 import { heroes } from './champions.ts'
 import { Portrait } from './MatchIcons.tsx'
+import { RewardTools } from './RewardTools.tsx'
 import { toolText, type ToolAccess } from './toolQueries.ts'
 import { useToolAction, useToolRead } from './useTools.ts'
 
@@ -99,6 +100,27 @@ export function BackgroundTools({ access }: { access: ToolAccess }) {
 }
 
 export function InventoryTools({ access }: { access: ToolAccess }) {
+  const [rewards, setRewards] = useState(false)
+  return (
+    <>
+      <div className="collection-mode" role="group" aria-label="库存与奖励">
+        <button aria-pressed={!rewards} onClick={() => setRewards(false)}>
+          战利品清单
+        </button>
+        <button aria-pressed={rewards} onClick={() => setRewards(true)}>
+          待选奖励明细
+        </button>
+      </div>
+      {rewards ? (
+        <RewardTools access={access} />
+      ) : (
+        <Inventory access={access} />
+      )}
+    </>
+  )
+}
+
+function Inventory({ access }: { access: ToolAccess }) {
   const { result, reload } = useToolRead(() =>
     access.bridge.inventory(access.account),
   )
