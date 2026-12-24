@@ -5,6 +5,7 @@ function exposeReview() {
     exportDiagnostics: () => ipcRenderer.invoke('diagnostics:export'),
     status: () => ipcRenderer.invoke('game:status'),
     teams: (gameId: string) => ipcRenderer.invoke('lobby:teams', gameId),
+    timeline: (gameId: string) => ipcRenderer.invoke('lobby:timeline', gameId),
     playerHistory: (key: string) => ipcRenderer.invoke('lobby:player', key),
     ongoing: () => ipcRenderer.invoke('lobby:ongoing'),
     connectLobby: () => ipcRenderer.invoke('lobby:start'),

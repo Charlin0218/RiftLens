@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { app, BrowserWindow, dialog, ipcMain, Menu } from 'electron'
 
 import { createHasagiProvider } from './hasagi.cjs'
+import { TimelineStore, type TimelineReply } from './timeline-store.cjs'
 import { PlayerDirectory } from './players.cjs'
 import { sameMatch } from './history.cjs'
 import {
@@ -35,6 +36,7 @@ function registerSources(
   function remember(gameId: string, board: Board) {
     boards.set(gameId, { board, until: Date.now() + 600000 })
   }
+  const timelines = new TimelineStore()
   let directory = new PlayerDirectory()
   const details = new Map<
     string,
@@ -72,6 +74,7 @@ function registerSources(
     interval = undefined
     linkedId = undefined
     connection = undefined
+    timelines.clear()
     recent.clear()
     boards.clear()
     for (const pending of details.values()) pending.controller.abort()
@@ -275,6 +278,7 @@ function registerSources(
             task.controller.abort()
             details.delete(id)
           }
+        timelines.retain(recent)
         directory.retain(listedPlayers())
       }
       if (result.state === 'ready' && !linkedId) {
@@ -339,6 +343,18 @@ function registerSources(
     } finally {
       if (details.get(key)?.controller === controller) details.delete(key)
     }
+  })
+  handle('lobby:timeline', async (gameId): Promise<TimelineReply> => {
+    const selection =
+      typeof gameId === 'string' ? recent.get(gameId) : undefined
+    if (!selection || selection.id !== linkedId) return { state: 'missing' }
+    const result = await timelines.get(selection)
+    if (selection.connection !== connection || selection.id !== linkedId)
+      return { state: 'cancelled' }
+    if (result.state === 'changed') stopForChange()
+    if (result.state !== 'ready' && result.state !== 'cancelled')
+      log.failure('detail', result.state)
+    return result
   })
   handle('lobby:ongoing', async () => {
     const selection = recent.values().next().value

@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 
+import type { TimelineReply } from '../desktop/timeline-store.cts'
 import type { PlayerDirectory } from '../desktop/players.cts'
 import { rosterLoader, rosterError } from './rosterLoader.ts'
 import type { Board, readLobby } from '../desktop/lobby.cts'
@@ -13,6 +14,7 @@ import type { ImportResult } from './import.worker.ts'
 type Check = Awaited<ReturnType<typeof checkGame>>
 type LobbyResult = Awaited<ReturnType<typeof readLobby>>
 export type SourceBridge = {
+  timeline: (gameId: string) => Promise<TimelineReply>
   playerHistory: (key: string) => ReturnType<PlayerDirectory['history']>
   ongoing: () => ReturnType<PlayerDirectory['roster']>
   exportDiagnostics: () => Promise<ExportResult>
