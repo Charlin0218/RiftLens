@@ -5,6 +5,8 @@ function exposeReview() {
     exportDiagnostics: () => ipcRenderer.invoke('diagnostics:export'),
     status: () => ipcRenderer.invoke('game:status'),
     teams: (gameId: string) => ipcRenderer.invoke('lobby:teams', gameId),
+    playerHistory: (key: string) => ipcRenderer.invoke('lobby:player', key),
+    ongoing: () => ipcRenderer.invoke('lobby:ongoing'),
     connectLobby: () => ipcRenderer.invoke('lobby:start'),
     chooseLobbyFolder: () => ipcRenderer.invoke('lobby:folder'),
     refreshLobby: () => ipcRenderer.invoke('lobby:refresh'),
@@ -27,8 +29,11 @@ function exposeReview() {
         ipcRenderer.removeListener('lobby:flow', listener)
       }
     },
-    onLobbyTick: (refresh: () => void) => {
-      const callback = () => refresh()
+    onLobbyTick: (refresh: (expiredId?: string) => void) => {
+      const callback = (
+        _event: Electron.IpcRendererEvent,
+        expiredId?: string,
+      ) => refresh(expiredId)
       ipcRenderer.on('lobby:tick', callback)
       return () => {
         ipcRenderer.removeListener('lobby:tick', callback)

@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { app, BrowserWindow, dialog, ipcMain } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu } from 'electron'
 
 import { createHasagiProvider } from './hasagi.cjs'
+import { PlayerDirectory } from './players.cjs'
 import { sameMatch } from './history.cjs'
 import {
   waitForLobby,
@@ -32,10 +33,20 @@ function registerSources(
   let recent = new Map<string, LobbySelection>()
   const boards = new Map<string, { board: Board; until: number }>()
   function remember(gameId: string, board: Board) {
-    boards.set(gameId, { board, until: Date.now() + 60000 })
+    boards.set(gameId, { board, until: Date.now() + 600000 })
   }
-  let pendingDetail: { gameId: string; request: Promise<unknown> } | undefined
-  let detail: AbortController | undefined
+  let directory = new PlayerDirectory()
+  const details = new Map<
+    string,
+    { controller: AbortController; request: Promise<unknown> }
+  >()
+  function listedPlayers() {
+    const allowed = new Set<string>()
+    for (const { board } of boards.values())
+      for (const member of board.members)
+        if (member.playerKey) allowed.add(member.playerKey)
+    return allowed
+  }
   let interval: NodeJS.Timeout | undefined
   let stopFlow: (() => void) | undefined
   let cancelActions: (() => void) | undefined
@@ -63,11 +74,18 @@ function registerSources(
     connection = undefined
     recent.clear()
     boards.clear()
-    pendingDetail = undefined
-    detail?.abort()
-    detail = undefined
+    for (const pending of details.values()) pending.controller.abort()
+    details.clear()
+    directory.close()
+    directory = new PlayerDirectory()
     active?.abort()
     active = undefined
+  }
+  function stopForChange() {
+    const previous = linkedId
+    stop()
+    if (previous && !window.isDestroyed() && !window.webContents.isDestroyed())
+      window.webContents.send('lobby:tick', previous)
   }
   let read: ReturnType<typeof gameReader> | undefined
   function handle(channel: string, action: (input: unknown) => unknown) {
@@ -196,7 +214,8 @@ function registerSources(
       const target = connection ?? createProvider(folder)
       const syncTimeoutMs = 16000
       deadline = setTimeout(() => controller.abort(), syncTimeoutMs)
-      const readHistory = () => readLobby(signal, target, trace)
+      const readHistory = () =>
+        readLobby(signal, target, trace, directory.register)
       const result = await Promise.race([
         start ? waitForLobby(signal, readHistory) : readHistory(),
         new Promise<{ state: 'timeout' }>((resolve) => {
@@ -231,10 +250,8 @@ function registerSources(
           const previous = recent.get(match.gameId)?.match
           if (!previous || !sameMatch(previous, match)) {
             boards.delete(match.gameId)
-            if (pendingDetail?.gameId === match.gameId) {
-              detail?.abort()
-              pendingDetail = undefined
-            }
+            details.get(match.gameId)?.controller.abort()
+            details.delete(match.gameId)
           }
           const board = result.boards[match.gameId]
           if (board) remember(match.gameId, board)
@@ -251,6 +268,14 @@ function registerSources(
         // Preserve a verified on-demand result across a partial list refresh.
         // Reusing the entry must not extend its expiry time.
         else if (result.state === 'ready') result.boards[key] = entry.board
+      }
+      if (result.state === 'ready') {
+        for (const [id, task] of details)
+          if (!recent.has(id)) {
+            task.controller.abort()
+            details.delete(id)
+          }
+        directory.retain(listedPlayers())
       }
       if (result.state === 'ready' && !linkedId) {
         linkedId = result.id
@@ -273,40 +298,26 @@ function registerSources(
       typeof gameId === 'string' ? recent.get(gameId) : undefined
     if (!selection || selection.id !== linkedId) return { state: 'missing' }
     const key = selection.match.gameId
-    if (pendingDetail?.gameId === key) return pendingDetail.request
     const cached = boards.get(key)
     if (cached && cached.until > Date.now())
       return { state: 'ready', board: cached.board }
-    const request = fetchTeams(selection)
-    pendingDetail = { gameId: key, request }
-    try {
-      const result = await request
-      if (result.state !== 'ready') log.failure('detail', result.state)
-      return result
-    } finally {
-      if (pendingDetail?.request === request) pendingDetail = undefined
-    }
-  })
-  async function fetchTeams(selection: LobbySelection) {
-    detail?.abort()
+    const pending = details.get(key)
+    if (pending) return pending.request
+    if (details.size >= 3) return { state: 'limited' }
     const controller = new AbortController()
-    detail = controller
     const signal = AbortSignal.any([
       controller.signal,
       AbortSignal.timeout(15000),
     ])
-    try {
-      const result = await Promise.race([
-        readTeams(signal, selection),
-        new Promise<{ state: 'timeout' }>((resolve) =>
-          signal.addEventListener(
-            'abort',
-            () => resolve({ state: 'timeout' }),
-            { once: true },
-          ),
-        ),
-      ])
-      const current = recent.get(selection.match.gameId)
+    const request = Promise.race([
+      readTeams(signal, selection, directory.register),
+      new Promise<{ state: 'timeout' }>((resolve) =>
+        signal.addEventListener('abort', () => resolve({ state: 'timeout' }), {
+          once: true,
+        }),
+      ),
+    ]).then((result) => {
+      const current = recent.get(key)
       if (
         signal.aborted ||
         selection.id !== linkedId ||
@@ -314,14 +325,41 @@ function registerSources(
         !sameMatch(current.match, selection.match)
       )
         return { state: 'timeout' }
-      if (result.state === 'ready')
-        remember(selection.match.gameId, result.board)
-      if (result.state === 'changed') boards.clear()
+      if (result.state === 'ready') remember(key, result.board)
+      else {
+        log.failure('detail', result.state)
+        if (result.state === 'changed' || result.state === 'login')
+          stopForChange()
+      }
       return result
+    })
+    details.set(key, { controller, request })
+    try {
+      return await request
     } finally {
-      if (detail === controller) detail = undefined
+      if (details.get(key)?.controller === controller) details.delete(key)
     }
-  }
+  })
+  handle('lobby:ongoing', async () => {
+    const selection = recent.values().next().value
+    if (!selection || selection.id !== linkedId) return { state: 'offline' }
+    const current = directory
+    const result = await current.roster(selection)
+    if (current !== directory) return { state: 'offline' }
+    if (result.state === 'changed' || result.state === 'login') stopForChange()
+    else if (result.state !== 'cancelled') current.retain(listedPlayers())
+    return result
+  })
+  handle('lobby:player', async (key) => {
+    const selection = recent.values().next().value
+    if (!selection || selection.id !== linkedId) return { state: 'offline' }
+    const current = directory
+    const result = await current.history(selection, key, listedPlayers())
+    if (current !== directory) return { state: 'offline' }
+    if (result.state === 'changed' || result.state === 'login') stopForChange()
+
+    return result
+  })
   handle('lobby:start', () => sync(true))
   handle('lobby:folder', () => sync(true, true))
   handle('lobby:refresh', () => sync(false))
@@ -420,6 +458,7 @@ function launch() {
   app
     .whenReady()
     .then(() => {
+      if (process.platform !== 'darwin') Menu.setApplicationMenu(null)
       const mainWindow = new BrowserWindow({
         width: 1250,
         height: 830,
