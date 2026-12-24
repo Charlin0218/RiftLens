@@ -173,8 +173,12 @@ export class ToolSession {
         batch.signal,
       )
       if (batch.signal.aborted || !this.keys().has(key)) return cancelled
-      if (result.state === 'denied' || result.state === 'hidden')
+      if (this.directory.resolve(key, this.friendsAllowed) !== target)
+        return cancelled
+      if (['denied', 'hidden', 'region'].includes(result.state)) {
         this.friendsAllowed.delete(key)
+        this.directory.revoke(key)
+      }
       if (result.state === 'limited') this.stopBatch()
       return result
     } finally {

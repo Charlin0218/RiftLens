@@ -134,9 +134,12 @@ export class PlayerWorkspace {
     if (this.targets.size > 16) this.forget(this.targets.keys().next().value!)
   }
   private resolve(key: unknown) {
-    return typeof key === 'string'
-      ? (this.targets.get(key) ?? this.directory.resolve(key, this.allowed()))
-      : null
+    if (key === 'self') return this.targets.get(key) ?? null
+    return this.directory.resolve(key, this.allowed())
+  }
+  private revoke(key: string) {
+    this.forget(key)
+    if (key !== 'self') this.directory.revoke(key)
   }
   private async run<Result>(load: (signal: AbortSignal) => Promise<Result>) {
     if (this.stop.signal.aborted) return changed
@@ -200,8 +203,10 @@ export class PlayerWorkspace {
       if (signal.aborted || this.profiles.get(key) !== generation)
         return { state: 'cancelled' } as const
       this.profiles.delete(key)
+      if (key !== 'self' && this.resolve(key) !== target)
+        return { state: 'cancelled' } as const
       if (result.state === 'hidden' || result.state === 'region')
-        this.forget(key)
+        this.revoke(key)
       return result
     })
   }
@@ -229,6 +234,8 @@ export class PlayerWorkspace {
       if (signal.aborted || this.versions.get(key) !== generation)
         return { state: 'cancelled' } as const
       this.versions.delete(key)
+      if (key !== 'self' && this.resolve(key) !== target)
+        return { state: 'cancelled' } as const
       const pageKey = key + ':' + index
       if (result.state === 'ready') {
         this.pages.delete(pageKey)
@@ -240,7 +247,7 @@ export class PlayerWorkspace {
         result.state === 'hidden' ||
         result.state === 'region'
       )
-        this.forget(key)
+        this.revoke(key)
       return result
     })
   }
@@ -261,7 +268,7 @@ export class PlayerWorkspace {
     const id = key + ':' + page
     const matches = this.pages.get(id)
     const match = matches?.find((row) => row.gameId === gameId)
-    if (!target || !match) return hidden
+    if (!target || !match || this.resolve(key) !== target) return hidden
     return this.run(async (signal) => {
       const result = await withLobby(
         signal,
@@ -276,7 +283,11 @@ export class PlayerWorkspace {
           ),
         selection.connection,
       )
-      if (this.pages.get(id) !== matches || target !== this.targets.get(key))
+      if (
+        this.pages.get(id) !== matches ||
+        target !== this.targets.get(key) ||
+        this.resolve(key) !== target
+      )
         return { state: 'cancelled' } as const
       if (result.state === 'ready' && 'board' in result && result.board) {
         const group = this.peers.get(key) ?? new Set<string>()

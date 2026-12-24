@@ -255,13 +255,20 @@ export class PlayerDirectory {
     this.live.clear()
   }
 
+  revoke(key: string) {
+    const player = this.players.get(key)
+    if (!player) return
+    this.players.delete(key)
+    this.keys.delete(player.puuid)
+    this.live.delete(key)
+    this.cache.delete(key)
+    // In-flight results check the old key, which is never reissued.
+    this.pending.delete(key)
+  }
+
   retain(allowed: Set<string>) {
-    for (const [key, player] of this.players) {
-      if (allowed.has(key) || this.live.has(key)) continue
-      this.players.delete(key)
-      this.keys.delete(player.puuid)
-      this.cache.delete(key)
-    }
+    for (const key of this.players.keys())
+      if (!allowed.has(key) && !this.live.has(key)) this.revoke(key)
   }
 
   async roster(selection: LobbySelection) {
@@ -301,6 +308,8 @@ export class PlayerDirectory {
       .then((result) => {
         if (!this.players.has(key) || this.stop.signal.aborted)
           return { state: 'hidden' } as const
+        if (['denied', 'hidden', 'region'].includes(result.state))
+          this.revoke(key)
         if (result.state === 'ready')
           this.cache.set(key, { result, until: Date.now() + 60000 })
         return result
