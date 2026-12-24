@@ -85,6 +85,10 @@ function fullGame() {
   const detail = game()
   for (let i = 1; i <= 10; i++) {
     if (i === 5) continue
+    detail.participantIdentities.push({
+      participantId: i,
+      player: { puuid: 'sample-' + i },
+    })
     detail.participants.unshift({
       participantId: i,
       teamId: i <= 5 ? 100 : 200,
@@ -109,7 +113,7 @@ test('首屏只读列表，复用已有完整结算，不推测其余场次', as
   assert.doesNotMatch(JSON.stringify(result.matches), /never-persist|members/)
   assert.doesNotMatch(JSON.stringify(result.boards), /sample-self|puuid/)
 })
-test('只返回两名参赛者的列表保留本人摘要，展开时仍可读取完整阵容', async () => {
+test('只返回两名参赛者的列表保留本人摘要，留待后台补齐完整阵容', async () => {
   const partial = fullGame()
   partial.participants = partial.participants.filter((row) =>
     [5, 6].includes(row.participantId),

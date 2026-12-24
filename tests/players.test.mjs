@@ -1,0 +1,282 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+
+import {
+  historyBoards,
+  historyFor,
+  profile,
+  publicPlayer,
+} from '../desktop-build/history.cjs'
+import { LobbyError } from '../desktop-build/lobby-provider.cjs'
+import {
+  PlayerDirectory,
+  playerHistory,
+  publicTeams,
+} from '../desktop-build/players.cjs'
+import { game, history, profile as user } from './lobby.fixture.mjs'
+
+const current = '/lol-summoner/v1/current-summoner'
+const target = { puuid: 'sample-other', gameName: '目标玩家', summonerId: 75 }
+const path = '/lol-match-history/v1/products/lol/sample-other/matches'
+const firstPage = path + '?begIndex=0&endIndex=19'
+
+function selection() {
+  const { id, server, matches } = historyFor(history([game()]), profile(user))
+  return { id, server, match: matches[0] }
+}
+
+function record(id, fields = {}, server = 'HN10') {
+  const result = game(id, 157, server)
+  result.participantIdentities[0].player = { ...target, ...fields }
+  return result
+}
+
+function query(page) {
+  return playerHistory(
+    async (url) => (url === current ? user : page),
+    selection(),
+    profile(target),
+  )
+}
+
+test('逐局验明公开身份，乱序时使用目标行，响应不含内部标识', async () => {
+  const match = record(30)
+  match.participantIdentities.unshift({ participantId: 1, player: user })
+  match.participants.push({ ...game().participants[0], participantId: 1 })
+  const result = await query(
+    history([
+      match,
+      record(29, { isHidden: true }),
+      record(28, { puuid: 'different' }),
+      record(27, { puuid: undefined }),
+      record(26, { privacy: 'PRIVATE' }),
+      record(25),
+    ]),
+  )
+  assert.equal(result.state, 'ready')
+  assert.equal(result.name, target.gameName)
+  assert.deepEqual(
+    result.matches.map((match) => match.gameId),
+    ['30', '25'],
+  )
+  assert.equal(result.matches[0].championId, 157)
+  assert.doesNotMatch(
+    JSON.stringify(result),
+    /puuid|sample-|summonerId|accountId/,
+  )
+})
+
+test('历史页超过 24 条时仍按有效记录排序，最多返回 20 局', async () => {
+  const hidden = Array.from({ length: 24 }, (_, index) =>
+    record(index + 1, { isAnonymous: true }),
+  )
+  assert.equal((await query(history(hidden))).state, 'hidden')
+  const visible = Array.from({ length: 26 }, (_, index) => record(index + 25))
+  const result = await query(history([...hidden, ...visible]))
+  assert.equal(result.matches.length, 20)
+  assert.equal(result.matches[0].gameId, '50')
+  assert.equal(result.matches.at(-1).gameId, '31')
+})
+
+test('跨区、无记录与匿名分开处理，机器人和空身份不可查询', async () => {
+  assert.equal(
+    (await query(history([record(7, {}, 'HN1')], 'HN1'))).state,
+    'region',
+  )
+  assert.equal((await query(history([]))).state, 'empty')
+  for (const fields of [
+    { puuid: '0000-0000' },
+    { isBot: true },
+    { nameVisibilityType: 'HIDDEN' },
+  ]) {
+    assert.equal(publicPlayer({ ...target, ...fields }), null)
+  }
+})
+
+test('不支持分页时仅重试同一目标，拒绝与不存在均不改查本人', async () => {
+  for (const issue of ['badRequest', 'denied', 'missing']) {
+    const calls = []
+    const request = playerHistory(
+      async (url) => {
+        calls.push(url)
+        if (url === current) return user
+        if (url === firstPage) throw new LobbyError(issue)
+        return history([record(6)])
+      },
+      selection(),
+      profile(target),
+    )
+    if (issue === 'badRequest') {
+      assert.equal((await request).state, 'ready')
+      assert.deepEqual(calls, [current, firstPage, current, path, current])
+    } else {
+      await assert.rejects(request, { issue })
+      assert.deepEqual(calls, [current, firstPage])
+    }
+  }
+})
+
+test('首次请求及分页回退前后均核验当前账号', async () => {
+  for (const shouldRetry of [false, true]) {
+    const calls = []
+    const result = await playerHistory(
+      async (url) => {
+        calls.push(url)
+        if (url === current)
+          return calls.length === 1 ? user : { ...user, accountId: 92 }
+        if (shouldRetry) throw new LobbyError('badRequest')
+        return history([record(5)])
+      },
+      selection(),
+      profile(target),
+    )
+    assert.equal(result.state, 'changed')
+    assert.deepEqual(calls, [current, firstPage, current])
+  }
+})
+
+test('摘要缺身份时留给后台补齐，明确隐藏且缺 PUUID 时也不显示昵称', () => {
+  const detail = game()
+  for (let index = 1; index <= 10; index++) {
+    if (index === 5) continue
+    detail.participants.push({
+      participantId: index,
+      teamId: index < 5 ? 100 : 200,
+    })
+  }
+  const raw = history([detail])
+  const self = profile(user)
+  const recent = historyFor(raw, self)
+  const players = new PlayerDirectory()
+  assert.deepEqual(historyBoards(raw, self, recent, players.register), {})
+  for (const { participantId } of detail.participants.slice(1)) {
+    const player =
+      participantId === 1
+        ? { gameName: '不应显示', nameVisibilityType: 'HIDDEN' }
+        : { puuid: 'public-' + participantId }
+    detail.participantIdentities.push({ participantId, player })
+  }
+  const board = historyBoards(raw, self, recent, players.register)['10']
+  assert.equal(board.members.length, 10)
+  assert.equal(board.members.filter((member) => member.playerKey).length, 9)
+  assert.doesNotMatch(JSON.stringify(board), /不应显示|puuid|sample-|public-/)
+  players.close()
+})
+
+function roster(gameData, draft) {
+  const directory = new PlayerDirectory()
+  const phase = draft ? 'ChampSelect' : 'InProgress'
+  const result = publicTeams(
+    { phase, gameData },
+    draft,
+    profile(user),
+    directory.register,
+  )
+  directory.close()
+  return result
+}
+
+test('本人在红方，以当前英雄为准，缺英雄时只采用唯一匹配的选人记录', () => {
+  const data = {
+    queue: { id: 420 },
+    teamOne: [target],
+    teamTwo: [{ ...user, championId: 103 }],
+    playerChampionSelections: [
+      { ...user, championId: 134 },
+      { ...target, championId: 64 },
+    ],
+  }
+  const teams = roster(data)
+  assert.deepEqual(
+    teams.players.map((row) => [row.side, row.team, row.championId]),
+    [
+      ['other', 100, 64],
+      ['own', 200, 103],
+    ],
+  )
+  assert.doesNotMatch(JSON.stringify(teams), /puuid|sample-/)
+  data.playerChampionSelections.push({ ...target, championId: 157 })
+  assert.equal(roster(data).players[0].championId, null)
+  assert.equal(roster({ ...data, queue: { id: 0 } }).queueId, 0)
+  assert.equal(roster({ ...data, isCustomGame: true }).queueId, 0)
+  assert.ok(
+    roster({ ...data, queue: { id: 1750 } }).players.every(
+      (row) => row.side === 'all' && row.team === null,
+    ),
+  )
+})
+
+test('选人只显示已公开玩家，局号、本人槽位、分队均需一致', () => {
+  const data = { gameId: 86 }
+  const draft = {
+    gameId: 86,
+    localPlayerCellId: 0,
+    myTeam: [
+      { ...user, cellId: 0 },
+      { ...target, nameVisibilityType: 'VISIBLE' },
+    ],
+    theirTeam: [
+      {
+        puuid: 'anonymous',
+        nameVisibilityType: 'HIDDEN',
+        summonerName: '隐藏',
+      },
+      { puuid: 'unknown', summonerName: '未知' },
+    ],
+  }
+  const result = roster(data, draft)
+  assert.equal(result.players[1].name, target.gameName)
+  assert.ok(result.players[1].playerKey)
+  for (const row of result.players.slice(2)) {
+    assert.equal(row.playerKey, null)
+    assert.equal(row.name, null)
+  }
+  for (const change of [
+    { gameId: 87 },
+    { isSpectating: true },
+    { localPlayerCellId: 1 },
+    { localPlayerCellId: undefined, myTeam: [user] },
+    { myTeam: [], theirTeam: draft.myTeam },
+  ]) {
+    assert.equal(roster(data, { ...draft, ...change }).state, 'starting')
+  }
+})
+
+test('并发查询合并，名单撤销后所有等待者均丢弃迟到结果', async () => {
+  const directory = new PlayerDirectory()
+  const key = directory.register(profile(target))
+  const allowed = new Set([key])
+  const delayed = Promise.withResolvers()
+  const calls = []
+  const connection = {
+    createSession: () => ({
+      connect: async () => {},
+      disconnect() {},
+      async read(url) {
+        calls.push(url)
+        return url === current ? user : delayed.promise
+      },
+    }),
+  }
+  const source = { ...selection(), connection }
+  assert.equal(
+    (await directory.history(source, target.puuid, allowed)).state,
+    'hidden',
+  )
+  assert.equal(
+    (await directory.history(source, key, new Set())).state,
+    'hidden',
+  )
+  assert.deepEqual(calls, [])
+  const first = directory.history(source, key, allowed)
+  const second = directory.history(source, key, allowed)
+  directory.retain(new Set())
+  delayed.resolve(history([record(3)]))
+  assert.deepEqual(await Promise.all([first, second]), [
+    { state: 'hidden' },
+    { state: 'hidden' },
+  ])
+  assert.deepEqual(calls, [current, firstPage, current])
+  assert.notEqual(directory.register(profile(target)), key)
+  directory.close()
+})
