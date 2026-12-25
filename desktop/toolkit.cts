@@ -149,7 +149,8 @@ type IndexPlan = {
 export async function replayIndexPlan(read: Read, selection: Selection) {
   const { match, server } = selection
   const gameId = identifier(match.gameId)
-  if (!gameId || gameId !== match.gameId) return { state: 'invalid' } as const
+  if (!gameId || gameId !== match.gameId || BigInt(gameId) > 18446744073709551615n)
+    return { state: 'invalid' } as const
   return withAccount<IndexPlan | Failure>(read, selection, async self => {
     const game = row(await read('/lol-match-history/v1/games/' + gameId))
     const blocked = verifyGame(game, self, match, server)
@@ -161,7 +162,7 @@ export async function replayIndexPlan(read: Read, selection: Selection) {
     const { queueId, gameType } = game
     const gameEnd = match.creation + match.durationSec * 1000
     if (summary.state !== 'ready' || !summary.canDownload || !summary.gameVersion ||
-      typeof queueId !== 'number' || !Number.isSafeInteger(queueId) || queueId < 0 ||
+      typeof queueId !== 'number' || !Number.isSafeInteger(queueId) || queueId < 0 || queueId > 2147483647 ||
       typeof gameType !== 'string' || !/^[A-Z_]{1,40}$/.test(gameType) ||
       !Number.isSafeInteger(gameEnd) || gameEnd <= 0) return { state: 'unsupported' }
     const path = '/lol-replays/v1/metadata/' + gameId
@@ -214,7 +215,7 @@ function meetsMinimum(gameVersion: string, minimum: unknown) {
   return true
 }
 
-function replaySummary(status: ReplayStatus, game: Row, config: Row, progress: unknown): ReplayResult {
+function replaySummary(status: ReplayStatus, game: Row, config: Row, progress: unknown): Extract<ReplayResult, { state: 'ready' }> {
   const gameVersion = version(game.gameVersion)
   const clientVersion = version(config.gameVersion)
   const hasMismatch = gameVersion && clientVersion &&
@@ -236,14 +237,46 @@ function replaySummary(status: ReplayStatus, game: Row, config: Row, progress: u
   }
 }
 
-export async function loadReplay(read: Read, selection: Selection): Promise<ReplayResult> {
+type Playback = 'idle' | 'playing' | 'busy' | 'unknown'
+type ReplaySnapshot = Failure | {
+  state: 'ready'
+  replay: Extract<ReplayResult, { state: 'ready' }>
+  playback: Playback
+}
+
+// Akari's GameflowSession can carry WatchInProgress together with gameData.
+// The SDK's standalone /watch phase has no game ID and cannot bind a replay.
+async function playbackState(
+  read: Read, self: Player, server: string, gameId: string, config: Row,
+): Promise<Playback | Failure> {
+  const session = row(await optional(read, '/lol-gameflow/v1/session'))
+  const data = row(session.gameData)
+  const blocked = conflict(session, self, server) ?? conflict(data, self, server)
+  if (blocked) return blocked
+  const running = row(session.gameClient).running
+  if (session.phase === 'WatchInProgress') {
+    if (identifier(data.gameId) !== gameId) return { state: 'invalid' }
+    return running === true && config.isPlayingReplay === true && config.isPlayingGame === false
+      ? 'playing' : 'busy'
+  }
+  if (running === true || session.phase === 'WatchStarted') return 'busy'
+  return (session.phase === 'None' || session.phase === 'Lobby') && running === false &&
+    config.isPlayingReplay === false ? 'idle' : 'unknown'
+}
+
+export async function replaySnapshot(
+  read: Read, selection: Selection, action?: 'prepare' | 'download' | 'watch',
+): Promise<ReplaySnapshot> {
   const { server } = selection
   const match = { ...selection.match }
   const gameId = identifier(match.gameId)
-  if (!gameId || gameId !== match.gameId) return { state: 'invalid' }
-  return withAccount<ReplayResult>(read, selection, async self => {
-    const detail = await read('/lol-match-history/v1/games/' + gameId)
-    if (detail == null) return { state: 'missing' }
+  if (!gameId || gameId !== match.gameId || BigInt(gameId) > 18446744073709551615n)
+    return { state: 'invalid' }
+  return withAccount<ReplaySnapshot>(read, selection, async self => {
+    // Only a missing metadata resource means the prepared index is still pending.
+    const detailPath = '/lol-match-history/v1/games/' + gameId
+    const detail = action === 'prepare' ? await optional(read, detailPath) : await read(detailPath)
+    if (detail == null) return { state: action === 'prepare' ? 'invalid' : 'missing' }
     const game = row(detail)
     const blocked = verifyGame(game, self, match, server)
     if (blocked) return blocked
@@ -259,8 +292,20 @@ export async function loadReplay(read: Read, selection: Selection): Promise<Repl
       return { state: 'invalid' }
     const config = row(await optional(read, '/lol-replays/v1/configuration'))
     if (config.isLoggedIn === false) return { state: 'changed' }
-    return conflict(config, self, server) ?? replaySummary(status, game, config, metadata.downloadProgress)
+    const unavailable = conflict(config, self, server)
+    if (unavailable) return unavailable
+    if (action && config.isLoggedIn !== true) return { state: 'invalid' }
+    const replay = replaySummary(status, game, config, metadata.downloadProgress)
+    const playback = action === 'watch' && status === 'watch'
+      ? await playbackState(read, self, server, gameId, config) : 'unknown'
+    if (typeof playback !== 'string') return playback
+    return { state: 'ready', replay, playback }
   })
+}
+
+export async function loadReplay(read: Read, selection: Selection): Promise<ReplayResult> {
+  const result = await replaySnapshot(read, selection)
+  return result.state === 'ready' ? result.replay : result
 }
 
 function safeLabel(value: unknown, entry: Row, self: Player) {
