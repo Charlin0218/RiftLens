@@ -17,6 +17,7 @@ export interface LobbyProvider {
     signal: AbortSignal,
     changed: (phase: string) => void,
     disconnected: () => void,
+    bench?: (kind: 'session' | 'swap', data: unknown) => void,
   ): Promise<void>
 }
 

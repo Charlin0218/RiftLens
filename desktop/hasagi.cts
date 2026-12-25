@@ -20,6 +20,17 @@ function command(move: Move) {
   switch (move.kind) {
     case 'accept':
       return { method: 'post', url: '/lol-matchmaking/v1/ready-check/accept' }
+    case 'bench':
+      if (
+        !Number.isSafeInteger(move.championId) ||
+        move.championId < 1 ||
+        move.championId > 100000
+      )
+        throw new RangeError('换席英雄编号无效')
+      return {
+        method: 'post',
+        url: '/lol-champ-select/v1/session/bench/swap/' + move.championId,
+      }
     case 'playAgain':
       return { method: 'post', url: '/lol-lobby/v2/play-again' }
     case 'pick':
@@ -148,7 +159,10 @@ function createSession(
         })
         // No independent search token is available. Neither a raw response
         // nor elapsed time proves this request started or cancelled a search.
-        if (operation.kind === 'cancelMatchmaking' || operation.kind === 'startMatchmaking')
+        if (
+          operation.kind === 'cancelMatchmaking' ||
+          operation.kind === 'startMatchmaking'
+        )
           return undefined
         return result
       } catch (reason) {
@@ -214,11 +228,30 @@ export const createHasagiProvider: LobbyProviderFactory = (directory) => {
       return discovery.viaFolder
     },
     createSession: (signal) => createSession(discovery, signal),
-    observePhases(signal, changed, disconnected) {
+    observePhases(signal, changed, disconnected, bench) {
       return observe(
         discovery,
         signal,
         (client) => {
+          if (bench) {
+            client.addLCUEventListener({
+              path: '/lol-champ-select/v1/session',
+              callback(event) {
+                if (!signal.aborted)
+                  bench(
+                    'session',
+                    event.eventType === 'Delete' ? null : event.data,
+                  )
+              },
+            })
+            client.addLCUEventListener({
+              path: '/lol-champ-select/v1/ongoing-champion-swap',
+              callback(event) {
+                if (!signal.aborted && event.eventType !== 'Delete')
+                  bench('swap', event.data)
+              },
+            })
+          }
           client.addLCUEventListener({
             name: 'OnJsonApiEvent_lol-gameflow_v1_gameflow-phase',
             callback(event) {

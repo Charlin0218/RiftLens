@@ -1,3 +1,4 @@
+import { BenchSchedule } from './bench-schedule.cjs'
 import {
   chooseDraft,
   currentGame,
@@ -51,6 +52,7 @@ async function selectMove(
 }
 
 function moveKey(move: Move) {
+  if (move.kind === 'bench') return 'bench:' + move.gameId
   if (move.kind === 'accept') return 'accept'
   if (move.kind === 'playAgain') return 'return:' + move.gameId
   return [
@@ -63,6 +65,11 @@ function moveKey(move: Move) {
 }
 function success(move: Move): ActionNotice {
   switch (move.kind) {
+    case 'bench':
+      return {
+        message: '已提交换席，请在大厅核对',
+        championId: move.championId,
+      }
     case 'accept':
       return { message: '已提交接受对局' }
     case 'playAgain':
@@ -137,6 +144,7 @@ export function actionCycle(
   plan: ActionPlan,
   now = Date.now,
   currentRound: () => number = () => 0,
+  bench = new BenchSchedule(now),
 ) {
   const sent = new Set<string>()
   const schedule = draftSchedule(plan, now)
@@ -159,6 +167,8 @@ export function actionCycle(
       if (seconds > 0) return { skip: seconds + ' 秒后接受对局' }
       return { move: { kind: 'accept' } }
     }
+    if (phase === 'ChampSelect' && plan.bench)
+      return bench.propose(read, self, plan.bench)
     if (phase === 'ChampSelect' && hasDraft)
       return selectMove(read, plan, self, schedule.preview())
     if (phase === 'EndOfGame' && plan.playAgain) {
@@ -194,7 +204,10 @@ export function actionCycle(
     if (phase === 'Matchmaking' || phase === 'Lobby' || phase === 'ChampSelect')
       sent.delete('accept')
     if (phase !== 'EndOfGame') end = undefined
-    if (phase !== 'ChampSelect') schedule.reset()
+    if (phase !== 'ChampSelect') {
+      schedule.reset()
+      bench.reset()
+    }
     const first = await propose(read, phase, self)
     schedule.observe(first)
     if (!first) {
@@ -208,7 +221,9 @@ export function actionCycle(
     if (sent.has(key)) return next()
     const waitingForDraft = schedule.countdown(first.move)
     if (waitingForDraft) return next(waitingForDraft)
-    const verify = await propose(read, phase, self)
+    // Bench candidates receive their second snapshot after the owner/phase recheck.
+    const verify =
+      first.move.kind === 'bench' ? first : await propose(read, phase, self)
     if (
       !verify ||
       'skip' in verify ||
@@ -238,7 +253,17 @@ export function actionCycle(
       acceptAt = undefined
       return next({ message: '确认轮次已变，本次未提交' })
     }
+    if (
+      first.move.kind === 'bench' &&
+      (!plan.bench ||
+        !(await bench.verify(read, after, plan.bench, first.move)))
+    ) {
+      bench.reset()
+      return next({ message: '备选席或当前英雄已变化，本次未换席' })
+    }
+    if (sent.has(key)) return next()
     sent.add(key)
+    if (first.move.kind === 'bench') bench.submitted(first.move)
     acceptAt = undefined
     end = undefined
     await submit(first.move)
@@ -254,7 +279,8 @@ export function startActions(
 ) {
   const controller = new AbortController()
   let round = 0
-  const run = actionCycle(selection, plan, Date.now, () => round)
+  const bench = new BenchSchedule(Date.now)
+  const run = actionCycle(selection, plan, Date.now, () => round, bench)
   let timer: NodeJS.Timeout | undefined
   let previous = ''
   function shutdown() {
@@ -315,14 +341,18 @@ export function startActions(
     })
   }
   async function start() {
-    if (plan.accept && selection.connection.observePhases) {
+    if (plan.bench && !selection.connection.observePhases)
+      return lostPhaseFeed()
+    if ((plan.accept || plan.bench) && selection.connection.observePhases) {
       try {
         await selection.connection.observePhases(
           controller.signal,
           (phase) => {
             if (phase !== 'ReadyCheck') round++
+            if (phase !== 'ChampSelect') bench.reset()
           },
           lostPhaseFeed,
+          plan.bench ? (kind, data) => bench.observe(kind, data) : undefined,
         )
       } catch (reason) {
         if (controller.signal.aborted) return

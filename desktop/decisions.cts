@@ -1,5 +1,6 @@
 import { z } from 'zod'
 
+import type { BenchMove } from './bench-schedule.cjs'
 import type { profile } from './history.cjs'
 
 const heroId = z.int().positive().max(100000)
@@ -38,6 +39,13 @@ const planSchema = z.strictObject({
   lockMode: z.enum(['hover', 'delay', 'instant']).optional(),
   lockDelay: delaySeconds.optional(),
   banDelay: delaySeconds.optional(),
+  bench: z
+    .strictObject({
+      champions: list.min(1),
+      upgrade: z.boolean(),
+      delaySeconds,
+    })
+    .optional(),
   playAgain: z.boolean(),
 })
 export type ActionPlan = z.infer<typeof planSchema>
@@ -62,6 +70,7 @@ export function parsePlan(input: unknown, account: string) {
   const plan = result.data
   const hasDraft = hasCandidates(plan, 'pick') || hasCandidates(plan, 'ban')
   if (hasDraft && plan.profile === 'aram') return null
+  if (plan.bench && plan.profile !== 'aram') return null
   const positions = Object.keys(plan.lanes ?? {})
   if (positions.length && !['normal', 'ranked-default'].includes(plan.profile))
     return null
@@ -69,7 +78,7 @@ export function parsePlan(input: unknown, account: string) {
     const choices = priorities(plan, position)
     if (choices.pick.some((id) => choices.ban.includes(id))) return null
   }
-  return hasDraft || plan.accept || plan.playAgain ? plan : null
+  return hasDraft || plan.bench || plan.accept || plan.playAgain ? plan : null
 }
 
 const gameId = z
@@ -157,7 +166,10 @@ export type DraftMove = {
   cellId: number
 }
 export type Move =
-  DraftMove | { kind: 'accept' } | { kind: 'playAgain'; gameId: string }
+  | DraftMove
+  | BenchMove
+  | { kind: 'accept' }
+  | { kind: 'playAgain'; gameId: string }
 export type Decision = { move: DraftMove } | { skip: string }
 
 // During planning only the local player's uncompleted pick can receive
