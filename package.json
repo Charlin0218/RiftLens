@@ -25,6 +25,7 @@
       "package.json",
       "LICENSE",
       "UPSTREAM.md",
+      "PARITY.md",
       "assets/riotgames.crt"
     ],
     "compression": "normal"
