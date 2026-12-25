@@ -77,6 +77,7 @@ export function linkedProvider(
     },
     observePhases: provider.observePhases?.bind(provider),
     observeBackground: provider.observeBackground?.bind(provider),
+    observeMessages: provider.observeMessages?.bind(provider),
     createSession(signal) {
       const guard = AbortSignal.any([lifetime.signal, signal])
       const session = provider.createSession(guard)

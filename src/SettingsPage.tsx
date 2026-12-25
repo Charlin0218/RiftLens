@@ -104,7 +104,7 @@ function ReplySettings({ bridge }: { bridge?: SourceBridge }) {
       setNotice(await bridge.manageReply(input))
     } catch (error) {
       console.warn('离开回复操作失败', error instanceof Error ? error.name : '未知错误')
-      setNotice({ state: 'unavailable', active: false, count: 0, expiresAt: null })
+      setNotice({ state: 'unavailable', active: false, count: 0, expiresAt: null, revision: 0 })
     } finally {
       setBusy(false)
     }

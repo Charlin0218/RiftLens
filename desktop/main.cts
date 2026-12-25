@@ -21,7 +21,6 @@ import {
   linkedProvider,
   readLobby,
   readTeams,
-  withLobby,
   type Board,
   type ConnectionLoss,
   type LobbySelection,
@@ -36,7 +35,7 @@ import { Diagnostics, saveReport } from './diagnostics.cjs'
 import { createWindow } from './window-host.cjs'
 import { WindowLayout } from './window-layout.cjs'
 import { registerTray } from './tray-host.cjs'
-import { ReplySession, type ReplyNotice } from './reply-session.cjs'
+import { ReplySession } from './reply-session.cjs'
 
 function registerSources(
   window: BrowserWindow,
@@ -121,49 +120,27 @@ function registerSources(
     )
   }
   let tools = createTools()
-  const replies = new ReplySession()
-  let cancelReplyObserver: (() => void) | undefined
-  function sendReplyNotice(notice: ReplyNotice) {
-    if (!window.isDestroyed() && !window.webContents.isDestroyed())
-      window.webContents.send('reply:notice', notice)
-  }
-  function stopReplies() {
-    cancelReplyObserver?.()
-    cancelReplyObserver = undefined
-    replies.stop()
-  }
-  function observeReplies(selection: LobbySelection) {
-    const provider = selection.connection
-    if (!provider.observeMessages) {
-      sendReplyNotice({ state: 'unavailable', active: false, count: 0, expiresAt: null })
-      return
-    }
-    const controller = new AbortController()
-    cancelReplyObserver = () => controller.abort()
-    void provider.observeMessages(
-      controller.signal,
-      (event) => {
-        const current = currentSelection()
-        if (!current || current.connection !== provider || current.id !== linkedId) return
-        void withLobby(
-          AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]),
-          async (read, _submit, session) => {
-            if (!session.write) return { state: 'unavailable', active: true, count: 0, expiresAt: null } as const
-            return replies.receive(event, read, (command) => session.write!(command))
-          },
-          provider,
-        ).then((notice) => sendReplyNotice(notice as ReplyNotice))
-          .catch(() => sendReplyNotice(replies.status()))
-      },
-      () => {
-        stopReplies()
-        sendReplyNotice({ state: 'unavailable', active: false, count: 0, expiresAt: null })
-      },
-    ).catch(() => {
-      if (!controller.signal.aborted)
-        sendReplyNotice({ state: 'unavailable', active: false, count: 0, expiresAt: null })
-    })
-  }
+  const replies = new ReplySession(
+    currentSelection,
+    async (text) => {
+      if (window.isDestroyed()) return false
+      const decision = await dialog.showMessageBox(window, {
+        type: 'question',
+        title: 'RiftLens · 离开自动回复',
+        message: '本人离开时自动回复好友私聊？',
+        detail: '仅当前连接，最长 30 分钟。每位好友一次，最多 5 人，间隔至少 30 秒。忙时及间隔内的消息跳过。\n将发送以下内容\n' + text,
+        buttons: ['取消', '确认启用'],
+        defaultId: 0,
+        cancelId: 0,
+        noLink: true,
+      })
+      return decision.response === 1
+    },
+    (notice) => {
+      if (!window.isDestroyed() && !window.webContents.isDestroyed())
+        window.webContents.send('reply:notice', notice)
+    },
+  )
   let players = new PlayerWorkspace(directory, listedPlayers)
   function tagSelection(gameId?: string) {
     const active = currentSelection(gameId)
@@ -255,7 +232,7 @@ function registerSources(
     clearFlash()
   }
   function stop() {
-    stopReplies()
+    replies.stop()
     timerWindow.stop()
     panel.stop()
     operations.close()
@@ -687,32 +664,7 @@ function registerSources(
       ? tools.act(input[0], input[1], input[2])
       : { state: 'invalid' },
   )
-  handle('reply:manage', async (input) => {
-    if (input === null) {
-      stopReplies()
-      const notice = { state: 'stopped', active: false, count: 0, expiresAt: null } as const
-      sendReplyNotice(notice)
-      return notice
-    }
-    const selection = currentSelection()
-    const result = await replies.change(input, selection, async (text) => {
-      if (window.isDestroyed()) return false
-      const decision = await dialog.showMessageBox(window, {
-        type: 'question',
-        title: 'RiftLens · 离开自动回复',
-        message: '收到好友离开消息后回复',
-        detail: text,
-        buttons: ['取消', '确认启用'],
-        defaultId: 0,
-        cancelId: 0,
-        noLink: true,
-      })
-      return decision.response === 1
-    })
-    if (result.state === 'armed' && selection) observeReplies(selection)
-    sendReplyNotice(result)
-    return result
-  })
+  handle('reply:manage', (input) => replies.change(input))
   handle('players:find', (input) =>
     playerRequest((workspace, selection) => workspace.find(selection, input)),
   )
