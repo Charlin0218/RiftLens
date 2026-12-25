@@ -4,6 +4,18 @@
   max-width: 1510px;
   container-type: inline-size;
 }
+.live-respawn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 2px 8px;
+  border: 1px solid color-mix(in srgb, var(--accent, #69b7ff) 42%, transparent);
+  border-radius: 999px;
+  color: var(--accent, #69b7ff);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 .ongoing-title,
 .live-options,
 .live-side h2,

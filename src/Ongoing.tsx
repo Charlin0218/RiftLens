@@ -21,6 +21,7 @@ import {
   type Target,
 } from './playerHistory.ts'
 import type { Match } from './review.ts'
+import type { RespawnResult } from '../desktop/respawn-timer.cts'
 import type { usePanel } from './usePanel.ts'
 import { useRosterMarks, type RosterMark } from './useRosterMarks.ts'
 import './ongoing.css'
@@ -111,6 +112,43 @@ function useSession(
   }, [connected, refresh])
   if (connected) return session
   return isDemo && own[0] ? sample(own[0]) : ({ state: 'offline' } as const)
+}
+
+function useRespawnTimer(active: boolean, connected: boolean) {
+  const [result, setResult] = useState<RespawnResult | null>(null)
+  useEffect(() => {
+    if (!active || !connected) {
+      setResult(null)
+      return
+    }
+    let disposed = false
+    let timer: number | undefined
+    async function update() {
+      const bridge = window.riftlens
+      if (!bridge) return
+      try {
+        const next = await bridge.respawnTimer()
+        if (disposed) return
+        setResult(next)
+        timer = window.setTimeout(update, next.state === 'ready' ? 1000 : 5000)
+      } catch (error) {
+        console.warn(
+          '读取复活倒计时失败',
+          error instanceof Error ? error.name : '未知错误',
+        )
+        if (!disposed) {
+          setResult({ state: 'unavailable' })
+          timer = window.setTimeout(update, 10000)
+        }
+      }
+    }
+    void update()
+    return () => {
+      disposed = true
+      window.clearTimeout(timer)
+    }
+  }, [active, connected])
+  return result
 }
 
 function useRecords(game: Game, { isDemo, own, onChanged }: Props) {
@@ -387,6 +425,7 @@ export function Ongoing(props: Props) {
   const session = useSession(props, refresh)
   const offline = !props.connected
   const { panel } = props
+  const respawn = useRespawnTimer(props.active, props.connected)
   return (
     <div className="wide ongoing" hidden={!props.active}>
       <div className="ongoing-title">
@@ -396,6 +435,11 @@ export function Ongoing(props: Props) {
             ? '演示阵容 · 连接大厅后显示真实对局'
             : '只显示大厅提供的公开信息'}
         </small>
+        {respawn?.state === 'ready' && respawn.info.isDead && (
+          <span className="live-respawn" role="status">
+            复活倒计时 {Math.ceil(respawn.info.timeLeft)} 秒
+          </span>
+        )}
         {panel.supported && (props.isDemo || !offline) && (
           <>
             {panel.failed && <small role="alert">小窗未能打开，请重试</small>}
