@@ -28,7 +28,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## 对局与英雄配置 v0.3.1
+## 对局与英雄配置 v0.4.0
 
 - `desktop/players.cts` 和 `src/Ongoing.tsx` 参考 LeagueAkari 的[公开阵容分组](https://github.com/LeagueAkari/LeagueAkari/blob/47fe03d1d05299901276ca87f0cf0cb9a6819cb6/src/main/shards/ongoing-game/computed-state.ts)、[近期战绩加载](https://github.com/LeagueAkari/LeagueAkari/blob/47fe03d1d05299901276ca87f0cf0cb9a6819cb6/src/main/shards/ongoing-game/match-history-loader.ts)与[同区历史请求](https://github.com/LeagueAkari/LeagueAkari/blob/47fe03d1d05299901276ca87f0cf0cb9a6819cb6/src/shared/http-api-axios-helper/league-client/match-history.ts)。界面按 RiftLens 的 React 组件重新实现，连接继续使用原有独立版适配器，未引入跨区查询。
 - 选禁编辑和锁定策略参考[候选判断](https://github.com/LeagueAkari/LeagueAkari/blob/47fe03d1d05299901276ca87f0cf0cb9a6819cb6/src/main/shards/auto-select/computed-state.ts)与[选禁执行器](https://github.com/LeagueAkari/LeagueAkari/blob/47fe03d1d05299901276ca87f0cf0cb9a6819cb6/src/main/shards/auto-select/action-executor.ts)。本机符文页参考 [RuneV2Edit](https://github.com/LeagueAkari/LeagueAkari/blob/47fe03d1d05299901276ca87f0cf0cb9a6819cb6/src/renderer/src-main-window/views/automation/components/auto-champ-config/RuneV2Edit.vue) 的主系 4 个、副系 2 个、属性碎片 3 个位置，保存预设不向大厅写入符文页或技能。
@@ -83,7 +83,7 @@ v0.2.8 参考 Akari [更新候选列表](https://github.com/LeagueAkari/LeagueAk
 
 [Akari 战绩请求](https://github.com/LeagueAkari/LeagueAkari/blob/47fe03d1d05299901276ca87f0cf0cb9a6819cb6/src/shared/http-api-axios-helper/league-client/match-history.ts) 与[腾讯服样本说明](https://github.com/LeagueAkari/LeagueAkari/blob/47fe03d1d05299901276ca87f0cf0cb9a6819cb6/src/shared/test-fixtures/api/README.md)提供接口和数据格式参考。2026-05-16 的 HN10 快照中，50 局摘要已分批核对英雄、胜负、击杀、死亡、助攻、补刀、视野和金币。用摘要中的本人标识匹配 15 份完整结算，识别出 3 份本人的记录，另外 12 份被排除。该验证使用离线数据，未验证当前服务器连通性。公开样本未打包，仓库的回归测试使用合成数据。
 
-v0.3.1 用同一组 HN10 离线样本复核对局战绩。15 份结算中共 164 条参赛者记录，139 条可用身份逐一作为查询目标。按参赛者编号核对胜负、击杀、死亡和助攻，一致 139 条。其余 25 条没有获得查询标识。该结果只验证字段映射。
+v0.4.0 用同一组 HN10 离线样本复核对局战绩。15 份结算中共 164 条参赛者记录，139 条可用身份逐一作为查询目标。按参赛者编号核对胜负、击杀、死亡和助攻，一致 139 条。其余 25 条没有获得查询标识。该结果只验证字段映射。
 
 ## 赛后记分板
 
