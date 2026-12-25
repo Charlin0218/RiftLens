@@ -1,7 +1,7 @@
 import { get } from 'node:https'
 
-type Resource = 'gamestats' | 'activeplayer'
-type ReadResource = (resource: Resource) => Promise<unknown>
+export type LiveResource = 'gamestats' | 'activeplayer' | 'playerlist'
+export type ReadResource = (resource: LiveResource) => Promise<unknown>
 
 export function gameReader(certificate: string): ReadResource {
   return (resource) =>
