@@ -19,6 +19,7 @@ import {
   type Read,
 } from './lobby.cjs'
 import { LobbyError } from './lobby-provider.cjs'
+import type { TimerMirror } from './timer-mirror.cjs'
 
 // Same-region League Client match history and gameflow grouping adapted from
 // LeagueAkari, MIT (Hanxven). See UPSTREAM.md for the source locations.
@@ -213,15 +214,25 @@ export function publicTeams(
   } as const
 }
 
-async function ongoing(read: Read, selection: Selection) {
-  const self = profile(await read(current))
+async function ongoing(read: Read, selection: Selection, timer?: TimerMirror) {
+  const owner = object(await read(current))
+  const self = profile(owner)
   if (!self || !matchesAccount(self, selection))
     return { state: 'changed' } as const
   const session = object(await read(flow))
   const raw = session.phase === 'ChampSelect' ? await read(draft) : null
+  const game = object(session.gameData)
+  const id = rosterId(game.gameId)
+  const catalog =
+    timer &&
+    id &&
+    session.phase === 'InProgress' &&
+    list(game.playerChampionSelections).length
+      ? await timer.catalog(read, id)
+      : undefined
   const after = profile(await read(current))
   if (!sameProfile(self, after)) return { state: 'changed' } as const
-  return { state: 'received', session, raw, self } as const
+  return { state: 'received', session, raw, self, owner, catalog } as const
 }
 
 function conflicts(left: Player, right: Player) {
@@ -358,11 +369,15 @@ export class PlayerDirectory {
     this.retain(allowed)
   }
 
-  async roster(selection: LobbySelection) {
+  async roster(
+    selection: LobbySelection,
+    timer?: TimerMirror,
+    wantSpells = false,
+  ) {
     const revision = ++this.revision
     const response = await withLobby(
       AbortSignal.any([this.stop.signal, AbortSignal.timeout(12000)]),
-      (read) => ongoing(read, selection),
+      (read) => ongoing(read, selection, wantSpells ? timer : undefined),
       selection.connection,
     )
     if (revision !== this.revision || this.stop.signal.aborted)
@@ -371,6 +386,16 @@ export class PlayerDirectory {
       response.state === 'received'
         ? this.project(response, selection.server)
         : response
+    if (timer && result.state === 'ready' && response.state === 'received') {
+      timer.roster(
+        result,
+        object(response.session.gameData),
+        response.owner,
+        response.catalog,
+        (key) => this.players.get(key)?.puuid,
+        selection.server,
+      )
+    } else timer?.clear()
     this.live = new Set(
       result.state === 'ready'
         ? result.players.flatMap((player) =>
