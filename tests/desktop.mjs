@@ -28,6 +28,7 @@ import { verifyRosters } from './rosters.mjs'
 import { verifySessionControls } from './session-controls.mjs'
 import { verifySettings } from './settings.mjs'
 import { verifyToolkit } from './toolkit.mjs'
+import { verifyTimerWindow } from './timer-window.mjs'
 import { verifyTimelineIPC } from './timeline-ipc.mjs'
 
 async function withWindow(directory, verify) {
@@ -38,6 +39,14 @@ async function withWindow(directory, verify) {
   try {
     const location = await app.evaluate(({ app }) => app.getPath('userData'))
     assert.equal(realpathSync(location), realpathSync(directory))
+    await app.evaluate(({ app }) => {
+      const local = process
+        .getBuiltinModule('module')
+        .createRequire(app.getAppPath() + '/package.json')
+      local('./desktop-build/live.cjs').gameReader = () => async () => {
+        throw Object.assign(new Error('模拟未开局'), { code: 'ECONNREFUSED' })
+      }
+    })
     const page = await app.firstWindow()
     const errors = []
     page.on('pageerror', (error) => errors.push(error.message))
@@ -192,6 +201,7 @@ async function verifyDesktop() {
       verifyRosterHandoff,
       verifyPlayers,
       verifyPanelWindow,
+      verifyTimerWindow,
       verifyPlayerPage,
       verifyPlayerSession,
       verifyIdentityRefresh,
