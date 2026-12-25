@@ -12,6 +12,7 @@ import {
 function memory() {
   const data = new Map<string, string>()
   return {
+    removeItem: (key: string) => data.delete(key),
     getItem: (key: string) => data.get(key) ?? null,
     setItem: (key: string, value: string) => {
       data.set(key, value)
@@ -95,4 +96,30 @@ test('确认后保存原配置并可还原，无法备份时不替换原配置',
   store.setItem(preferencesKey, 'broken')
   assert.throws(() => restorePreferences(store, before, after))
   assert.equal(store.getItem(preferencesKey), 'broken')
+})
+
+test('写主配置超额时保留原配置和上次备份，无原备份时不留新文件', () => {
+  for (const existing of [
+    null,
+    preferenceFile({ ...readSettings(null), delay: 2 }),
+  ]) {
+    const store = memory()
+    const current = { ...readSettings(null), delay: 6 }
+    store.setItem(preferencesKey, JSON.stringify(current))
+    if (existing) store.setItem(backupKey, existing)
+    const quota = {
+      ...store,
+      setItem(key: string, value: string) {
+        if (key === preferencesKey)
+          throw new DOMException('已满', 'QuotaExceededError')
+        store.setItem(key, value)
+      },
+    }
+    assert.throws(
+      () => restorePreferences(quota, current, { ...current, delay: 8 }),
+      /已满/,
+    )
+    assert.equal(store.getItem(backupKey), existing)
+    assert.equal(store.getItem(preferencesKey), JSON.stringify(current))
+  }
 })

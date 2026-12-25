@@ -54,7 +54,7 @@ export function preferenceFile(settings: Settings) {
   return text
 }
 
-type Store = Pick<Storage, 'getItem' | 'setItem'>
+type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 
 export function restorePreferences(
   store: Store,
@@ -66,8 +66,22 @@ export function restorePreferences(
   const old = store.getItem(preferencesKey)
   // A broken file must never be replaced on automatic fallback to defaults.
   if (old !== null) readSettings(old)
+  const previous = store.getItem(backupKey)
   store.setItem(backupKey, backup)
-  store.setItem(preferencesKey, JSON.stringify(next))
+  try {
+    store.setItem(preferencesKey, JSON.stringify(next))
+  } catch (error) {
+    try {
+      if (previous === null) store.removeItem(backupKey)
+      else store.setItem(backupKey, previous)
+    } catch (rollbackError) {
+      throw new AggregateError(
+        [error, rollbackError],
+        '导入失败，当前配置已保留。无法还原上次备份，请检查本机存储。',
+      )
+    }
+    throw error
+  }
   return next
 }
 

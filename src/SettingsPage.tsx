@@ -103,7 +103,11 @@ function Backups({ automation }: { automation: Props['automation'] }) {
     Object.values(operations.updates).some((value) => value?.active)
   function report(error: unknown, message: string) {
     console.warn(message, error instanceof Error ? error.name : '未知错误')
-    setNote(error instanceof RangeError ? error.message : message)
+    setNote(
+      error instanceof RangeError || error instanceof AggregateError
+        ? error.message
+        : message,
+    )
   }
   function download() {
     try {
