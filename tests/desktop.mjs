@@ -12,6 +12,7 @@ import { verifyAdvancedFilters } from './advanced-filters.mjs'
 import { checkAutomation } from './automation.mjs'
 import { verifyConnections } from './connections.mjs'
 import { checkDiagnostics } from './diagnostics.mjs'
+import { verifyDraftModes } from './draft-modes.mjs'
 import { checkFolder } from './folder.mjs'
 import { verifyIdentityRefresh } from './identity-refresh.mjs'
 import { verifyInterrupted } from './interrupted.mjs'
@@ -200,6 +201,7 @@ async function verifyDesktop() {
       verifySessionControls,
       checkAutomation,
       checkActions,
+      verifyDraftModes,
       checkFolder,
       checkDiagnostics,
       verifySettings,
