@@ -149,6 +149,12 @@ export function rosterSummary(rows: RosterRow[]) {
   }
 }
 
+export function personalSamples(matches: Match[]) {
+  return [...uniqueGames(matches.filter(isSample)).values()].sort(
+    (left, right) => right.creation - left.creation,
+  )
+}
+
 export function topChampions(matches: Match[] | null) {
   const usage = new Map<number, Usage>()
   const games = uniqueGames((matches ?? []).filter(isSample))
