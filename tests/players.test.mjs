@@ -468,3 +468,81 @@ test('旧阵容最后返回也不能登记冲突编号或撤掉新局的有效�
     directory.close()
   }
 })
+
+test('局号冲突、阶段缺失或离开对局页不解除原选人局拒绝', async () => {
+  const directory = new PlayerDirectory()
+  const draft = {
+    gameId: 9999,
+    localPlayerCellId: 0,
+    myTeam: [{ ...user, cellId: 0 }],
+    theirTeam: [{ ...target, cellId: 5, nameVisibilityType: 'VISIBLE' }],
+  }
+  const room = { phase: 'ChampSelect', gameData: { gameId: 9999 } }
+  const source = liveSelection((path) =>
+    path.includes('champ-select') ? draft : room,
+  )
+  try {
+    const first = await directory.roster(source)
+    const key = first.players[1].playerKey
+    assert.ok(key)
+    directory.revoke(key, 'denied')
+    for (const [phase, gameId] of [
+      ['ChampSelect', 12345],
+      [undefined, 9999],
+      ['GameStart', 8888],
+      ['InProgress', 111],
+    ]) {
+      Object.assign(room, { phase, gameData: { gameId } })
+      assert.notEqual((await directory.roster(source)).state, 'ready')
+      directory.releaseRoster(new Set())
+      Object.assign(room, { phase: 'ChampSelect', gameData: { gameId: 9999 } })
+      const same = await directory.roster(source)
+      assert.equal(same.players[1].playerKey, null)
+      assert.equal(same.players[1].name, null)
+      assert.equal(directory.resolve(key, new Set([key])), null)
+    }
+    room.gameData.gameId = draft.gameId = 10000
+    assert.ok((await directory.roster(source)).players[1].playerKey)
+  } finally {
+    directory.close()
+  }
+})
+
+for (const late of ['success', 'denied']) {
+  test('同一对手切换对局，旧请求不复用也不撤销新局 ' + late, async () => {
+    const lost = []
+    const directory = new PlayerDirectory((key) => lost.push(key))
+    const gate = Promise.withResolvers()
+    const start = Promise.withResolvers()
+    let gameId = 9999
+    let reads = 0
+    const source = liveSelection((path) => {
+      if (path.includes('gameflow')) return liveRoom(gameId)
+      if (++reads > 1) return history([record(333)])
+      start.resolve()
+      return gate.promise
+    })
+    try {
+      const original = (await directory.roster(source)).players[1].playerKey
+      const old = directory.history(source, original, new Set())
+      await start.promise
+      gameId++
+      const key = (await directory.roster(source)).players[1].playerKey
+      const next = directory.history(source, key, new Set())
+      if (late === 'success') gate.resolve(history([record(112)]))
+      else gate.reject(new LobbyError('denied'))
+      const [previous, current] = await Promise.all([old, next])
+      assert.equal(reads, 2)
+      assert.equal(previous.state, 'hidden')
+      assert.equal(current.matches[0].gameId, '333')
+      assert.equal((await directory.roster(source)).players[1].playerKey, key)
+      assert.deepEqual(lost, [])
+      assert.equal(
+        (await directory.history(source, key, new Set())).matches[0].gameId,
+        '333',
+      )
+    } finally {
+      directory.close()
+    }
+  })
+}

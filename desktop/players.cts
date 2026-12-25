@@ -262,6 +262,7 @@ export class PlayerDirectory {
   private live = new Set<string>()
   private revision = 0
   private liveGame = ''
+  private readonly rosterKeys = new Set<string>()
   private readonly deniedInGame = new Set<string>()
 
   readonly register: RegisterPlayer = (player) => {
@@ -310,13 +311,14 @@ export class PlayerDirectory {
     this.cache.clear()
     this.live.clear()
     this.deniedInGame.clear()
+    this.rosterKeys.clear()
     this.liveGame = ''
   }
 
   revoke(key: string, reason: AccessLoss | null = 'hidden') {
     const player = this.players.get(key)
     if (!player) return
-    if (reason && this.live.has(key)) this.deniedInGame.add(player.puuid)
+    if (reason && this.rosterKeys.has(key)) this.deniedInGame.add(player.puuid)
     this.players.delete(key)
     this.keys.delete(player.puuid)
     this.live.delete(key)
@@ -368,27 +370,31 @@ export class PlayerDirectory {
     const next = String(
       object(session.gameData).gameId ?? object(raw).gameId ?? '',
     )
-    if (next && next !== this.liveGame) {
-      this.deniedInGame.clear()
-      this.live.clear()
-      this.liveGame = next
-    }
-    const result = publicTeams(
+    // publicTeams calls register only after validating the phase, both game
+    // references and the owner's seat. A transitional frame is not a new game.
+    return publicTeams(
       session,
       raw,
       self,
       (player) => {
+        if (/^[1-9]\d{0,19}$/.test(next) && next !== this.liveGame) {
+          for (const key of this.rosterKeys) {
+            this.pending.delete(key)
+            this.cache.delete(key)
+          }
+          this.liveGame = next
+          this.live.clear()
+          this.rosterKeys.clear()
+          this.deniedInGame.clear()
+        }
         if (this.deniedInGame.has(player.puuid)) return null
         const key = this.register(player)
-        return this.players.has(key) ? key : null
+        if (!this.players.has(key)) return null
+        this.rosterKeys.add(key)
+        return key
       },
       server,
     )
-    if (result.state === 'idle') {
-      this.deniedInGame.clear()
-      this.liveGame = ''
-    }
-    return result
   }
 
   async history(selection: LobbySelection, key: unknown, allowed: Set<string>) {
@@ -401,7 +407,7 @@ export class PlayerDirectory {
     const active = this.pending.get(key)
     if (active) return active
     if (this.pending.size >= 4) return { state: 'limited' } as const
-    const request = queryPlayer(
+    const request: Promise<PlayerResult> = queryPlayer(
       AbortSignal.any([this.stop.signal, AbortSignal.timeout(15000)]),
       selection,
       target,
@@ -409,7 +415,11 @@ export class PlayerDirectory {
       .then((result) => {
         // Enrichment replaces the evidence object, never the opaque key.
         // An older positive result may be stale, but a denial still applies.
-        if (this.stop.signal.aborted || !this.players.has(key))
+        if (
+          this.stop.signal.aborted ||
+          !this.players.has(key) ||
+          this.pending.get(key) !== request
+        )
           return { state: 'hidden' } as const
         if (lostAccess(result.state)) {
           this.revoke(key, result.state)
@@ -421,7 +431,9 @@ export class PlayerDirectory {
           this.cache.set(key, { result, until: Date.now() + 60000 })
         return result
       })
-      .finally(() => this.pending.delete(key))
+      .finally(() => {
+        if (this.pending.get(key) === request) this.pending.delete(key)
+      })
     this.pending.set(key, request)
     return request
   }
