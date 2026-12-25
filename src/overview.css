@@ -1,0 +1,37 @@
+.overview .line {
+  flex-wrap: wrap;
+}
+.overview button {
+  font-size: 13px;
+  padding: 6px 12px;
+}
+.overview select {
+  flex: none;
+  min-width: 120px;
+}
+.overview .strip span {
+  max-width: 56px;
+}
+.overview .run-won {
+  color: var(--mint);
+}
+.overview .run-lost {
+  color: #ff99a3;
+}
+.overview-rate {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.overview-rate span {
+  width: clamp(40px, 6vw, 86px);
+  height: 6px;
+  background: #ae5164;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.overview-rate i {
+  display: block;
+  height: 100%;
+  background: var(--mint);
+}

@@ -493,6 +493,7 @@ function App() {
         />
       ) : page === '数据总览' ? (
         <Overview
+          key={revision + '-' + (sync.link?.id ?? source.kind)}
           matches={games.map((game) => game.match)}
           open={(id) => changePage('战绩中心', id)}
         />

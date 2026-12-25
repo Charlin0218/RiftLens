@@ -18,6 +18,7 @@ import { verifyIdentityRefresh } from './identity-refresh.mjs'
 import { verifyInterrupted } from './interrupted.mjs'
 import { verifyLongList, verifyMatchCenter } from './match-center.mjs'
 import { verifyPanelWindow } from './ongoing-window.mjs'
+import { verifyOverview } from './overview.mjs'
 import { verifyPanels } from './panels.mjs'
 import { verifyPlayers } from './players.mjs'
 import { verifyPlayerPage } from './player-page.mjs'
@@ -214,6 +215,7 @@ async function verifyDesktop() {
       verifySessionControls,
       verifyReplies,
       verifyRoomTools,
+      verifyOverview,
       checkAutomation,
       checkActions,
       verifyDraftModes,

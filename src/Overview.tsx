@@ -1,6 +1,9 @@
-import { summarize } from './analytics.ts'
+import { useState } from 'react'
+
 import { fixed, hero, outcome } from './matches.ts'
+import { breakdowns, performance, type Breakdown } from './performance.ts'
 import type { Match } from './review.ts'
+import './overview.css'
 
 export function Overview({
   matches,
@@ -9,17 +12,35 @@ export function Overview({
   matches: Match[]
   open: (id: number) => void
 }) {
-  const total = summarize(matches)
-  const groups = new Map<number, Match[]>()
-  for (const match of matches) {
-    if (!outcome(match).counted) continue
-    const rows = groups.get(match.championId) ?? []
-    rows.push(match)
-    groups.set(match.championId, rows)
-  }
+  const [group, setGroup] = useState<Breakdown>('champion')
+  const [limit, setLimit] = useState(0)
+  const { rows, items, streaks, total, excluded } = performance(
+    matches,
+    group,
+    limit,
+  )
   return (
-    <div className="wide">
-      <h1>数据总览</h1>
+    <div className="wide overview">
+      <div className="line">
+        <h1>数据总览</h1>
+        <div className="line">
+          <small role="status">
+            {rows.length} 局有效 · {total.wins} 胜 {total.losses} 负
+          </small>
+          <select
+            aria-label="统计范围"
+            value={limit}
+            onChange={(event) => setLimit(Number(event.target.value))}
+          >
+            <option value={0}>全部已载入</option>
+            {[10, 20, 50].map((size) => (
+              <option key={size} value={size}>
+                最近 {size} 局
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
       <section className="stats">
         {[
           ['总胜率', fixed(total.winRate, '%')],
@@ -33,69 +54,121 @@ export function Overview({
           </div>
         ))}
       </section>
+      {rows.length > 0 && (
+        <section>
+          <div className="line">
+            <h2>近期胜负</h2>
+            <div className="line">
+              <b className={rows[0].win ? 'run-won' : 'run-lost'}>
+                {streaks.current === 1
+                  ? '最近一局' + outcome(rows[0]).label
+                  : streaks.current + (rows[0].win ? ' 连胜' : ' 连败')}
+              </b>
+              <small>
+                最长连胜 {streaks.wins} 局 · 最长连败 {streaks.losses} 局
+              </small>
+            </div>
+          </div>
+          <div className="strip">
+            {rows
+              .slice(0, 20)
+              .reverse()
+              .map((match) => (
+                <span
+                  className={outcome(match).style}
+                  key={match.gameId}
+                  title={hero(match) + ' · ' + outcome(match).label}
+                >
+                  {outcome(match).short}
+                </span>
+              ))}
+          </div>
+          <small>
+            从左到右显示最近 {Math.min(20, rows.length)}{' '}
+            局，最新在右。连续胜负按所选范围计算。
+          </small>
+        </section>
+      )}
       <section>
         <div className="line">
-          <h2>近期胜负</h2>
-          <small>
-            全部模式 · {total.wins} 胜 {total.losses} 负
-          </small>
-        </div>
-        <div className="strip">
-          {matches
-            .slice(0, 20)
-            .reverse()
-            .map((match) => (
-              <span
-                className={outcome(match).style}
-                key={match.gameId}
-                title={hero(match) + ' · ' + outcome(match).label}
+          <h2>分组表现</h2>
+          <div className="line" role="group" aria-label="统计分组">
+            {(Object.keys(breakdowns) as Breakdown[]).map((key) => (
+              <button
+                key={key}
+                aria-pressed={group === key}
+                onClick={() => setGroup(key)}
               >
-                {outcome(match).short}
-              </span>
+                {breakdowns[key]}
+              </button>
             ))}
+          </div>
         </div>
-        <small>最近 {Math.min(20, matches.length)} 局，从左到右由早到晚</small>
-      </section>
-      <section>
-        <h2>英雄表现</h2>
-        <table>
-          <thead>
-            <tr>
-              <th>英雄</th>
-              <th>场次</th>
-              <th>胜率</th>
-              <th>KDA</th>
-              <th>补刀/分</th>
-              <th>参团率</th>
-              <th>操作</th>
-            </tr>
-          </thead>
-          <tbody>
-            {[...groups.values()]
-              .sort((left, right) => right.length - left.length)
-              .map((rows) => {
-                const stats = summarize(rows)
-                return (
-                  <tr key={rows[0].championId}>
-                    <td>{hero(rows[0])}</td>
-                    <td>{rows.length}</td>
-                    <td>{fixed(stats.winRate, '%')}</td>
-                    <td>{fixed(stats.kda)}</td>
-                    <td>{fixed(stats.farm)}</td>
-                    <td>{fixed(stats.participation, '%')}</td>
+        {items.length ? (
+          <table aria-label={breakdowns[group] + '表现'}>
+            <thead>
+              <tr>
+                <th>{breakdowns[group]}</th>
+                <th>场次</th>
+                <th>胜负</th>
+                <th>胜率</th>
+                <th>KDA</th>
+                <th>补刀/分</th>
+                <th>参团率</th>
+                {group === 'champion' && <th>操作</th>}
+              </tr>
+            </thead>
+            <tbody>
+              {items.map(({ key, first, label, count, stats }) => (
+                <tr key={key}>
+                  <td>
+                    <b>{label}</b>
+                    {group === 'queue' &&
+                      first.queueId != null &&
+                      !label.startsWith('队列 ') && (
+                        <small> #{first.queueId}</small>
+                      )}
+                  </td>
+                  <td>{count}</td>
+                  <td>
+                    {stats.wins} 胜 {stats.losses} 负
+                  </td>
+                  <td>
+                    <div className="overview-rate">
+                      <span aria-hidden="true">
+                        <i style={{ width: stats.winRate + '%' }} />
+                      </span>
+                      {fixed(stats.winRate, '%')}
+                    </div>
+                  </td>
+                  <td>{fixed(stats.kda)}</td>
+                  <td>{fixed(stats.farm)}</td>
+                  <td>{fixed(stats.participation, '%')}</td>
+                  {group === 'champion' && (
                     <td>
-                      <button onClick={() => open(rows[0].championId)}>
+                      <button
+                        onClick={() => open(first.championId)}
+                        title="查看该英雄全部已载入的对局"
+                      >
                         查看对局 →
                       </button>
                     </td>
-                  </tr>
-                )
-              })}
-          </tbody>
-        </table>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : (
+          <p>当前没有可统计的有效对局。</p>
+        )}
         <footer>
-          整体 KDA
-          为击杀与助攻总和除以死亡总数。分母为零或没有有效样本时显示横线。统计仅限当前载入的对局，重开和中止不计入。
+          {group === 'flash' &&
+            '仅在两个技能均已知时判定未带闪现，缺少依据的对局单列。'}
+          {group === 'lane' && '分路以结算记录为准，未提供时不推测。'}
+          KDA 按击杀与助攻总和除以死亡总数，分母为零或没有有效样本时显示横线。
+          当前来源已载入 {
+            matches.length
+          } 局，去重并排除重开、中止和无效记录共 {excluded} 局。
         </footer>
       </section>
     </div>
