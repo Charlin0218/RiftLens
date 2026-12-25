@@ -54,7 +54,7 @@ function sample(match: Match): Game {
   }
 }
 function useSession(
-  { isDemo, connected, own, onChanged }: Props,
+  { isDemo, connected, own, onChanged, timer }: Props,
   refresh: number,
 ) {
   const [session, setSession] = useState<Session | null>(null)
@@ -110,7 +110,7 @@ function useSession(
       disposed = true
       window.clearTimeout(timer)
     }
-  }, [connected, refresh])
+  }, [connected, refresh, timer.open])
   if (connected) return session
   return isDemo && own[0] ? sample(own[0]) : ({ state: 'offline' } as const)
 }

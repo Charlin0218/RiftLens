@@ -36,8 +36,8 @@ function ReplayStatus({ match, access }: { match: Match; access: ToolAccess }) {
   useEffect(() => {
     if (
       actionState === 'replayPlaying' &&
-      expectedRevision !== undefined &&
-      loadedRevision === expectedRevision
+      loadedRevision !== undefined &&
+      (expectedRevision === undefined || loadedRevision >= expectedRevision)
     ) {
       clearNotice()
       setExpectedRevision(undefined)

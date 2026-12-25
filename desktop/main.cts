@@ -266,8 +266,13 @@ function registerSources(
     }),
   )
   handle('respawn:manage', (action) => {
-    if (action === 'show')
-      timer.clearIfDifferent(recent.values().next().value?.match.gameId)
+    if (action === 'show' && !timerWindow.status().open) {
+      // A closed window may have outlived the ongoing game. Invalidate the
+      // local feed before the next roster poll instead of comparing it with a
+      // recent history row, which can be an entirely different finished game.
+      timer.clear()
+      directory.releaseRoster(listedPlayers())
+    }
     return timerWindow.command(
       action === 'release' ? 'status' : action,
       !!linkedId,

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 
 import type { TimerSnapshot } from '../desktop/timer-mirror.cts'
@@ -50,6 +50,7 @@ function Clocks({
 }) {
   const [timers, setTimers] = useState<Record<string, number>>({})
   const [now, setNow] = useState(() => performance.now())
+  const sectionRef = useRef<HTMLElement>(null)
   const active = Object.keys(timers).length > 0
   useEffect(() => {
     if (!active) return
@@ -78,9 +79,31 @@ function Clocks({
       }
     })
   }
+  const adjustFromWheel = useEffectEvent((key: string, delta: number, down: boolean) => {
+    adjust(key, delta, down)
+  })
+  useEffect(() => {
+    const section = sectionRef.current
+    if (!section) return
+    const handleWheel = (event: WheelEvent) => {
+      if (!event.deltaY) return
+      const target = event.target
+      if (!(target instanceof Element)) return
+      const button = target.closest<HTMLButtonElement>('button[aria-pressed="true"]')
+      if (!button || !section.contains(button)) return
+      const key = button.dataset.timerKey
+      const down = button.dataset.timerDown === 'true'
+      if (!key) return
+      event.preventDefault()
+      event.stopPropagation()
+      adjustFromWheel(key, event.deltaY < 0 ? 5 : -5, down)
+    }
+    section.addEventListener('wheel', handleWheel, { passive: false })
+    return () => section.removeEventListener('wheel', handleWheel)
+  }, [])
   return (
     <>
-      <section aria-label="召唤师技能">
+      <section ref={sectionRef} aria-label="召唤师技能">
         {rows(snapshot).map(({ championId, position, spells }, index) => {
           const name = championId
             ? (heroes[championId] ?? '英雄 ' + championId)
@@ -116,6 +139,8 @@ function Clocks({
                 return (
                   <button
                     key={key}
+                    data-timer-key={key}
+                    data-timer-down={down}
                     aria-label={
                       name +
                       ' ' +
@@ -135,13 +160,6 @@ function Clocks({
                         return
                       event.preventDefault()
                       adjust(key, event.key === 'ArrowUp' ? 5 : -5, down)
-                    }}
-                    onWheel={(event) => {
-                      if (running && event.deltaY) {
-                        event.preventDefault()
-                        event.stopPropagation()
-                        adjust(key, event.deltaY < 0 ? 5 : -5, down)
-                      }
                     }}
                   >
                     {spell.id ? (
