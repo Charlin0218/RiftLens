@@ -71,6 +71,10 @@ export function toolText(state: string) {
   const labels: Record<string, string> = {
     loading: '正在读取…',
     submitted: '已向大厅提交请求，请检查客户端进度。',
+    replayPrepared: '已在大厅查到本局录像索引。',
+    replayDownloading: '大厅已开始下载本局录像。',
+    replayDownloaded: '已核对本局录像下载完成。',
+    replayPlaying: '已核对客户端正在播放本局录像。',
     verified: '已核对当前生涯背景。',
     cancelled: '已取消',
     unchanged: '已是当前背景。',

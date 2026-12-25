@@ -71,9 +71,17 @@ export function useToolAction(
       if (ticket !== current.current) return
       setNotice(toolText(response.state))
       if (
-        ['submitted', 'verified', 'unchanged', 'stale', 'unverified'].includes(
-          response.state,
-        )
+        [
+          'submitted',
+          'verified',
+          'unchanged',
+          'stale',
+          'unverified',
+          'replayPrepared',
+          'replayDownloading',
+          'replayDownloaded',
+          'replayPlaying',
+        ].includes(response.state)
       )
         refresh()
     } catch (error) {

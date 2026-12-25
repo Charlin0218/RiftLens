@@ -1,7 +1,16 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { friendKeys, readSelected } from './toolQueries.ts'
+import { friendKeys, readSelected, toolText } from './toolQueries.ts'
+
+test('录像只在核对后提示本局进展，普通回执不承诺下载完成或开始播放', () => {
+  assert.match(toolText('replayPrepared'), /本局录像索引/)
+  assert.match(toolText('replayDownloading'), /开始下载本局/)
+  assert.match(toolText('replayDownloaded'), /本局录像下载完成/)
+  assert.match(toolText('replayPlaying'), /正在播放本局/)
+  for (const state of ['submitted', 'unverified'])
+    assert.doesNotMatch(toolText(state), /完成|已核对|开始下载|正在播放/)
+})
 
 test('查询范围取勾选和当前可见公开行的交集，去掉重复键', () => {
   const rows = ['one', 'one', 'two', null].map((playerKey) => ({
