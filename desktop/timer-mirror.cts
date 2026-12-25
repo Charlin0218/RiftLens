@@ -148,6 +148,10 @@ export class TimerMirror {
     this.update()
   }
 
+  clearIfDifferent(game?: string) {
+    if (this.scope && this.scope.game !== game) this.clear()
+  }
+
   roster(
     room: Room,
     game: Row,

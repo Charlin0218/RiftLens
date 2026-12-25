@@ -265,9 +265,14 @@ function registerSources(
       }
     }),
   )
-  handle('respawn:manage', (action) =>
-    timerWindow.command(action === 'release' ? 'status' : action, !!linkedId),
-  )
+  handle('respawn:manage', (action) => {
+    if (action === 'show')
+      timer.clearIfDifferent(recent.values().next().value?.match.gameId)
+    return timerWindow.command(
+      action === 'release' ? 'status' : action,
+      !!linkedId,
+    )
+  })
   handle('diagnostics:export', () =>
     saveReport(log, app.getVersion(), async () => {
       const stamp = new Date().toISOString().replace(/[:.]/g, '-')

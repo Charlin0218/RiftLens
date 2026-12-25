@@ -95,3 +95,19 @@ test('目录按局复用，关闭后失效，未识别字段不缓存', async ()
   await mirror.catalog(read, '9123')
   assert.equal(calls, 2)
 })
+
+test('重开前发现局号变化会先清掉旧局快照', () => {
+  const { mirror, grant } = setup()
+  grant()
+  assert.equal(mirror.snapshot(false).state, 'playing')
+  mirror.clearIfDifferent('10001')
+  assert.deepEqual(mirror.snapshot(false), {
+    sequence: 2,
+    round: 3,
+    state: 'waiting',
+    players: [],
+    respawn: null,
+  })
+  mirror.clearIfDifferent('10001')
+  assert.equal(mirror.snapshot(false).sequence, 2)
+})
