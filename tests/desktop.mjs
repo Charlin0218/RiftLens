@@ -14,6 +14,7 @@ import { verifyConnections } from './connections.mjs'
 import { checkDiagnostics } from './diagnostics.mjs'
 import { checkFolder } from './folder.mjs'
 import { verifyIdentityRefresh } from './identity-refresh.mjs'
+import { verifyInterrupted } from './interrupted.mjs'
 import { verifyLongList, verifyMatchCenter } from './match-center.mjs'
 import { verifyPanelWindow } from './ongoing-window.mjs'
 import { verifyPanels } from './panels.mjs'
@@ -184,6 +185,7 @@ async function verifyDesktop() {
       verifyLongList,
       verifyAdvancedFilters,
       verifyRosters,
+      verifyInterrupted,
       verifyRosterHandoff,
       verifyPlayers,
       verifyPanelWindow,

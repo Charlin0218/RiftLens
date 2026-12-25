@@ -51,7 +51,7 @@ export function Teams({
     return <LoadTeam gameId={award.gameId} source={source} />
   return (
     <section className="match-unavailable">
-      当前仅有个人结算。可切换到「个人复盘」，或在「连接与同步」连接国服大厅查看近期对局。
+      当前仅有个人结算。连接大厅后，可查看近期对局的双方阵容。
     </section>
   )
 }
