@@ -12,7 +12,7 @@ type Failure = {
 type ReplayStatus = 'checking' | 'found' | 'download' | 'downloading' | 'watch' | 'incompatible'
 export type ReplayResult = Failure | {
   state: 'ready'
-  status: ReplayStatus
+  status: ReplayStatus | 'playing'
   gameVersion: string | null
   clientVersion: string | null
   downloadProgress: number | null
@@ -215,16 +215,20 @@ function meetsMinimum(gameVersion: string, minimum: unknown) {
   return true
 }
 
+function supportsReplay(gameVersion: string | null, clientVersion: string | null, config: Row) {
+  return gameVersion !== null && gameVersion === clientVersion &&
+    meetsMinimum(gameVersion, config.minServerVersion) &&
+    config.isLoggedIn === true && config.isReplaysEnabled === true &&
+    config.isReplaysForMatchHistoryEnabled === true && config.isPatching === false &&
+    config.isPlayingGame === false && config.isInTournament === false
+}
+
 function replaySummary(status: ReplayStatus, game: Row, config: Row, progress: unknown): Extract<ReplayResult, { state: 'ready' }> {
   const gameVersion = version(game.gameVersion)
   const clientVersion = version(config.gameVersion)
   const hasMismatch = gameVersion && clientVersion &&
     gameVersion.split('.').slice(0, 2).join('.') !== clientVersion.split('.').slice(0, 2).join('.')
-  const isEnabled = gameVersion !== null && gameVersion === clientVersion &&
-    meetsMinimum(gameVersion, config.minServerVersion) &&
-    config.isLoggedIn === true && config.isReplaysEnabled === true &&
-    config.isReplaysForMatchHistoryEnabled === true && config.isPatching === false &&
-    config.isPlayingGame === false && config.isPlayingReplay === false && config.isInTournament === false
+  const isEnabled = config.isPlayingReplay === false && supportsReplay(gameVersion, clientVersion, config)
   if (hasMismatch) status = 'incompatible'
   return {
     state: 'ready', status, gameVersion, clientVersion,
@@ -296,7 +300,9 @@ export async function replaySnapshot(
     if (unavailable) return unavailable
     if (action && config.isLoggedIn !== true) return { state: 'invalid' }
     const replay = replaySummary(status, game, config, metadata.downloadProgress)
-    const playback = action === 'watch' && status === 'watch'
+    const shouldCheckPlayback = action === 'watch' || (action === undefined &&
+      config.isPlayingReplay === true && supportsReplay(replay.gameVersion, replay.clientVersion, config))
+    const playback = shouldCheckPlayback && status === 'watch'
       ? await playbackState(read, self, server, gameId, config) : 'unknown'
     if (typeof playback !== 'string') return playback
     return { state: 'ready', replay, playback }
@@ -305,7 +311,8 @@ export async function replaySnapshot(
 
 export async function loadReplay(read: Read, selection: Selection): Promise<ReplayResult> {
   const result = await replaySnapshot(read, selection)
-  return result.state === 'ready' ? result.replay : result
+  if (result.state !== 'ready') return result
+  return result.playback === 'playing' ? { ...result.replay, status: 'playing' } : result.replay
 }
 
 function safeLabel(value: unknown, entry: Row, self: Player) {

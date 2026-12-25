@@ -10,6 +10,7 @@ const current = '/lol-summoner/v1/current-summoner'
 const detail = '/lol-match-history/v1/games/10'
 const metadata = '/lol-replays/v1/metadata/10'
 const configuration = '/lol-replays/v1/configuration'
+const session = '/lol-gameflow/v1/session'
 const loot = '/lol-loot/v1/player-loot-map'
 const grants = '/lol-rewards/v1/grants?status=PENDING_SELECTION'
 const missions = '/lol-missions/v1/missions'
@@ -77,6 +78,51 @@ test('版本不兼容、缺失、关闭或不确定的配置均禁用操作，�
   }
   assert.deepEqual(await fixture({ [detail]: { ...game(), gameVersion: 'https://private' } }).load(loadReplay),
     { ...ready, gameVersion: null, status: 'watch' })
+})
+
+test('只读刷新只显示同局仍在播放的录像，不透传会话或原始观看进度', async () => {
+  const playing = { ...config, isPlayingReplay: true }
+  const flow = {
+    phase: 'WatchInProgress', gameData: { gameId: '10', spectatorKey: 'private' },
+    gameClient: { running: true },
+  }
+  for (const [value, expected] of [
+    [flow, { ...ready, status: 'playing' }],
+    [{ ...flow, gameData: { gameId: 11 } }, { state: 'invalid' }],
+    [{ ...flow, gameData: {} }, { state: 'invalid' }],
+    [{ ...flow, platformId: 'NA1' }, { state: 'region' }],
+    [{ ...flow, gameData: { gameId: 10, puuid: 'other' } }, { state: 'invalid' }],
+    [{ ...flow, gameClient: { running: false } }, { ...ready, status: 'watch' }],
+    [{ ...flow, phase: 'WatchStarted' }, { ...ready, status: 'watch' }],
+    [{ ...flow, phase: 'InProgress' }, { ...ready, status: 'watch' }],
+    [new LobbyError('missing'), { ...ready, status: 'watch' }],
+    [new LobbyError('timeout'), { state: 'timeout' }],
+    [new LobbyError('denied'), { state: 'denied' }],
+  ]) {
+    const source = fixture({ [configuration]: playing, [session]: value })
+    assert.deepEqual(await source.load(loadReplay), expected)
+    assert.deepEqual(source.calls, [current, detail, metadata, configuration, session, current])
+  }
+  const changed = fixture({ [configuration]: playing, [session]: flow }, { ...self, puuid: 'other' })
+  assert.deepEqual(await changed.load(loadReplay), { state: 'changed' })
+})
+
+test('播放证据不足时不额外查流程，不信任元数据自报播放中', async () => {
+  const playing = { ...config, isPlayingReplay: true }
+  for (const override of [
+    { [configuration]: config },
+    { [configuration]: { ...playing, gameVersion: '16.24.123.457' } },
+    { [configuration]: { ...playing, isLoggedIn: undefined } },
+    { [configuration]: { ...playing, isPlayingGame: true } },
+    { [configuration]: { ...playing, isReplaysEnabled: false } },
+    { [metadata]: { gameId: 10, state: 'downloading' } },
+    { [metadata]: { gameId: 10, state: 'playing' } },
+  ]) {
+    const source = fixture({ [configuration]: playing, ...override })
+    const result = await source.load(loadReplay)
+    assert.notEqual(result.status, 'playing')
+    assert.ok(!source.calls.includes(session))
+  }
 })
 
 test('国服战绩双零账号在本人标识和召唤师号均匹配时不阻断录像', async () => {

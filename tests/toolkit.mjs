@@ -17,12 +17,17 @@ export async function verifyToolkit(page, app) {
         .createRequire(app.getAppPath() + '/package.json')
       const { HasagiClient } = local('@hasagi/core')
       const test = {
-        answers: [0, 1, 1],
+        answers: [0, 1, 1, 1, 1, 1],
         writes: [],
         checks: [],
         calls: 0,
         background: 103001,
         heroes: [],
+        replayStatus: 'download',
+        downloads: ['download', 'watch'],
+        playingId: null,
+        replayReads: 0,
+        isChanged: false,
       }
       app.testTools = test
       dialog.showMessageBox = async (_window, prompt) => {
@@ -42,10 +47,17 @@ export async function verifyToolkit(page, app) {
       HasagiClient.prototype.request = async ({ method, url, data }) => {
         if (method !== 'get') {
           test.writes.push(url)
+          if (url.endsWith('/23/create')) test.replayStatus = 'download'
+          if (url.endsWith('/23/download'))
+            test.replayStatus = test.downloads.shift()
+          if (url.endsWith('/23/watch')) test.playingId = 23
           if (url.endsWith('/summoner-profile')) test.background = data.value
           return
         }
-        if (url.endsWith('/current-summoner')) return sample.profile
+        if (url.endsWith('/current-summoner'))
+          return test.isChanged
+            ? { ...sample.profile, puuid: 'second-owner' }
+            : sample.profile
         if (url.includes('/matches?')) {
           if (url.includes('test-ally-6')) {
             test.calls++
@@ -55,8 +67,20 @@ export async function verifyToolkit(page, app) {
         }
         if (url.includes('/games/'))
           return sample.games.find((game) => url.endsWith('/' + game.gameId))
-        if (url.includes('/metadata/'))
-          return { gameId: Number(url.split('/').at(-1)), state: 'download' }
+        if (url.includes('/metadata/')) {
+          test.replayReads++
+          if (!test.replayStatus) return null
+          return {
+            gameId: Number(url.split('/').at(-1)),
+            state: test.replayStatus,
+          }
+        }
+        if (url === '/lol-gameflow/v1/session')
+          return {
+            phase: test.playingId ? 'WatchInProgress' : 'None',
+            gameData: { gameId: test.playingId },
+            gameClient: { running: !!test.playingId },
+          }
         if (url.endsWith('/configuration'))
           return {
             gameVersion: '16.24.1.2',
@@ -65,7 +89,7 @@ export async function verifyToolkit(page, app) {
             isReplaysEnabled: true,
             isReplaysForMatchHistoryEnabled: true,
             isPlayingGame: false,
-            isPlayingReplay: false,
+            isPlayingReplay: !!test.playingId,
             isPatching: false,
             isInTournament: false,
           }
@@ -233,8 +257,64 @@ export async function verifyToolkit(page, app) {
   await page.getByText(/已向大厅提交请求/).waitFor()
   await page.getByText('可申请下载', { exact: true }).waitFor()
   await snapshot('录像')
+  await app.evaluate(({ app }) => {
+    app.testTools.replayStatus = null
+  })
+  await click('刷新状态')
+  await click('创建录像索引')
+  await page.getByText('可申请下载', { exact: true }).waitFor()
+  await page.getByText(/查到本局录像索引/).waitFor()
+  await click('下载录像')
+  await page.getByText('录像已下载', { exact: true }).waitFor()
+  await page.getByText(/本局录像下载完成/).waitFor()
+  await page.clock.install()
+  const playing = page.getByText(/正在播放本局录像/)
+  await click('播放录像')
+  await playing.waitFor()
+  await click('刷新状态')
+  await page.getByText(/客户端版本.*16\.24/).waitFor()
+  assert.equal(await playing.count(), 1)
+  assert.equal(await page.getByRole('button', { name: '播放录像' }).count(), 0)
+  await snapshot('录像播放-920')
+  await page.setViewportSize({ width: 1250, height: 830 })
+  await snapshot('录像播放-1250')
+  await page.setViewportSize({ width: 920, height: 660 })
+  await app.evaluate(({ app }) => {
+    app.testTools.playingId = 24
+  })
+  await page.clock.fastForward(4000)
+  await page.getByText(/无法核对所选数据/).waitFor()
+  assert.equal(await playing.count(), 0)
+  await app.evaluate(({ app }) => {
+    app.testTools.playingId = 23
+  })
+  await click('刷新状态')
+  await playing.waitFor()
+  await app.evaluate(({ app }) => {
+    app.testTools.playingId = null
+  })
+  await page.clock.fastForward(4000)
+  await page.getByRole('button', { name: '播放录像' }).waitFor()
+  assert.equal(await playing.count(), 0)
+  const stopped = await record()
+  await page.clock.fastForward(8000)
+  assert.equal((await record()).replayReads, stopped.replayReads)
+  await app.evaluate(({ app }) => {
+    app.testTools.playingId = 23
+  })
+  await click('刷新状态')
+  await playing.waitFor()
+  const matches = page.getByLabel('选择录像对局')
+  await matches.getByRole('button', { name: /阿狸/ }).click()
+  await page.getByText(/无法核对所选数据/).waitFor()
+  assert.equal(await playing.count(), 0)
+  await matches.getByRole('button', { name: /亚索/ }).click()
+  await playing.waitFor()
   await click('战利品与奖励')
   await page.getByText('蓝色精萃').waitFor()
+  const closed = await record()
+  await page.clock.fastForward(8000)
+  assert.equal((await record()).replayReads, closed.replayReads)
   await page.getByLabel('仅看可兑换').check()
   assert.equal(await page.getByText('蓝色精萃').count(), 0)
   await page.getByText('英雄碎片', { exact: true }).waitFor()
@@ -293,6 +373,9 @@ export async function verifyToolkit(page, app) {
   assert.equal(result.calls, 1)
   assert.deepEqual(result.writes, [
     '/lol-replays/v1/rofls/23/download',
+    '/lol-replays/v2/metadata/23/create',
+    '/lol-replays/v1/rofls/23/download',
+    '/lol-replays/v1/rofls/23/watch',
     '/lol-summoner/v1/current-summoner/summoner-profile',
   ])
   assert.deepEqual(
@@ -301,13 +384,28 @@ export async function verifyToolkit(page, app) {
       [0, 0],
       [0, 0],
       [0, 0],
+      [0, 0],
+      [0, 0],
+      [0, 0],
     ],
   )
   await page.locator('.friend-name button').click()
   await page.locator('.profile-identity h2').getByText('微风').waitFor()
   await page.locator('.players-page .match-row').first().waitFor()
+  await click('工具集')
+  await matches.getByRole('button', { name: /亚索/ }).click()
+  await playing.waitFor()
+  const beforeChange = await record()
+  await app.evaluate(({ app }) => {
+    app.testTools.isChanged = true
+  })
+  await page.clock.fastForward(4000)
+  await page.getByText('连接大厅后使用工具集').waitFor()
+  assert.equal(await playing.count(), 0)
+  await page.clock.fastForward(8000)
+  assert.equal((await record()).replayReads, beforeChange.replayReads)
   console.log(
-    'Toolkit native confirmation, matching replay, owned skin, loot filters and public friend link OK',
+    'Toolkit confirmations, replay readback and cleanup, owned skin, loot filters and public friend link OK',
   )
 }
 

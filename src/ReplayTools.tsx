@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 
 import { ChampionArt } from './ChampionArt.tsx'
 import { Portrait } from './MatchIcons.tsx'
@@ -13,36 +13,21 @@ const statusText = {
   download: '可申请下载',
   downloading: '下载中',
   watch: '录像已下载',
+  playing: toolText('replayPlaying'),
   incompatible: '版本不兼容',
 }
 function ReplayStatus({ match, access }: { match: Match; access: ToolAccess }) {
   const gameId = String(match.gameId)
-  const { result, loadedRevision, reload } = useToolRead(
+  const { result, reload } = useToolRead(
     () => access.bridge.replay(access.account, gameId),
     gameId,
-    (data) =>
+    (data, updates) =>
       data.state === 'ready' &&
-      ['checking', 'found', 'downloading'].includes(data.status),
+      (data.status === 'playing' ||
+        (updates < 30 &&
+          ['checking', 'found', 'downloading'].includes(data.status))),
   )
-  const [expectedRevision, setExpectedRevision] = useState<number>()
-  const refresh = () => {
-    setExpectedRevision((loadedRevision ?? 0) + 1)
-    reload()
-  }
-  const { notice, actionState, clearNotice, pending, submit } = useToolAction(
-    access,
-    refresh,
-  )
-  useEffect(() => {
-    if (
-      actionState === 'replayPlaying' &&
-      loadedRevision !== undefined &&
-      (expectedRevision === undefined || loadedRevision >= expectedRevision)
-    ) {
-      clearNotice()
-      setExpectedRevision(undefined)
-    }
-  }, [actionState, clearNotice, expectedRevision, loadedRevision])
+  const { notice, pending, submit } = useToolAction(access, reload)
   const replay = result?.state === 'ready' ? result : null
   return (
     <div className="replay-info">
@@ -64,7 +49,7 @@ function ReplayStatus({ match, access }: { match: Match; access: ToolAccess }) {
         <small>#{gameId}</small>
         <button
           className="tool-push"
-          onClick={refresh}
+          onClick={reload}
           disabled={!result || pending}
         >
           刷新状态
@@ -172,7 +157,11 @@ export function ReplayTools({
         </div>
       </div>
       {match ? (
-        <ReplayStatus key={selected} access={access} match={match} />
+        <ReplayStatus
+          key={access.account + ':' + selected}
+          access={access}
+          match={match}
+        />
       ) : (
         <p>请选择当前列表中的对局。</p>
       )}
