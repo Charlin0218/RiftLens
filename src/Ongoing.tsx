@@ -21,7 +21,7 @@ import {
   type Target,
 } from './playerHistory.ts'
 import type { Match } from './review.ts'
-import type { RespawnResult } from '../desktop/respawn-timer.cts'
+import type { LiveTick } from '../desktop/live-feed.cts'
 import type { usePanel } from './usePanel.ts'
 import { useRosterMarks, type RosterMark } from './useRosterMarks.ts'
 import './ongoing.css'
@@ -115,7 +115,7 @@ function useSession(
 }
 
 function useRespawnTimer(active: boolean, connected: boolean) {
-  const [result, setResult] = useState<RespawnResult | null>(null)
+  const [result, setResult] = useState<LiveTick | null>(null)
   useEffect(() => {
     if (!active || !connected) {
       setResult(null)

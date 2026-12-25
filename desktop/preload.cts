@@ -66,6 +66,16 @@ function exposeReview() {
     clearPlayerTags: (account: string) =>
       ipcRenderer.invoke('tags:clear', account),
     managePanel: (action: string) => ipcRenderer.invoke('panel:manage', action),
+    manageTimer: (action: string) =>
+      ipcRenderer.invoke('respawn:manage', action),
+    onTimerStatus: (receive: (status: unknown) => void) => {
+      const listener = (_event: Electron.IpcRendererEvent, status: unknown) =>
+        receive(status)
+      ipcRenderer.on('respawn:status', listener)
+      return () => {
+        ipcRenderer.removeListener('respawn:status', listener)
+      }
+    },
     onPanelStatus: (receive: (status: unknown) => void) => {
       const listener = (_event: Electron.IpcRendererEvent, status: unknown) =>
         receive(status)

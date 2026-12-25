@@ -26,7 +26,8 @@ import {
   type LobbySelection,
 } from './lobby.cjs'
 import { checkGame, gameReader } from './live.cjs'
-import { readRespawnTimer } from './respawn-timer.cjs'
+import { SnapshotWindow } from './snapshot-window.cjs'
+import { TimerMirror } from './timer-mirror.cjs'
 import { observeFlow } from './flow.cjs'
 import { parsePlan } from './decisions.cjs'
 import { startActions } from './execute.cjs'
@@ -40,7 +41,16 @@ function registerSources(
   log: Diagnostics,
   createProvider: LobbyProviderFactory,
   panel: OngoingWindow,
+  layout: WindowLayout,
 ) {
+  const timer = new TimerMirror(() => timerWindow.refresh())
+  const timerWindow: SnapshotWindow = new SnapshotWindow(
+    window,
+    layout,
+    'respawn',
+    (demo) => timer.snapshot(demo),
+    () => timer.clear(),
+  )
   let active: AbortController | undefined
   let linkedId: string | undefined
   let connection: LobbyProvider | undefined
@@ -55,6 +65,7 @@ function registerSources(
     return new PlayerDirectory((key, reason) => {
       players.forget(key)
       panel.mirror.revoke(key)
+      timer.revoke(key)
       if (
         linkedId &&
         !window.isDestroyed() &&
@@ -199,6 +210,7 @@ function registerSources(
     clearFlash()
   }
   function stop() {
+    timerWindow.stop()
     panel.stop()
     operations.close()
     stopActions()
@@ -247,8 +259,14 @@ function registerSources(
   }
   handle('panel:manage', (action) =>
     panel.command(action, !!linkedId, () => {
-      directory.releaseRoster(listedPlayers())
+      if (!timerWindow.status().open) {
+        timer.clear()
+        directory.releaseRoster(listedPlayers())
+      }
     }),
+  )
+  handle('respawn:manage', (action) =>
+    timerWindow.command(action === 'release' ? 'status' : action, !!linkedId),
   )
   handle('diagnostics:export', () =>
     saveReport(log, app.getVersion(), async () => {
@@ -272,7 +290,8 @@ function registerSources(
     return game
   })
   handle('game:respawn', async () => {
-    const result = await readRespawnTimer(liveRead())
+    if (!linkedId) return { state: 'idle' }
+    const result = await timer.tick(liveRead())
     if (result.state !== 'ready' && result.state !== 'idle')
       log.failure('respawn', result.state)
     return result
@@ -464,6 +483,7 @@ function registerSources(
       }
       if (result.state === 'ready' && !linkedId) {
         panel.connected()
+        timerWindow.connected()
         linkedId = result.id
         interval = setInterval(() => {
           if (!window.isDestroyed()) window.webContents.send('lobby:tick')
@@ -548,7 +568,11 @@ function registerSources(
     const selection = recent.values().next().value
     if (!selection || selection.id !== linkedId) return { state: 'offline' }
     const current = directory
-    const result = await current.roster(selection)
+    const result = await current.roster(
+      selection,
+      timer,
+      timerWindow.status().open,
+    )
     if (current !== directory) return { state: 'offline' }
     if (result.state === 'changed' || result.state === 'login')
       stopForChange(result.state)
@@ -817,6 +841,7 @@ function launch() {
         diagnostics,
         createHasagiProvider,
         panel,
+        layout,
       )
       registerTray(mainWindow, stop)
       ipcMain.handle('review:focus', (event, input) => {
