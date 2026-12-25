@@ -72,6 +72,20 @@ test('事件白名单过滤异常时间和未知字段，同秒多条不丢失�
     recentEvents({ Events: Array(100).fill(events[0]) }, 11).length,
     12,
   )
+  assert.equal(
+    recentEvents(
+      {
+        Events: [
+          { EventID: 0, EventTime: 10, EventName: 'ChampionKill' },
+          { EventID: 0, EventTime: 10, EventName: 'ChampionKill' },
+          { EventID: 1, EventTime: 10, EventName: 'ChampionKill' },
+          { EventID: 2, EventTime: 10, EventName: 'ChampionKill' },
+        ],
+      },
+      11,
+    )?.length,
+    3,
+  )
 })
 test('同局合并双窗读取，保留本次死亡首次读数，存活和切局时清理', async () => {
   const feed = new LiveFeed()
@@ -92,6 +106,7 @@ test('同局合并双窗读取，保留本次死亡首次读数，存活和切�
     totalTime: 8,
     timeLeft: 6,
   })
+  assert.equal((await feed.read(async () => game(14))).info.totalTime, 8)
   assert.equal((await feed.read(async () => game(0))).info.totalTime, 0)
   const late = feed.read(read)
   feed.setScope({ game: '12' })

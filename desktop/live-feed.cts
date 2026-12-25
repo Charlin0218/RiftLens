@@ -40,9 +40,23 @@ function seconds(raw: unknown) {
     : null
 }
 
+function eventKey(value: unknown) {
+  if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0)
+    return String(value)
+  if (
+    typeof value === 'string' &&
+    value.length > 0 &&
+    value.length <= 120 &&
+    !/[\u0000-\u001f\u007f-\u009f]/.test(value)
+  )
+    return value
+  return null
+}
+
 export function recentEvents(raw: unknown, now: number) {
   const events = row(raw).Events
   if (!Array.isArray(events)) return null
+  const seen = new Set<string>()
   return events
     .slice(-2048)
     .flatMap((value) => {
@@ -56,6 +70,12 @@ export function recentEvents(raw: unknown, now: number) {
         !Object.hasOwn(names, name)
       )
         return []
+      const id = eventKey(event.EventID)
+      if (id !== null) {
+        const key = id + '\u0000' + name + '\u0000' + time
+        if (seen.has(key)) return []
+        seen.add(key)
+      }
       return [{ time, text: names[name as keyof typeof names] }]
     })
     .sort((left, right) => right.time - left.time)
@@ -156,6 +176,7 @@ export class LiveFeed {
   private pending?: Promise<LiveTick>
   private total = 0
   private previous = 0
+  private dead = false
   setScope(next?: LiveScope) {
     if (
       next &&
@@ -168,6 +189,7 @@ export class LiveFeed {
     this.pending = undefined
     this.total = 0
     this.previous = 0
+    this.dead = false
   }
   read(read: ReadResource): Promise<LiveTick> {
     if (!this.scope) return Promise.resolve({ state: 'idle' })
@@ -178,10 +200,15 @@ export class LiveFeed {
         if (current !== this.scope) return { state: 'idle' }
         const result = parseLive(raw, current)
         if (result.state !== 'ready') return result
-        if (!result.info.isDead || result.elapsed < this.previous)
+        if (!result.info.isDead || result.elapsed < this.previous) {
           this.total = 0
+          this.dead = false
+        }
+        if (result.info.isDead && !this.dead) {
+          this.total = result.info.timeLeft
+          this.dead = true
+        }
         this.previous = result.elapsed
-        this.total = Math.max(this.total, result.info.timeLeft)
         result.info.totalTime = this.total
         return result
       })
