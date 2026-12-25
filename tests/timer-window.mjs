@@ -133,13 +133,21 @@ export async function verifyTimerWindow(page, app) {
   )
   const live = await open()
   await click('刷新阵容')
-  const flash = live.getByRole('button', { name: /闪现 开始倒计时/ })
+  const flash = live.getByRole('button', {
+    name: /闪现 (?:开始|清除)倒计时/,
+  })
   await flash.waitFor()
   assert.equal(await flash.innerText(), '2:57')
   await flash.click()
-  await live.evaluate(() => window.scrollTo(0, 0))
-  await flash.dispatchEvent('wheel', { deltaY: -100 })
-  assert.equal(await live.evaluate(() => window.scrollY), 0)
+  await live.setViewportSize({ width: 304, height: 308 })
+  await flash.hover()
+  const scrollBeforeWheel = await live.evaluate(() => window.scrollY)
+  await live.mouse.wheel(0, 100)
+  await live.waitForFunction(
+    (before) => window.scrollY === before,
+    scrollBeforeWheel,
+  )
+  assert.equal(await live.evaluate(() => window.scrollY), scrollBeforeWheel)
   assert.equal(await flash.innerText(), '3:02')
   const other = app.waitForEvent('window', { timeout: 7000 })
   await click('打开对局小窗')
@@ -152,6 +160,7 @@ export async function verifyTimerWindow(page, app) {
     ),
   )
   await click('战绩中心')
+  await live.getByText('复活倒计时 13 秒').waitFor()
   await app.evaluate(({ app }) => {
     app.sampleClock.timeLeft = 6
   })
