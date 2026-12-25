@@ -7,6 +7,7 @@ import {
   profile,
   publicPlayer,
 } from '../desktop-build/history.cjs'
+import { PlayerWorkspace } from '../desktop-build/player-workspace.cjs'
 import { LobbyError } from '../desktop-build/lobby-provider.cjs'
 import {
   PlayerDirectory,
@@ -545,4 +546,103 @@ for (const late of ['success', 'denied']) {
       directory.close()
     }
   })
+}
+
+function delayedDraft() {
+  const gate = Promise.withResolvers()
+  const start = Promise.withResolvers()
+  let reads = 0
+  const room = { phase: 'ChampSelect', gameData: { gameId: 0 } }
+  const draft = {
+    gameId: 9999,
+    localPlayerCellId: 0,
+    myTeam: [{ ...user, cellId: 0 }],
+    theirTeam: [{ ...target, cellId: 5, nameVisibilityType: 'VISIBLE' }],
+  }
+  const source = liveSelection((path) => {
+    if (path.includes('gameflow')) return room
+    if (path.includes('champ-select')) return draft
+    if (++reads > 1) return history([record(39)])
+    start.resolve()
+    return gate.promise
+  })
+  return { room, draft, gate, start, source, reads: () => reads }
+}
+for (const [phase, gameId] of [
+  ['GameStart', 9999],
+  [undefined, 9999],
+  ['ChampSelect', 12345],
+]) {
+  test(
+    '过渡帧期间收到同局拒绝，恢复时不重复查人 ' + String(phase),
+    async () => {
+      const { room, gate, start, source, reads } = delayedDraft()
+      room.gameData.gameId = 9999
+      const directory = new PlayerDirectory()
+      try {
+        const key = (await directory.roster(source)).players[1].playerKey
+        const request = directory.history(source, key, new Set())
+        await start.promise
+        Object.assign(room, { phase, gameData: { gameId } })
+        assert.notEqual((await directory.roster(source)).state, 'ready')
+        directory.retain(new Set())
+        assert.equal(directory.resolve(key, new Set()), null)
+        gate.reject(new LobbyError('denied'))
+        await request
+        Object.assign(room, {
+          phase: 'ChampSelect',
+          gameData: { gameId: 9999 },
+        })
+        const peer = (await directory.roster(source)).players[1]
+        assert.equal(peer.playerKey, null)
+        assert.equal(peer.name, null)
+        assert.equal(directory.resolve(key, new Set([key])), null)
+        assert.equal(reads(), 1)
+      } finally {
+        directory.close()
+      }
+    },
+  )
+}
+for (const endpoint of ['page', 'history']) {
+  for (const late of ['success', 'denied']) {
+    test(
+      '大厅局号零时使用选人局号并隔离旧响应 ' + endpoint + ' ' + late,
+      async () => {
+        const { draft, gate, start, source, reads } = delayedDraft()
+        const losses = []
+        const directory = new PlayerDirectory((key) => losses.push(key))
+        const workspace = new PlayerWorkspace(directory, () => new Set())
+        try {
+          const first = await directory.roster(source)
+          const key = first.players[1].playerKey
+          const old =
+            endpoint === 'page'
+              ? workspace.page(source, key, 0)
+              : directory.history(source, key, new Set())
+          await start.promise
+          draft.gameId++
+          const next = await directory.roster(source)
+          const fresh = directory.history(
+            source,
+            next.players[1].playerKey,
+            new Set(),
+          )
+          if (late === 'success') gate.resolve(history([record(38)]))
+          else gate.reject(new LobbyError('denied'))
+          const [previous, current] = await Promise.all([old, fresh])
+          assert.ok(['cancelled', 'hidden'].includes(previous.state))
+          assert.equal(first.gameId, '9999')
+          assert.equal(next.gameId, '10000')
+          assert.equal(reads(), 2)
+          assert.equal(current.matches[0].gameId, '39')
+          assert.deepEqual(losses, [])
+          assert.ok((await directory.roster(source)).players[1].playerKey)
+        } finally {
+          workspace.close()
+          directory.close()
+        }
+      },
+    )
+  }
 }

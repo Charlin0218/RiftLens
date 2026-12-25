@@ -119,11 +119,17 @@ export async function playerHistory(
   } as const
 }
 
+function rosterId(value: unknown) {
+  if (typeof value === 'number' && !Number.isSafeInteger(value)) return ''
+  if (typeof value !== 'string' && typeof value !== 'number') return ''
+  return /^[1-9]\d{0,19}$/.test(String(value)) ? String(value) : ''
+}
+
 export function publicTeams(
   session: unknown,
   draftSession: unknown,
   self: Player,
-  register: (player: Player) => string | null,
+  register: (player: Player, gameId: string) => string | null,
   server?: string,
 ) {
   const { phase, gameData } = object(session)
@@ -132,13 +138,11 @@ export function publicTeams(
   if (phase !== 'InProgress' && phase !== 'Reconnect' && !isDraft)
     return { state: phase === 'GameStart' ? 'starting' : 'idle' } as const
   const select = object(draftSession)
-  if (
-    isDraft &&
-    select.gameId &&
-    game.gameId &&
-    String(select.gameId) !== String(game.gameId)
-  )
+  const flowId = rosterId(game.gameId)
+  const draftId = isDraft ? rosterId(select.gameId) : ''
+  if (flowId && draftId && flowId !== draftId)
     return { state: 'starting' } as const
+  const gameId = flowId || draftId
   const queue = object(game.queue)
   const queueId =
     game.isCustomGame || queue.isCustom || queue.id === 0
@@ -178,7 +182,7 @@ export function publicTeams(
         : visible
           ? rosterIdentity(item, all, self, server)
           : null
-      const playerKey = identity ? register(identity) : null
+      const playerKey = identity ? register(identity, gameId) : null
       const identifiable = !!identity && !!playerKey
       const champions =
         !isDraft && identifiable
@@ -205,7 +209,7 @@ export function publicTeams(
     phase,
     queueId,
     players,
-    gameId: String(game.gameId ?? select.gameId ?? ''),
+    gameId,
   } as const
 }
 
@@ -262,6 +266,7 @@ export class PlayerDirectory {
   private live = new Set<string>()
   private revision = 0
   private liveGame = ''
+  private round = Symbol()
   private readonly rosterKeys = new Set<string>()
   private readonly deniedInGame = new Set<string>()
 
@@ -328,9 +333,23 @@ export class PlayerDirectory {
     if (reason) this.onRevoke?.(key, reason)
   }
 
+  // Retain only the round a shared player key belonged to at dispatch.
+  // Repeated polls, partial frames and identity enrichment stay in that round.
+  trackRound(key: string) {
+    const round = this.rosterKeys.has(key) ? this.round : null
+    return () => round === null || round === this.round
+  }
+
   retain(allowed: Set<string>) {
     for (const key of this.players.keys())
-      if (!allowed.has(key) && !this.live.has(key)) this.revoke(key, null)
+      // While a live request is pending, keep its denial effective across a
+      // transitional frame. resolve() still requires an active grant.
+      if (
+        !allowed.has(key) &&
+        !this.live.has(key) &&
+        !(this.pending.has(key) && this.rosterKeys.has(key))
+      )
+        this.revoke(key, null)
   }
 
   releaseRoster(allowed: Set<string>) {
@@ -367,17 +386,15 @@ export class PlayerDirectory {
     server: string,
   ) {
     const { session, raw, self } = data
-    const next = String(
-      object(session.gameData).gameId ?? object(raw).gameId ?? '',
-    )
     // publicTeams calls register only after validating the phase, both game
     // references and the owner's seat. A transitional frame is not a new game.
     return publicTeams(
       session,
       raw,
       self,
-      (player) => {
-        if (/^[1-9]\d{0,19}$/.test(next) && next !== this.liveGame) {
+      (player, next) => {
+        if (next && next !== this.liveGame) {
+          this.round = Symbol()
           for (const key of this.rosterKeys) {
             this.pending.delete(key)
             this.cache.delete(key)

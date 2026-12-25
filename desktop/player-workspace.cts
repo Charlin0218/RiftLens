@@ -236,6 +236,7 @@ export class PlayerWorkspace {
     return this.run(async (signal) => {
       const generation = Symbol()
       this.profiles.set(key, generation)
+      const isSameRound = this.directory.trackRound(key)
       const result = await withLobby(
         signal,
         async (read) => {
@@ -246,6 +247,7 @@ export class PlayerWorkspace {
         },
         selection.connection,
       )
+      if (!isSameRound()) return { state: 'cancelled' } as const
       if (
         !signal.aborted &&
         key !== 'self' &&
@@ -271,6 +273,7 @@ export class PlayerWorkspace {
     return this.run(async (signal) => {
       const generation = Symbol()
       this.versions.set(key, generation)
+      const isSameRound = this.directory.trackRound(key)
       const result = await withLobby(
         signal,
         async (read) => {
@@ -290,7 +293,8 @@ export class PlayerWorkspace {
         },
         selection.connection,
       )
-      // Denial belongs to a directory key, not a particular visible page.
+      if (!isSameRound()) return { state: 'cancelled' } as const
+      // Within a round, denial applies even if the selected page changed.
       if (
         !signal.aborted &&
         key !== 'self' &&

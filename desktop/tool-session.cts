@@ -192,6 +192,7 @@ export class ToolSession {
     if (!target) return invalid
     if (this.pendingFriends.size >= 2 || this.pendingFriends.has(key))
       return limited
+    const isSameRound = this.directory.trackRound(key)
     this.pendingFriends.add(key)
     const batch = this.batch
     try {
@@ -201,7 +202,8 @@ export class ToolSession {
         undefined,
         batch.signal,
       )
-      if (batch.signal.aborted || !this.keys().has(key)) return cancelled
+      if (batch.signal.aborted || !isSameRound() || !this.keys().has(key))
+        return cancelled
       const current = this.directory.resolve(key, this.friendsAllowed)
       if (!current) return cancelled
       if (lostAccess(result.state)) {
