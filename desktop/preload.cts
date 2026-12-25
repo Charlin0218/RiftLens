@@ -41,8 +41,12 @@ function exposeReview() {
     playerProfile: (key: string) => ipcRenderer.invoke('players:profile', key),
     playerPage: (key: string, page: number) =>
       ipcRenderer.invoke('players:page', [key, page]),
-    playerDetail: (key: string, page: number, id: string, timeline: boolean) =>
-      ipcRenderer.invoke('players:detail', [key, page, id, timeline]),
+    playerDetail: (
+      key: string,
+      page: number | 'roster',
+      id: string,
+      timeline: boolean,
+    ) => ipcRenderer.invoke('players:detail', [key, page, id, timeline]),
     retainPlayer: (key: string) => ipcRenderer.invoke('players:retain', key),
     closePlayer: (key: string) => ipcRenderer.invoke('players:close', key),
     playerHistory: (key: string) => ipcRenderer.invoke('lobby:player', key),

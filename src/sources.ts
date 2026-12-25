@@ -66,7 +66,7 @@ export type SourceBridge = ToolBridge & {
   playerPage: (key: string, page: number) => PlayerReply<'page'>
   playerDetail: (
     key: string,
-    page: number,
+    page: number | 'roster',
     id: string,
     timeline: boolean,
   ) => PlayerReply<'detail'>

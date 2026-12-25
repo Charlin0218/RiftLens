@@ -60,6 +60,7 @@ async function loadResult(
   onlyTimeline: boolean,
   register: PlayerDirectory['register'],
   restrictions?: PlayerDirectory['restrictions'],
+  isCurrent?: () => boolean,
 ) {
   const before = profile(await read(current))
   if (!before || !matchesAccount(before, selection)) return changed
@@ -78,6 +79,7 @@ async function loadResult(
     ? await read('/lol-match-history/v1/game-timelines/' + match.gameId)
     : null
   if (!sameProfile(before, profile(await read(current)))) return changed
+  if (isCurrent && !isCurrent()) return { state: 'cancelled' } as const
   const board = scoreboard(
     raw,
     owner,
@@ -115,6 +117,7 @@ export class PlayerWorkspace {
       until: number
     }
   >()
+  private preview?: { key: string; match: Match; peers: Set<string> }
   private readonly versions = new Map<string, symbol>()
   private readonly profiles = new Map<string, symbol>()
   private busy = 0
@@ -124,6 +127,7 @@ export class PlayerWorkspace {
   ) {}
   close() {
     this.stop.abort()
+    this.preview = undefined
     this.targets.clear()
     this.pages.clear()
     this.owned.clear()
@@ -154,9 +158,16 @@ export class PlayerWorkspace {
     const keys = new Set(this.targets.keys())
     for (const group of this.peers.values())
       for (const key of group) keys.add(key)
+    const preview = this.preview
+    if (
+      preview &&
+      this.directory.liveHistory(preview.key)?.includes(preview.match)
+    )
+      for (const key of preview.peers) keys.add(key)
     return keys
   }
   forget(key: string) {
+    if (this.preview?.key === key) this.preview = undefined
     if (key === 'self') this.owned.clear()
     this.targets.delete(key)
     this.peers.delete(key)
@@ -328,17 +339,30 @@ export class PlayerWorkspace {
     timeline: boolean,
   ) {
     if (
-      !validPage(page) ||
+      (page !== 'roster' && !validPage(page)) ||
       typeof key !== 'string' ||
       typeof gameId !== 'string'
     )
       return invalid
     const target = this.resolve(key)
     const id = key + ':' + page
-    const matches = this.pages.get(id)
+    const isPreview = page === 'roster'
+    const records = () =>
+      isPreview ? this.directory.liveHistory(key) : this.pages.get(id)
+    const matches = records()
     const match = matches?.find((row) => row.gameId === gameId)
-    if (!target || !match || this.targets.get(key)?.puuid !== target.puuid)
+    if (
+      !target ||
+      !match ||
+      (!isPreview && this.targets.get(key)?.puuid !== target.puuid)
+    )
       return hidden
+    const isSameRound = this.directory.trackRound(key)
+    const isCurrent = () =>
+      isSameRound() &&
+      records() === matches &&
+      (isPreview || this.targets.get(key)?.puuid === target.puuid) &&
+      this.resolve(key)?.puuid === target.puuid
     return this.run(async (signal) => {
       const result = await withLobby(
         signal,
@@ -351,13 +375,13 @@ export class PlayerWorkspace {
             timeline,
             this.directory.register,
             key === 'self' ? this.directory.restrictions : undefined,
+            () => !signal.aborted && isCurrent(),
           ),
         selection.connection,
       )
       if (
-        this.pages.get(id) !== matches ||
-        this.targets.get(key)?.puuid !== target.puuid ||
-        this.resolve(key)?.puuid !== target.puuid ||
+        !isCurrent() ||
+        signal.aborted ||
         (timeline && this.resolve(key) !== target)
       )
         return { state: 'cancelled' } as const
@@ -372,6 +396,19 @@ export class PlayerWorkspace {
           })
           if (this.owned.size > 40)
             this.owned.delete(this.owned.keys().next().value!)
+        }
+        if (isPreview) {
+          // One transient preview, bounded by the roster's own grant and TTL.
+          this.preview = {
+            key,
+            match,
+            peers: new Set(
+              result.board.members.flatMap((member) =>
+                member.playerKey ? [member.playerKey] : [],
+              ),
+            ),
+          }
+          return result
         }
         const group = this.peers.get(key) ?? new Set<string>()
         for (const row of result.board.members)

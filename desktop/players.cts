@@ -414,6 +414,18 @@ export class PlayerDirectory {
     )
   }
 
+  liveHistory(key: string) {
+    if (!this.live.has(key)) return undefined
+    const cached = this.cache.get(key)
+    if (
+      !cached ||
+      cached.until <= Date.now() ||
+      cached.result.state !== 'ready'
+    )
+      return undefined
+    return cached.result.matches
+  }
+
   async history(selection: LobbySelection, key: unknown, allowed: Set<string>) {
     if (typeof key !== 'string' || (!allowed.has(key) && !this.live.has(key)))
       return { state: 'hidden' } as const

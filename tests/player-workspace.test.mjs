@@ -33,6 +33,15 @@ function setup() {
       read: async (path) => {
         calls.push(path)
         if (path.endsWith('current-summoner')) return state.owner
+        if (path.includes('gameflow/v1/session'))
+          return {
+            phase: 'InProgress',
+            gameData: {
+              gameId: state.gameId ?? 801,
+              teamOne: [owner],
+              teamTwo: [alias],
+            },
+          }
         if (path.includes('/matches?')) return state.page
         if (path.includes('/games/')) return state.detail
         if (path.includes('/game-timelines/')) return state.timeline
@@ -44,7 +53,7 @@ function setup() {
     }),
   }
   const selection = { id, server, match: matches[0], connection }
-  return { workspace, state, selection, calls, root }
+  return { directory, workspace, state, selection, calls, root }
 }
 test('精确搜索返回临时键，目标、本人同局不同队，查看局号来自各自列表', async () => {
   const { workspace, selection, calls } = setup()
@@ -177,4 +186,44 @@ test('只有本人已核验的分页计分板可回填，刷新本页、关页�
   assert.equal(workspace.ownDetail('11'), undefined)
   workspace.close()
   assert.deepEqual([...workspace.ownBoards()], [])
+})
+
+test('对局卡片只能预览当前阵容已经取得的战绩，不覆盖玩家分页或本人标记', async () => {
+  const { workspace, directory, state, selection, calls } = setup()
+  state.gameId = 801
+  const key = (await directory.roster(selection)).players[1].playerKey
+  const open = (id = '21', timeline = false) =>
+    workspace.detail(selection, key, 'roster', id, timeline)
+  assert.equal((await open()).state, 'hidden')
+  assert.equal(
+    (await directory.history(selection, key, new Set())).state,
+    'ready',
+  )
+  assert.equal((await open('22')).state, 'hidden')
+  assert.equal(calls.filter((path) => path.includes('/games/')).length, 0)
+  const result = await open()
+  assert.equal(result.board.members.find((member) => member.isSelf).team, 200)
+  assert.equal(
+    (await open('21', true)).timeline.players.find((row) => row.isSelf)
+      .participantId,
+    6,
+  )
+  assert.equal(
+    (await workspace.detail(selection, key, 0, '21', false)).state,
+    'hidden',
+  )
+  assert.equal(workspace.ownDetail('21'), undefined)
+  assert.equal(calls.filter((path) => path.includes('/matches?')).length, 1)
+  const gate = Promise.withResolvers()
+  state.detail = gate.promise
+  const old = open()
+  await new Promise((resolve) => setImmediate(resolve))
+  state.gameId = 802
+  await directory.roster(selection)
+  gate.resolve(fullGame(21, 103))
+  assert.equal((await old).state, 'cancelled')
+  assert.equal(workspace.publicKeys().size, 0)
+  assert.equal((await open()).state, 'hidden')
+  directory.close()
+  workspace.close()
 })
