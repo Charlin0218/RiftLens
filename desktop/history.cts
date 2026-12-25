@@ -296,6 +296,90 @@ function accountDigest(server: string, puuid: string) {
     .digest('hex')
 }
 
+// Keep the list's slot and mode evidence local to the selected match. It must
+// neither enter the personal library nor be reconstructible from renderer data.
+type MatchStamp = { gameId: string; creation: number }
+type SoloSummary = { slot: number; team: number; mode?: string }
+const soloSummaries = new WeakMap<MatchStamp, SoloSummary>()
+const lobbyMatches = new WeakSet<MatchStamp>()
+
+function matchesSoloTeam(game: Row, team: number, win: unknown) {
+  // A list row can omit the settlement. The detail caller requires it.
+  if (game.teams === undefined) return true
+  if (!Array.isArray(game.teams) || game.teams.length > 1) return false
+  if (!game.teams.length) return true
+  const result = object(game.teams[0])
+  return (
+    result.teamId === team &&
+    (result.gameId === undefined || id(result.gameId) === id(game.gameId)) &&
+    (result.win === undefined || result.win === (win ? 'Win' : 'Fail'))
+  )
+}
+
+function soloSummary(
+  game: Row,
+  self: Self,
+  server: string,
+): SoloSummary | null {
+  if (
+    game.queueId !== 0 ||
+    (game.gameType !== undefined && game.gameType !== 'CUSTOM_GAME') ||
+    (game.isCustomGame !== undefined && game.isCustomGame !== true) ||
+    (game.gameMode !== undefined &&
+      game.gameMode !== 'CLASSIC' &&
+      game.gameMode !== 'ARAM' &&
+      game.gameMode !== 'PRACTICETOOL') ||
+    region(game.platformId) !== server ||
+    !matchesPlatform(game, server) ||
+    !Array.isArray(game.participants) ||
+    game.participants.length !== 1 ||
+    !Array.isArray(game.participantIdentities) ||
+    game.participantIdentities.length !== 1
+  )
+    return null
+  const participant = object(game.participants[0])
+  const identity = object(game.participantIdentities[0])
+  const player = matchIdentity(object(identity.player), self)
+  const slot = count(participant.participantId)
+  const team = participant.teamId
+  const stats = object(participant.stats)
+  if (
+    !slot ||
+    identity.participantId !== slot ||
+    (team !== 100 && team !== 200) ||
+    !matchesSoloTeam(game, team, stats.win) ||
+    (stats.playerSubteamId != null && stats.playerSubteamId !== 0) ||
+    rosterIdentity(player, [player], self, server)?.puuid !== self.puuid
+  )
+    return null
+  for (const entry of [
+    identity,
+    player,
+    participant,
+    object(participant.player),
+    stats,
+    object(participant.timeline),
+  ]) {
+    if (
+      isHidden(entry, server) ||
+      (entry.gameId !== undefined && id(entry.gameId) !== id(game.gameId)) ||
+      (entry.participantId !== undefined && entry.participantId !== slot) ||
+      (entry.teamId !== undefined && entry.teamId !== team) ||
+      (entry.championId !== undefined &&
+        entry.championId !== participant.championId) ||
+      (entry.puuid !== undefined && entry.puuid !== self.puuid) ||
+      (entry.summonerId !== undefined &&
+        (!self.summoner || id(entry.summonerId) !== self.summoner)) ||
+      [entry.accountId, entry.currentAccountId].some(
+        (value) =>
+          value !== undefined && (!self.account || id(value) !== self.account),
+      )
+    )
+      return null
+  }
+  return { slot, team, mode: game.gameMode }
+}
+
 export function historyFor(raw: unknown, self: Self) {
   const history = object(raw)
   const games = object(history.games).games
@@ -309,14 +393,23 @@ export function historyFor(raw: unknown, self: Self) {
   const server =
     region(history.platformId) ?? (servers.size === 1 ? [...servers][0] : null)
   if (!server) return { state: 'region' } as const
-  const seen = new Set<string>()
+  const seen = new Map<string, MatchStamp | null>()
   const valid = []
   for (const game of games) {
-    const match = matchFrom(object(game), self, server)
-    if (match && !seen.has(match.gameId)) {
-      valid.push(match)
-      seen.add(match.gameId)
+    const entry = object(game)
+    const gameId = id(entry.gameId)
+    if (!gameId) continue
+    const previous = seen.get(gameId)
+    if (previous) {
+      soloSummaries.delete(previous)
+      continue
     }
+    const match = matchFrom(entry, self, server)
+    seen.set(gameId, match)
+    if (!match) continue
+    valid.push(match)
+    const summary = previous === undefined && soloSummary(entry, self, server)
+    if (summary) soloSummaries.set(match, summary)
   }
   if (!valid.length) return { state: 'invalid' } as const
   const matches = valid
@@ -345,6 +438,18 @@ export function matchesAccount(
 }
 
 export function sameMatch(left: Selection['match'], right: Selection['match']) {
+  // Only compare list evidence on refresh. Replay and timeline readers also
+  // call historyFor on a detail, which may legitimately add a second team.
+  const before = soloSummaries.get(left)
+  const after = soloSummaries.get(right)
+  if (
+    lobbyMatches.has(left) &&
+    lobbyMatches.has(right) &&
+    (before?.slot !== after?.slot ||
+      before?.team !== after?.team ||
+      before?.mode !== after?.mode)
+  )
+    return false
   return (
     left.gameId === right.gameId &&
     left.creation === right.creation &&
@@ -387,8 +492,6 @@ function isArena(game: Row) {
     game.queueId === 1750
   )
 }
-
-type MatchStamp = { gameId: string; creation: number }
 
 // Only keep the game and its restricted participant slots in this connection.
 // Missing a field (or the whole participant) on a later page is not permission.
@@ -445,6 +548,7 @@ export function scoreboard(
   selection: Selection,
   register?: RegisterPlayer,
   restrictions?: MatchRestrictions,
+  source?: 'getGame',
 ) {
   const game = object(raw)
   const selected = selection.match
@@ -458,7 +562,34 @@ export function scoreboard(
     return null
   restrictions?.observe(game, selection.server, owned)
   const players = rows(game.participants)
-  if (players.length < 2 || players.length > 24) return null
+  if (!players.length || players.length > 24) return null
+  const isSolo = players.length === 1
+  const isCustom =
+    game.gameType === 'CUSTOM_GAME' || game.gameMode === 'PRACTICETOOL'
+  const hasOneTeam = Array.isArray(game.teams) && game.teams.length === 1
+  if (
+    source === 'getGame' &&
+    isCustom &&
+    hasOneTeam &&
+    !isSolo &&
+    !isArena(game)
+  )
+    return null
+  if (isSolo) {
+    // Both endpoints return Game. Only the signed-in owner's getGame caller
+    // can establish provenance; fields on a raw list entry never do.
+    const summary = soloSummaries.get(selected)
+    if (source !== 'getGame' || !summary || !isCustom || !hasOneTeam)
+      return null
+    const detail = soloSummary(game, self, selection.server)
+    if (
+      !detail ||
+      detail.slot !== summary.slot ||
+      detail.team !== summary.team ||
+      (summary.mode && detail.mode && summary.mode !== detail.mode)
+    )
+      return null
+  }
   const identities = new Map<number, Row>()
   for (const identity of rows(game.participantIdentities)) {
     const slot = count(identity.participantId)
@@ -525,7 +656,7 @@ export function scoreboard(
   }
   if (members.filter((member) => member.isSelf).length !== 1) return null
   const teams = new Set(members.map((member) => member.team))
-  if (teams.size < 2 || (!arena && teams.size !== 2)) return null
+  if (!isSolo && (teams.size < 2 || (!arena && teams.size !== 2))) return null
   const hasVerifiedRoster =
     !owned.remake &&
     !owned.abort &&
@@ -558,6 +689,7 @@ export function historyBoards(
 ) {
   const boards: Record<string, NonNullable<ReturnType<typeof scoreboard>>> = {}
   const matches = new Map(history.matches.map((match) => [match.gameId, match]))
+  for (const match of history.matches) lobbyMatches.add(match)
   for (const game of rows(object(object(raw).games).games)) {
     const match = matches.get(String(game.gameId))
     if (!match) continue

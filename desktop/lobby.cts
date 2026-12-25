@@ -206,7 +206,14 @@ export async function loadTeams(
     before.account !== after.account
   )
     return { state: 'changed' } as const
-  const board = scoreboard(raw, before, selection, register, restrictions)
+  const board = scoreboard(
+    raw,
+    before,
+    selection,
+    register,
+    restrictions,
+    'getGame',
+  )
   return board
     ? ({ state: 'ready', board } as const)
     : ({ state: 'incomplete' } as const)
