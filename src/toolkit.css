@@ -45,6 +45,77 @@
 .toolkit button:disabled {
   cursor: not-allowed;
 }
+.tag-directory-list {
+  list-style: none;
+  padding: 0;
+  margin: 18px 0;
+  display: grid;
+  gap: 8px;
+}
+.tag-directory-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--stroke);
+  border-radius: 9px;
+  background: #0d1a24;
+}
+.tag-directory-title,
+.tag-directory-check,
+.tag-directory-pages,
+.tag-chips {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tag-directory-title small,
+.tag-directory-main p,
+.tag-directory-main > small {
+  color: var(--dim);
+  font-size: 12px;
+}
+.tag-directory-main p {
+  margin: 7px 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.tag-chips span {
+  border-radius: 5px;
+  padding: 2px 7px;
+  color: var(--mint);
+  background: #17372f;
+  font-size: 12px;
+}
+.tag-directory-toggle {
+  align-self: start;
+}
+.tag-directory-encounters {
+  grid-column: 1 / -1;
+  border-top: 1px solid var(--stroke);
+  padding-top: 9px;
+}
+.tag-encounters {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 5px;
+}
+.tag-encounters li {
+  display: grid;
+  grid-template-columns: 145px minmax(120px, 1fr) minmax(120px, 1fr);
+  gap: 8px;
+  font-size: 12px;
+}
+.tag-encounters time,
+.tag-encounters small {
+  color: var(--dim);
+}
+.tag-directory-pages {
+  justify-content: center;
+  margin: 15px 0;
+}
 .toolkit .tool-push {
   margin-left: auto;
 }

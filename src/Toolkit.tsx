@@ -4,6 +4,7 @@ import { ChampionTools } from './ChampionTools.tsx'
 import { BackgroundTools, InventoryTools } from './CollectionTools.tsx'
 import { FriendTools } from './FriendTools.tsx'
 import { ReplayTools } from './ReplayTools.tsx'
+import { TagDirectory } from './TagDirectory.tsx'
 import type { Match } from './review.ts'
 import { RiftArt } from './RiftArt.tsx'
 import type { ToolAccess } from './toolQueries.ts'
@@ -15,6 +16,7 @@ const sections = {
   items: '战利品与奖励',
   backgrounds: '生涯背景',
   champions: '英雄图鉴',
+  tags: '玩家标记',
 }
 export function Toolkit({
   access,
@@ -64,6 +66,8 @@ export function Toolkit({
           <ChampionTools access={access} initial={matches[0]?.championId} />
         ) : tab === 'backgrounds' ? (
           <BackgroundTools access={access} />
+        ) : tab === 'tags' ? (
+          <TagDirectory access={access} />
         ) : (
           <ReplayTools access={access} matches={matches} initial={initial} />
         )}
