@@ -86,6 +86,7 @@ function App() {
   const [problem, setProblem] = useState('')
   const bridge = window.riftlens
   const panel = usePanel(bridge)
+  const timer = usePanel(bridge, 'timer')
   const game = useGame()
   const sync = useLobbySync(
     (data, first) => {
@@ -382,11 +383,12 @@ function App() {
           </button>
         </div>
       )}
-      {(page === '对局' || (panel.open && !!sync.link)) && (
+      {(page === '对局' || ((panel.open || timer.open) && !!sync.link)) && (
         <PlayerInspector key={'ongoing-' + sessionKey} {...inspector}>
           <Ongoing
             active={page === '对局'}
             panel={panel}
+            timer={timer}
             connected={!!sync.link}
             isDemo={inspector.isDemo}
             own={inspector.own}

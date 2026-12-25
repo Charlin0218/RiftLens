@@ -3,7 +3,13 @@ import { useEffect, useRef, useState } from 'react'
 import type { PanelCommand, PanelStatus } from '../desktop/ongoing-window.cts'
 import type { SourceBridge } from './sources.ts'
 
-export function usePanel(bridge?: SourceBridge) {
+export function usePanel(
+  bridge?: SourceBridge,
+  kind: 'roster' | 'timer' = 'roster',
+) {
+  const manage = kind === 'timer' ? bridge?.manageTimer : bridge?.managePanel
+  const subscribe =
+    kind === 'timer' ? bridge?.onTimerStatus : bridge?.onPanelStatus
   const [status, setStatus] = useState<PanelStatus>({
     open: false,
     pinned: false,
@@ -12,14 +18,14 @@ export function usePanel(bridge?: SourceBridge) {
   const generation = useRef(0)
 
   async function send(command: PanelCommand) {
-    if (!bridge) return
+    if (!manage) return
     const request = ++generation.current
     try {
-      const latest = await bridge.managePanel(command)
+      const latest = await manage(command)
       if (generation.current === request) setStatus(latest)
     } catch (error) {
       console.warn(
-        '对局小窗操作失败',
+        kind === 'timer' ? '计时小窗操作失败' : '对局小窗操作失败',
         error instanceof Error ? error.name : '未知错误',
       )
       if (generation.current === request)
@@ -28,8 +34,8 @@ export function usePanel(bridge?: SourceBridge) {
   }
 
   useEffect(() => {
-    if (!bridge) return
-    const unsubscribe = bridge.onPanelStatus((next) => {
+    if (!subscribe) return
+    const unsubscribe = subscribe((next) => {
       generation.current++
       setStatus(next)
     })
@@ -38,7 +44,7 @@ export function usePanel(bridge?: SourceBridge) {
       generation.current++
       unsubscribe()
     }
-  }, [bridge])
+  }, [manage, subscribe])
 
-  return { ...status, supported: !!bridge, send }
+  return { ...status, supported: !!manage && !!subscribe, send }
 }

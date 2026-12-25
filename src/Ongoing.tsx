@@ -29,6 +29,7 @@ import './ongoing.css'
 type Props = {
   active: boolean
   panel: ReturnType<typeof usePanel>
+  timer: ReturnType<typeof usePanel>
   isDemo: boolean
   connected: boolean
   own: Match[]
@@ -114,13 +115,13 @@ function useSession(
   return isDemo && own[0] ? sample(own[0]) : ({ state: 'offline' } as const)
 }
 
-function useRespawnTimer(active: boolean, connected: boolean) {
-  const [result, setResult] = useState<LiveTick | null>(null)
+function useLiveData(game: string) {
+  const [result, setResult] = useState<{ game: string; data: LiveTick } | null>(
+    null,
+  )
   useEffect(() => {
-    if (!active || !connected) {
-      setResult(null)
-      return
-    }
+    setResult(null)
+    if (!game) return
     let disposed = false
     let timer: number | undefined
     async function update() {
@@ -129,7 +130,7 @@ function useRespawnTimer(active: boolean, connected: boolean) {
       try {
         const next = await bridge.respawnTimer()
         if (disposed) return
-        setResult(next)
+        setResult({ game, data: next })
         timer = window.setTimeout(update, next.state === 'ready' ? 1000 : 5000)
       } catch (error) {
         console.warn(
@@ -137,7 +138,7 @@ function useRespawnTimer(active: boolean, connected: boolean) {
           error instanceof Error ? error.name : '未知错误',
         )
         if (!disposed) {
-          setResult({ state: 'unavailable' })
+          setResult({ game, data: { state: 'unavailable' } })
           timer = window.setTimeout(update, 10000)
         }
       }
@@ -147,8 +148,60 @@ function useRespawnTimer(active: boolean, connected: boolean) {
       disposed = true
       window.clearTimeout(timer)
     }
-  }, [active, connected])
-  return result
+  }, [game])
+  return result?.game === game ? result.data : null
+}
+
+function clock(time: number) {
+  return (
+    Math.floor(time / 60) + ':' + String(Math.floor(time % 60)).padStart(2, '0')
+  )
+}
+
+function LiveSummary({ tick }: { tick: LiveTick }) {
+  if (tick.state !== 'ready')
+    return (
+      <small className="live-unavailable">
+        {
+          {
+            idle: '等待本机游戏启动',
+            missing: '本机对局信息暂不完整',
+            timeout: '本机对局读取超时',
+            certificate: '本机对局证书校验失败',
+            unavailable: '本机对局数据暂不可用',
+          }[tick.state]
+        }
+      </small>
+    )
+  const { scores, events } = tick
+  return (
+    <div className="live-summary">
+      <strong>本局 {clock(tick.elapsed)}</strong>
+      <span>本人 · {scores.level ?? '—'} 级</span>
+      <span>
+        击杀 / 死亡 / 助攻　
+        {[scores.kills, scores.deaths, scores.assists]
+          .map((value) => value ?? '—')
+          .join(' / ')}
+      </span>
+      <span>补刀 {scores.cs ?? '—'}</span>
+      <details>
+        <summary>最近事件 {events?.length ?? '—'}</summary>
+        {events?.length ? (
+          <ol>
+            {events.map((event, index) => (
+              <li key={index}>
+                <time>{clock(event.time)}</time>
+                {event.text}
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <p>{events ? '暂无可显示事件' : '客户端未提供事件'}</p>
+        )}
+      </details>
+    </div>
+  )
 }
 
 function useRecords(game: Game, { isDemo, own, onChanged }: Props) {
@@ -424,8 +477,15 @@ export function Ongoing(props: Props) {
   const [refresh, setRefresh] = useState(0)
   const session = useSession(props, refresh)
   const offline = !props.connected
-  const { panel } = props
-  const respawn = useRespawnTimer(props.active, props.connected)
+  const { panel, timer } = props
+  const respawn = useLiveData(
+    props.connected &&
+      (props.active || timer.open) &&
+      session?.state === 'ready' &&
+      session.phase === 'InProgress'
+      ? session.gameId
+      : '',
+  )
   return (
     <div className="wide ongoing" hidden={!props.active}>
       <div className="ongoing-title">
@@ -459,6 +519,33 @@ export function Ongoing(props: Props) {
             )}
           </>
         )}
+        {timer.supported && (props.isDemo || !offline) && (
+          <>
+            {timer.failed && (
+              <small role="alert">计时小窗未能打开，请重试</small>
+            )}
+            <button
+              onClick={() => void timer.send(props.isDemo ? 'demo' : 'show')}
+            >
+              {timer.open ? '显示计时小窗' : '打开计时小窗'}
+            </button>
+            {timer.open && (
+              <>
+                <button
+                  aria-pressed={timer.pinned}
+                  onClick={() =>
+                    void timer.send(timer.pinned ? 'unpin' : 'pin')
+                  }
+                >
+                  {timer.pinned ? '取消计时置顶' : '置顶计时'}
+                </button>
+                <button onClick={() => void timer.send('close')}>
+                  关闭计时
+                </button>
+              </>
+            )}
+          </>
+        )}
         <button
           onClick={
             offline ? props.connect : () => setRefresh((value) => value + 1)
@@ -467,6 +554,7 @@ export function Ongoing(props: Props) {
           {offline ? '前往连接' : '刷新阵容'}
         </button>
       </div>
+      {props.active && respawn && <LiveSummary tick={respawn} />}
       {session?.state === 'ready' ? (
         <Teams key={session.gameId} game={session} options={props} />
       ) : (
