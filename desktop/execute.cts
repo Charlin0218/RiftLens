@@ -35,20 +35,21 @@ async function selectMove(
   read: Read,
   plan: ActionPlan,
   self: Self,
-  preview?: DraftMove,
+  preview: (kind: 'pick' | 'ban') => DraftMove | undefined,
 ): Promise<Proposal> {
   const raw = await read(draftPath + 'session')
   const turn = draftKind(raw, plan.preselect)
   if (!turn) return null
   if (!hasCandidates(plan, turn.kind)) return { skip: '当前回合由你手动操作' }
-  const game = turn.needsQueue
-    ? currentGame(await read(gamePath), 'ChampSelect')
-    : undefined
+  const game =
+    turn.needsQueue || plan.profile === 'custom'
+      ? currentGame(await read(gamePath), 'ChampSelect')
+      : undefined
   const ids = await read(
     draftPath +
       (turn.kind === 'ban' ? 'bannable-champion-ids' : 'pickable-champion-ids'),
   )
-  return chooseDraft(raw, plan, self, ids, game, preview)
+  return chooseDraft(raw, plan, self, ids, game, preview(turn.kind))
 }
 
 function moveKey(move: Move) {
@@ -75,7 +76,10 @@ function success(move: Move): ActionNotice {
     case 'playAgain':
       return { message: '已提交返回房间' }
     case 'ban':
-      return { message: '已提交禁用', championId: move.championId }
+      return {
+        message: move.stage === 'hover' ? '已亮出禁用候选' : '已提交禁用',
+        championId: move.championId,
+      }
     case 'pick': {
       const message =
         move.stage === 'intent'
@@ -89,10 +93,12 @@ function success(move: Move): ActionNotice {
 }
 function draftSchedule(plan: ActionPlan, now: () => number) {
   let preview: DraftMove | undefined
+  let shownBan: DraftMove | undefined
   let lockAt: number | undefined
   let ban: { key: string; at: number } | undefined
   function reset() {
     preview = undefined
+    shownBan = undefined
     lockAt = undefined
     ban = undefined
   }
@@ -101,6 +107,14 @@ function draftSchedule(plan: ActionPlan, now: () => number) {
   function observe(proposal: Proposal) {
     const move = proposal && 'move' in proposal ? proposal.move : null
     if (move?.kind !== 'ban') ban = undefined
+    if (
+      shownBan &&
+      (move?.kind !== 'ban' ||
+        shownBan.gameId !== move.gameId ||
+        shownBan.id !== move.id ||
+        shownBan.cellId !== move.cellId)
+    )
+      shownBan = undefined
     if (
       preview?.stage === 'hover' &&
       (move?.kind !== 'pick' ||
@@ -112,13 +126,21 @@ function draftSchedule(plan: ActionPlan, now: () => number) {
   }
   function submitted(move: Move) {
     ban = undefined
+    if (move.kind === 'ban') {
+      shownBan = move.stage === 'hover' ? move : undefined
+      if (shownBan && plan.banLockMode === 'delay') {
+        const key =
+          moveKey({ ...move, stage: undefined }) + ':' + move.championId
+        ban = { key, at: now() + (plan.banDelay ?? 0) * 1000 }
+      }
+    }
     if (move.kind !== 'pick') return
     preview = move.stage ? move : undefined
     if (move.stage === 'hover' && plan.lockMode === 'delay')
       lockAt = now() + (plan.lockDelay ?? 0) * 1000
   }
   function countdown(move: Move): ActionNotice | undefined {
-    if (move.kind === 'ban' && plan.banDelay) {
+    if (move.kind === 'ban' && plan.banDelay && !move.stage) {
       const key = moveKey(move) + ':' + move.championId
       if (ban?.key !== key) ban = { key, at: now() + plan.banDelay * 1000 }
       const remaining = Math.ceil((ban.at - now()) / 1000)
@@ -132,7 +154,13 @@ function draftSchedule(plan: ActionPlan, now: () => number) {
         return { message: remaining + ' 秒后锁定', championId: move.championId }
     }
   }
-  return { preview: () => preview, reset, observe, submitted, countdown }
+  return {
+    preview: (kind: 'pick' | 'ban') => (kind === 'ban' ? shownBan : preview),
+    reset,
+    observe,
+    submitted,
+    countdown,
+  }
 }
 const changed = { state: 'changed' } as const
 function next(notice?: ActionNotice, delayMs = 1000) {
@@ -170,7 +198,7 @@ export function actionCycle(
     if (phase === 'ChampSelect' && plan.bench)
       return bench.propose(read, self, plan.bench)
     if (phase === 'ChampSelect' && hasDraft)
-      return selectMove(read, plan, self, schedule.preview())
+      return selectMove(read, plan, self, schedule.preview)
     if (phase === 'EndOfGame' && plan.playAgain) {
       const game = currentGame(await read(gamePath), phase)
       if (!game) return { skip: '无法确认结算局号，请手动回房' }

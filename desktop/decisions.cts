@@ -20,6 +20,7 @@ const planSchema = z.strictObject({
     'one-for-all',
     'ultimate',
     'bot',
+    'custom',
     'ranked-default',
     'ranked-top',
     'ranked-jungle',
@@ -39,6 +40,7 @@ const planSchema = z.strictObject({
   lockMode: z.enum(['hover', 'delay', 'instant']).optional(),
   lockDelay: delaySeconds.optional(),
   banDelay: delaySeconds.optional(),
+  banLockMode: z.enum(['hover', 'delay', 'instant']).optional(),
   bench: z
     .strictObject({
       champions: list.min(1),
@@ -110,7 +112,7 @@ const draft = z.object({
   theirTeam: z.array(player),
   actions: z.array(z.array(action)),
   isSpectating: z.literal(false).optional(),
-  isCustomGame: z.literal(false).optional(),
+  isCustomGame: z.boolean().optional(),
   skipChampionSelect: z.literal(false).optional(),
   benchEnabled: z.literal(false).optional(),
   allowRerolling: z.literal(false).optional(),
@@ -125,15 +127,20 @@ const game = z.object({
   phase: z.string(),
   gameData: z.object({
     gameId,
-    isCustomGame: z.literal(false).optional(),
-    queue: z.object({ id: z.int() }).optional(),
+    isCustomGame: z.boolean().optional(),
+    isSpectating: z.literal(false).optional(),
+    queue: z
+      .object({ id: z.int(), isCustom: z.boolean().optional() })
+      .optional(),
   }),
 })
 export function currentGame(raw: unknown, phase: string) {
   const result = game.safeParse(raw)
-  return result.success && result.data.phase === phase
-    ? result.data.gameData
-    : null
+  if (!result.success || result.data.phase !== phase) return null
+  const data = result.data.gameData
+  if (phase !== 'ChampSelect' && (data.isCustomGame || data.queue?.isCustom))
+    return null
+  return data
 }
 export function isPending(raw: unknown) {
   return z
@@ -241,7 +248,23 @@ export function chooseDraft(
   const queue =
     session.queueId ||
     (fallbackGame?.gameId === session.gameId ? fallbackGame.queue?.id : 0)
-  if (!queue || !supports(plan, queue, own.assignedPosition ?? ''))
+  if (plan.profile === 'custom') {
+    if (
+      session.isCustomGame !== true ||
+      session.queueId !== 0 ||
+      fallbackGame?.gameId !== session.gameId ||
+      fallbackGame.isCustomGame !== true ||
+      fallbackGame.queue?.id !== 0 ||
+      fallbackGame.queue.isCustom === false
+    )
+      return { skip: '仅在大厅和选人信息均确认自定义对局时生效' }
+  } else if (
+    session.isCustomGame ||
+    fallbackGame?.isCustomGame ||
+    fallbackGame?.queue?.isCustom ||
+    !queue ||
+    !supports(plan, queue, own.assignedPosition ?? '')
+  )
     return { skip: '队列或分路与方案不符，请手动操作' }
   const current = localAction(session, plan.preselect)
   if (!current) return { skip: '等待本人选禁回合' }
@@ -250,7 +273,6 @@ export function chooseDraft(
   if ((kind !== 'ban' && kind !== 'pick') || !choices[kind].length)
     return { skip: '本回合由你手动操作' }
   const previous =
-    kind === 'pick' &&
     preview?.kind === kind &&
     preview.gameId === session.gameId &&
     preview.cellId === own.cellId &&
@@ -293,11 +315,11 @@ export function chooseDraft(
     championId,
     gameId: session.gameId,
   }
+  const lock = kind === 'pick' ? plan.lockMode : plan.banLockMode
   if (intent) move.stage = 'intent'
   else if (
-    kind === 'pick' &&
-    (plan.lockMode === 'hover' ||
-      (plan.lockMode === 'delay' && previous?.stage !== 'hover'))
+    lock === 'hover' ||
+    (lock === 'delay' && previous?.stage !== 'hover')
   )
     move.stage = 'hover'
   return { move }

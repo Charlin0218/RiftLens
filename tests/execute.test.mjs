@@ -524,3 +524,67 @@ test('阶段事件先于轮询取消，提示结束；首次查本人时再次�
   await tick()
   assert.deepEqual(accepted, [5900])
 })
+
+test('自定义方案要求双方均明确同局自定义，不从零队列或普通选人推断', async () => {
+  for (const patch of [
+    {},
+    { isCustomGame: false },
+    { isSpectating: true },
+    { gameId: 53 },
+    { queue: { id: 420 } },
+    { queue: { id: 0, isCustom: false } },
+  ]) {
+    const { data, moves, tick } = draftRun({ profile: 'custom' })
+    const gameData = {
+      gameId: 52,
+      isCustomGame: true,
+      queue: { id: 0 },
+      ...patch,
+    }
+    data['/lol-gameflow/v1/session'] = { phase: 'ChampSelect', gameData }
+    await tick(0)
+    data[session].queueId = 0
+    await tick(1)
+    assert.equal(moves.length, 0)
+    data[session].isCustomGame = true
+    await tick(2)
+    assert.equal(moves.length, Object.keys(patch).length ? 0 : 1)
+  }
+  const { data, moves, tick } = draftRun({ profile: 'normal' })
+  data[session].isCustomGame = true
+  data[session].queueId = 430
+  await tick(0)
+  assert.equal(moves.length, 0)
+})
+test('禁用独立设置仅亮出或延迟确认，改选与队友预选均停止后续锁定', async () => {
+  for (const scenario of [
+    'hover',
+    'delay',
+    'manual',
+    'teammate',
+    'missing',
+    'new',
+  ]) {
+    const { data, moves, tick } = draftRun({
+      banLockMode: scenario === 'hover' ? 'hover' : 'delay',
+      banDelay: 2,
+    })
+    data[session] = turn('ban', 2)
+    const active = data[session].actions[0][0]
+    await tick(0)
+    assert.equal(moves[0]?.stage, 'hover')
+    if (scenario !== 'missing')
+      active.championId = scenario === 'manual' ? 7 : 238
+    if (scenario === 'teammate')
+      data[session].myTeam[1].championPickIntent = 238
+    if (scenario === 'new') active.id++
+    await tick(1999)
+    assert.equal(moves.length, 1)
+    await tick(2000)
+    await tick(9000)
+    assert.deepEqual(
+      moves.map((move) => move.stage),
+      scenario === 'delay' ? ['hover', undefined] : ['hover'],
+    )
+  }
+})
