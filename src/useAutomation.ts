@@ -11,7 +11,7 @@ import {
   type Settings,
 } from './automation.ts'
 import { heroes } from './champions.ts'
-import { restorePreferences } from './preferenceBackup.ts'
+import { restorePreferences, storePreferences } from './preferenceBackup.ts'
 import type { Match } from './review.ts'
 import { useOperations } from './useOperations.ts'
 import { useActions, type ActionBridge } from './useActions.ts'
@@ -92,7 +92,7 @@ export function useAutomation(
   const ready = settings.reminders.ready && !actions.plan?.accept
   function save(next: Settings) {
     try {
-      localStorage.setItem(preferencesKey, JSON.stringify(next))
+      storePreferences(localStorage, next)
       setPreferences({ settings: next, error: '' })
     } catch (reason) {
       console.warn(

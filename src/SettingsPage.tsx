@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { TrayState } from '../desktop/tray-host.cts'
 import { readSettings, type Settings } from './automation.ts'
 import {
-  backupKey,
+  previousPreferences,
   maximumBytes,
   parsePreferences,
   preferenceFile,
@@ -103,11 +103,7 @@ function Backups({ automation }: { automation: Props['automation'] }) {
     Object.values(operations.updates).some((value) => value?.active)
   function report(error: unknown, message: string) {
     console.warn(message, error instanceof Error ? error.name : '未知错误')
-    setNote(
-      error instanceof RangeError || error instanceof AggregateError
-        ? error.message
-        : message,
-    )
+    setNote(error instanceof RangeError ? error.message : message)
   }
   function download() {
     try {
@@ -133,7 +129,7 @@ function Backups({ automation }: { automation: Props['automation'] }) {
       if (source === 'reset')
         setDraft({ label: '恢复默认设置', settings: readSettings(null) })
       else if (source === 'previous') {
-        const backup = localStorage.getItem(backupKey)
+        const backup = previousPreferences(localStorage)
         if (!backup) throw new RangeError('还没有可还原的配置。')
         setDraft({ label: '还原上次配置', settings: parsePreferences(backup) })
       } else {
@@ -157,7 +153,10 @@ function Backups({ automation }: { automation: Props['automation'] }) {
       setNote('配置已更新，未授权任何大厅操作。')
       setDraft(undefined)
     } catch (error) {
-      report(error, '无法保存配置，请检查原文件与本机存储。')
+      report(
+        error,
+        draft.label + '失败，当前配置与备份均已保留，请检查本机存储。',
+      )
     }
   }
   return (

@@ -4,6 +4,8 @@ import test from 'node:test'
 import { readSettings, preferencesKey } from './automation.ts'
 import {
   backupKey,
+  previousPreferences,
+  storePreferences,
   parsePreferences,
   preferenceFile,
   restorePreferences,
@@ -89,7 +91,7 @@ test('确认后保存原配置并可还原，无法备份时不替换原配置',
   assert.deepEqual(readSettings(store.getItem(preferencesKey)), before)
   assert.deepEqual(restorePreferences(store, before, after), after)
   assert.deepEqual(readSettings(store.getItem(preferencesKey)), after)
-  const backup = parsePreferences(store.getItem(backupKey)!)
+  const backup = parsePreferences(previousPreferences(store)!)
   assert.deepEqual(backup, before)
   restorePreferences(store, after, backup)
   assert.deepEqual(readSettings(store.getItem(preferencesKey)), before)
@@ -122,4 +124,47 @@ test('写主配置超额时保留原配置和上次备份，无原备份时不�
     assert.equal(store.getItem(backupKey), existing)
     assert.equal(store.getItem(preferencesKey), JSON.stringify(current))
   }
+})
+
+test('配置和备份同次写入，持续超额无需回滚，旧备份在修改后仍可还原', () => {
+  const current = { ...readSettings(null), delay: 4 }
+  const previous = { ...current, delay: 9 }
+  const imported = { ...current, delay: 6 }
+  const store = memory()
+  store.setItem(preferencesKey, JSON.stringify(current))
+  store.setItem(backupKey, preferenceFile(previous))
+  const read = () => [
+    readSettings(store.getItem(preferencesKey)).delay,
+    parsePreferences(previousPreferences(store)!).delay,
+  ]
+  assert.deepEqual(read(), [4, 9])
+  for (const next of [imported, previous]) {
+    const attempts: string[] = []
+    const full = {
+      ...store,
+      setItem(key: string, value: string) {
+        attempts.push(key)
+        if (key === preferencesKey || attempts.length > 1)
+          throw new DOMException('连续超额', 'QuotaExceededError')
+        store.setItem(key, value)
+      },
+    }
+    assert.throws(() => restorePreferences(full, current, next), /连续超额/)
+    assert.deepEqual(read(), [4, 9])
+    assert.deepEqual(attempts, [preferencesKey])
+  }
+  restorePreferences(store, current, imported)
+  assert.deepEqual(read(), [6, 4])
+  storePreferences(store, { ...imported, delay: 8 })
+  assert.deepEqual(read(), [8, 4])
+  assert.doesNotMatch(
+    preferenceFile(readSettings(store.getItem(preferencesKey))),
+    /localBackup/,
+  )
+  restorePreferences(
+    store,
+    { ...imported, delay: 8 },
+    parsePreferences(previousPreferences(store)!),
+  )
+  assert.deepEqual(read(), [4, 8])
 })

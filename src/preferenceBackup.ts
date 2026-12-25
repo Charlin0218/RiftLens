@@ -54,7 +54,36 @@ export function preferenceFile(settings: Settings) {
   return text
 }
 
-type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
+type Store = Pick<Storage, 'getItem' | 'setItem'>
+
+// The previous editor state and the new values share one atomic setItem.
+// The v1 settings schema strips this local-only field during export.
+export function previousPreferences(store: Store) {
+  const raw = store.getItem(preferencesKey)
+  if (raw !== null) {
+    const saved = JSON.parse(raw)
+    if (saved && Object.hasOwn(saved, 'localBackup')) {
+      if (typeof saved.localBackup !== 'string')
+        throw new RangeError('本机备份格式无效。')
+      return saved.localBackup as string
+    }
+  }
+  return store.getItem(backupKey)
+}
+
+export function storePreferences(
+  store: Store,
+  settings: Settings,
+  backup = previousPreferences(store),
+) {
+  const current = readSettings(JSON.stringify(settings))
+  store.setItem(
+    preferencesKey,
+    JSON.stringify(
+      backup === null ? current : { ...current, localBackup: backup },
+    ),
+  )
+}
 
 export function restorePreferences(
   store: Store,
@@ -62,26 +91,9 @@ export function restorePreferences(
   incoming: Settings,
 ) {
   const next = parsePreferences(preferenceFile(incoming))
-  const backup = preferenceFile(current)
   const old = store.getItem(preferencesKey)
-  // A broken file must never be replaced on automatic fallback to defaults.
   if (old !== null) readSettings(old)
-  const previous = store.getItem(backupKey)
-  store.setItem(backupKey, backup)
-  try {
-    store.setItem(preferencesKey, JSON.stringify(next))
-  } catch (error) {
-    try {
-      if (previous === null) store.removeItem(backupKey)
-      else store.setItem(backupKey, previous)
-    } catch (rollbackError) {
-      throw new AggregateError(
-        [error, rollbackError],
-        '导入失败，当前配置已保留。无法还原上次备份，请检查本机存储。',
-      )
-    }
-    throw error
-  }
+  storePreferences(store, next, preferenceFile(current))
   return next
 }
 
