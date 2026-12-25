@@ -58,7 +58,9 @@ export type ToolBridge = {
   ) => ReturnType<ToolSession['act']>
 }
 export type SourceBridge = ToolBridge & {
-  manageReply: (input: { text: string } | null) => Promise<ReplyNotice>
+  manageReply: (
+    input: { account: string; text: string } | null,
+  ) => Promise<ReplyNotice>
   onReplyNotice: (receive: (notice: ReplyNotice) => void) => () => void
   manageTray: (command: 'status' | boolean) => Promise<TrayState>
   managePanel: (action: PanelCommand) => Promise<PanelStatus>

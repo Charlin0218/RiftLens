@@ -293,16 +293,36 @@ function App() {
         </label>
       </header>
       <OperationNotices operations={automation.operations} />
-      {automation.actions.plan && (
+      {automation.replies.warning && (
+        <div className="notice" role="alert">
+          {automation.replies.warning}
+        </div>
+      )}
+      {(automation.actions.plan ||
+        automation.replies.active ||
+        automation.replies.pending) && (
         <div className="notice live-notice" role="status">
-          <b>大厅操作已启用</b>
-          <span>{automation.actions.message}</span>
+          <b>
+            {automation.actions.plan || automation.replies.active
+              ? '大厅操作已启用'
+              : '等待确认'}
+          </b>
+          <span>
+            {[
+              automation.actions.plan && automation.actions.message,
+              (automation.replies.active || automation.replies.pending) &&
+                '好友离开回复 · ' + automation.replies.message,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </span>
           <button
             className="danger"
             disabled={automation.actions.pending}
             onClick={() => {
               automation.operations.stopAll()
-              automation.actions.stop()
+              automation.replies.stop()
+              if (automation.actions.plan) automation.actions.stop()
             }}
           >
             停止大厅操作

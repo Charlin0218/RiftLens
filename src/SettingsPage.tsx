@@ -10,7 +10,6 @@ import {
   preferencesSummary,
 } from './preferenceBackup.ts'
 import type { SourceBridge } from './sources.ts'
-import type { ReplyNotice } from '../desktop/reply-session.cts'
 import type { useAutomation } from './useAutomation.ts'
 import './settings-page.css'
 
@@ -91,44 +90,42 @@ function TraySettings({ bridge }: { bridge?: SourceBridge }) {
   )
 }
 
-function ReplySettings({ bridge }: { bridge?: SourceBridge }) {
-  const [text, setText] = useState('我现在离开，稍后回复')
-  const [notice, setNotice] = useState<ReplyNotice>()
-  const [busy, setBusy] = useState(false)
-  useEffect(() => bridge?.onReplyNotice(setNotice), [bridge])
-  const active = notice?.active === true
-  async function change(input: { text: string } | null) {
-    if (!bridge || busy) return
-    setBusy(true)
-    try {
-      setNotice(await bridge.manageReply(input))
-    } catch (error) {
-      console.warn('离开回复操作失败', error instanceof Error ? error.name : '未知错误')
-      setNotice({ state: 'unavailable', active: false, count: 0, expiresAt: null, revision: 0 })
-    } finally {
-      setBusy(false)
-    }
-  }
+function ReplySettings({
+  replies,
+}: {
+  replies: Props['automation']['replies']
+}) {
+  const { connected, pending, active, text } = replies
   return (
-    <section>
+    <section className="reply-settings">
       <h2>好友离开回复</h2>
-      <p>仅当前连接有效，需每次确认。不会读取或显示聊天正文。</p>
+      <div className="setting-row">
+        <div>
+          <b>仅在本人状态为离开时回复同区好友私聊</b>
+          <p>
+            每次确认后生效 30 分钟，每人一次，最多 5 人。核验中或间隔不足 30
+            秒的消息会跳过。断开后需重新授权。
+          </p>
+        </div>
+        <button
+          className={active ? 'danger' : 'primary'}
+          disabled={!connected || pending || (!active && !text.trim())}
+          onClick={active ? replies.stop : replies.start}
+        >
+          {active ? '停止离开回复' : '启用离开回复'}
+        </button>
+      </div>
       <input
         aria-label="离开自动回复内容"
         value={text}
         maxLength={120}
-        disabled={!bridge || active || busy}
-        onChange={(event) => setText(event.target.value)}
+        disabled={!connected || active || pending}
+        onChange={(event) => replies.setText(event.target.value)}
       />
-      <button
-        className={active ? 'danger' : 'primary'}
-        disabled={!bridge || busy || (!active && !text.trim())}
-        onClick={() => void change(active ? null : { text })}
-      >
-        {active ? '停止离开回复' : '启用离开回复'}
-      </button>
       <small role="status">
-        {active ? '已启用 · 已回复 ' + (notice?.count ?? 0) + ' 位好友' : notice?.state === 'submitted' ? '已提交一条回复' : notice?.state === 'unverified' ? '回复结果未核实，请查看客户端' : '默认关闭'}
+        {connected
+          ? replies.message
+          : '连接大厅后可用。回复内容只保留在本次连接中。'}
       </small>
     </section>
   )
@@ -141,6 +138,8 @@ function Backups({ automation }: { automation: Props['automation'] }) {
   const [note, setNote] = useState('')
   const [loading, setLoading] = useState(false)
   const active =
+    automation.replies.active ||
+    automation.replies.pending ||
     !!actions.plan ||
     actions.pending ||
     Object.values(operations.pending).some(Boolean) ||
@@ -292,7 +291,7 @@ export function SettingsPage({ account, bridge, automation, open }: Props) {
     <div className="wide settings-page">
       <h1>设置</h1>
       <TraySettings bridge={bridge} />
-      <ReplySettings bridge={bridge} />
+      <ReplySettings replies={automation.replies} />
       <Backups automation={automation} />
       <section>
         <h2>本地数据</h2>
