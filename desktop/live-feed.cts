@@ -177,6 +177,14 @@ export class LiveFeed {
   private total = 0
   private previous = 0
   private dead = false
+  private deaths: number | null = null
+
+  invalidatePending() {
+    // A new request must not join or accept a read from before the window opened.
+    if (this.scope) this.scope = { ...this.scope }
+    this.pending = undefined
+  }
+
   setScope(next?: LiveScope) {
     if (
       next &&
@@ -190,6 +198,7 @@ export class LiveFeed {
     this.total = 0
     this.previous = 0
     this.dead = false
+    this.deaths = null
   }
   read(read: ReadResource): Promise<LiveTick> {
     if (!this.scope) return Promise.resolve({ state: 'idle' })
@@ -200,14 +209,21 @@ export class LiveFeed {
         if (current !== this.scope) return { state: 'idle' }
         const result = parseLive(raw, current)
         if (result.state !== 'ready') return result
-        if (!result.info.isDead || result.elapsed < this.previous) {
+        const deaths = result.scores.deaths
+        if (
+          !result.info.isDead ||
+          result.elapsed < this.previous ||
+          (deaths !== null && this.deaths !== null && deaths !== this.deaths)
+        ) {
           this.total = 0
           this.dead = false
+          this.deaths = null
         }
         if (result.info.isDead && !this.dead) {
           this.total = result.info.timeLeft
           this.dead = true
         }
+        if (this.dead && deaths !== null) this.deaths = deaths
         this.previous = result.elapsed
         result.info.totalTime = this.total
         return result

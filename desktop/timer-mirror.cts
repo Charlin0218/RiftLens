@@ -138,10 +138,20 @@ export class TimerMirror {
   }
 
   clear() {
+    this.feed.setScope()
+    this.resetSnapshot()
+  }
+
+  awaitFreshRoster() {
+    // Keep the death baseline private until setScope confirms the same game.
+    this.feed.invalidatePending()
+    this.resetSnapshot()
+  }
+
+  private resetSnapshot() {
     if (!this.scope && !this.players.length && !this.book) return
     this.book = undefined
     this.scope = undefined
-    this.feed.setScope()
     this.clock = null
     this.players = []
     this.round++
@@ -207,8 +217,9 @@ export class TimerMirror {
 
   async tick(read: ReadResource): Promise<LiveTick> {
     const scope = this.scope
+    if (!scope) return { state: 'idle' }
     const result = await this.feed.read(read)
-    if (!scope || scope !== this.scope) return { state: 'idle' }
+    if (scope !== this.scope) return { state: 'idle' }
     this.clock = result.state === 'ready' ? result.info : null
     this.update()
     return result

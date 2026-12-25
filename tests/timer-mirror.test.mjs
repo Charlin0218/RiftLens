@@ -2,8 +2,9 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import { TimerMirror } from '../desktop-build/timer-mirror.cjs'
-import { publicTeams } from '../desktop-build/players.cjs'
-import { profile } from '../desktop-build/history.cjs'
+import { PlayerDirectory, publicTeams } from '../desktop-build/players.cjs'
+import { historyFor, profile } from '../desktop-build/history.cjs'
+import { game as match, history, profile as user } from './lobby.fixture.mjs'
 
 function setup() {
   const mirror = new TimerMirror(() => {})
@@ -110,4 +111,98 @@ test('重开前发现局号变化会先清掉旧局快照', () => {
   })
   mirror.clearIfDifferent('10001')
   assert.equal(mirror.snapshot(false).sequence, 2)
+})
+
+function death(gameId, respawnTimer, deaths = 1) {
+  const activePlayer = { riotId: 'self#HN10' }
+  return {
+    activePlayer,
+    gameData: { gameId, gameTime: 75, gameMode: 'ARAM' },
+    allPlayers: [
+      { ...activePlayer, isDead: true, respawnTimer, scores: { deaths } },
+    ],
+    events: { Events: [] },
+  }
+}
+
+test('重开作废在途计时，等新阵容和新读数，保留同一次死亡首个总时长', async () => {
+  const { grant, mirror, game } = setup()
+  grant()
+  await mirror.tick(async () => death(9123, 13))
+  const late = Promise.withResolvers()
+  const pending = mirror.tick(() => late.promise)
+  mirror.awaitFreshRoster()
+  const empty = mirror.snapshot(false)
+  assert.equal(empty.state, 'waiting')
+  assert.deepEqual(empty.players, [])
+  assert.equal(empty.respawn, null)
+  assert.equal((await mirror.tick(async () => death(9123, 9))).state, 'idle')
+  assert.equal(grant().respawn, null)
+  const fresh = await mirror.tick(async () => death(9123, 6))
+  assert.deepEqual(fresh.info, { isDead: true, timeLeft: 6, totalTime: 13 })
+  late.resolve(death(9123, 18, 2))
+  assert.equal((await pending).state, 'idle')
+  assert.deepEqual(mirror.snapshot(false).respawn, fresh.info)
+  mirror.awaitFreshRoster()
+  game.gameId++
+  assert.equal(grant().respawn, null)
+  assert.equal((await mirror.tick(async () => death(9123, 4))).state, 'missing')
+  assert.equal((await mirror.tick(async () => death(9124, 8))).info.totalTime, 8)
+  mirror.awaitFreshRoster()
+  mirror.clear()
+  grant()
+  assert.equal((await mirror.tick(async () => death(9124, 3))).info.totalTime, 3)
+})
+
+test('漏过存活帧时，死亡次数增加按新一次死亡计时', async () => {
+  const { grant, mirror } = setup()
+  grant()
+  await mirror.tick(async () => death(9123, 13))
+  const tick = await mirror.tick(async () => death(9123, 18, 2))
+  assert.equal(tick.info.totalTime, 18)
+})
+
+test('小窗打开只撤销旧轮询，主窗阵容键持续有效', async () => {
+  const { mirror, game } = setup()
+  const directory = new PlayerDirectory()
+  const { id, server } = historyFor(history([match()]), profile(user))
+  const session = { phase: 'InProgress', gameData: game }
+  let room = session
+  const selection = {
+    id,
+    server,
+    connection: {
+      createSession: () => ({
+        async connect() {},
+        disconnect() {},
+        async read(path) {
+          if (path.endsWith('/current-summoner')) return user
+          if (path.endsWith('/session')) return room
+          throw new Error('意外读取 ' + path)
+        },
+      }),
+    },
+  }
+  try {
+    const first = await directory.roster(selection, mirror)
+    const key = first.players.find((player) => player.side === 'other').playerKey
+    const expected = directory.resolve(key, new Set())
+    assert.ok(expected)
+    const late = Promise.withResolvers()
+    room = late.promise
+    const pending = directory.roster(selection, mirror)
+    directory.invalidateRosterPoll()
+    mirror.awaitFreshRoster()
+    late.resolve({ phase: 'Lobby' })
+    assert.equal((await pending).state, 'cancelled')
+    directory.retain(new Set())
+    assert.deepEqual(directory.resolve(key, new Set()), expected)
+    assert.equal(mirror.snapshot(false).state, 'waiting')
+    room = session
+    const fresh = await directory.roster(selection, mirror)
+    assert.ok(fresh.players.some((player) => player.playerKey === key))
+    assert.equal(mirror.snapshot(false).state, 'playing')
+  } finally {
+    directory.close()
+  }
 })

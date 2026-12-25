@@ -363,8 +363,12 @@ export class PlayerDirectory {
         this.revoke(key, null)
   }
 
-  releaseRoster(allowed: Set<string>) {
+  invalidateRosterPoll() {
     this.revision++
+  }
+
+  releaseRoster(allowed: Set<string>) {
+    this.invalidateRosterPoll()
     this.live.clear()
     this.retain(allowed)
   }

@@ -289,12 +289,10 @@ function registerSources(
     }),
   )
   handle('respawn:manage', (action) => {
-    if (action === 'show' && !timerWindow.status().open) {
-      // A closed window may have outlived the ongoing game. Invalidate the
-      // local feed before the next roster poll instead of comparing it with a
-      // recent history row, which can be an entirely different finished game.
-      timer.clear()
-      directory.releaseRoster(listedPlayers())
+    if (action === 'show' && linkedId && !timerWindow.status().open) {
+      // The main window may still own this roster. Drop stale reads only.
+      directory.invalidateRosterPoll()
+      timer.awaitFreshRoster()
     }
     return timerWindow.command(
       action === 'release' ? 'status' : action,
