@@ -1,7 +1,12 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 
 import type { PanelCommand, PanelStatus } from '../desktop/ongoing-window.cts'
-import type { PlayerTag, TagInput } from '../desktop/player-tags.cts'
+import type {
+  PlayerTag,
+  TagInput,
+  TagListInput,
+  TagPage,
+} from '../desktop/player-tags.cts'
 import type { OperationNotice } from '../desktop/session-operations.cts'
 import type { PresetPlan } from '../desktop/preset-plan.cts'
 import type { QueueSettings } from '../desktop/queue-flow.cts'
@@ -26,6 +31,11 @@ type LobbyResult = Awaited<ReturnType<typeof readLobby>>
 type PlayerReply<Method extends 'find' | 'profile' | 'page' | 'detail'> =
   Promise<Awaited<ReturnType<PlayerWorkspace[Method]>> | { state: 'offline' }>
 export type ToolBridge = {
+  listPlayerTags: (
+    account: string,
+    input: TagListInput,
+  ) => Promise<TagPage | null>
+  onTagsChanged: (receive: () => void) => () => void
   championInfo: (
     account: string,
     championId: number,
@@ -52,7 +62,6 @@ export type SourceBridge = ToolBridge & {
   manageTimer: (action: PanelCommand) => Promise<PanelStatus>
   onTimerStatus: (receive: (status: PanelStatus) => void) => () => void
   onPanelStatus: (receive: (status: PanelStatus) => void) => () => void
-  onTagsChanged: (receive: () => void) => () => void
   playerTag: (key: string) => Promise<PlayerTag | null>
   playerTags: (keys: string[]) => Promise<(PlayerTag | null)[]>
   savePlayerTag: (key: string, input: TagInput) => Promise<PlayerTag | null>

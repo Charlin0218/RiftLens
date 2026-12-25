@@ -682,6 +682,11 @@ function registerSources(
     }
   }
   handle('tags:get', (key) => tagRequest(() => tags.get(key)))
+  handle('tags:list', (input) =>
+    linkedId && Array.isArray(input) && input.length === 2 && input[0] === linkedId
+      ? tagRequest(() => tags.list(input[1]))
+      : null,
+  )
   handle('tags:lookup', (keys) =>
     Array.isArray(keys) &&
     keys.length <= 100 &&

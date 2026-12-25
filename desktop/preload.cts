@@ -59,6 +59,8 @@ function exposeReview() {
       }
     },
     playerTag: (key: string) => ipcRenderer.invoke('tags:get', key),
+    listPlayerTags: (account: string, input: unknown) =>
+      ipcRenderer.invoke('tags:list', [account, input]),
     playerTags: (keys: string[]) => ipcRenderer.invoke('tags:lookup', keys),
     savePlayerTag: (key: string, input: unknown) =>
       ipcRenderer.invoke('tags:save', [key, input]),
