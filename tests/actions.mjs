@@ -137,7 +137,33 @@ export async function checkActions(page, app) {
     .waitFor()
   assert.ok(await button('启用本次大厅操作').isDisabled())
   await click('大乱斗类')
-  assert.equal(await page.locator('.draft-lane').count(), 0)
+  assert.equal(await page.locator('.draft-lane').count(), 1)
+  assert.equal(
+    await page
+      .getByRole('switch', { name: '自动换席' })
+      .getAttribute('aria-checked'),
+    'false',
+  )
+  await toggle('自动换席')
+  assert.ok(await button('启用本次大厅操作').isDisabled())
+  await click('编辑备选席优先级')
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: '阿狸', exact: true })
+    .click()
+  await click('保存优先级')
+  await toggle('换到更高优先级')
+  await page.getByLabel('换席延迟').selectOption('4')
+  assert.ok(await button('启用本次大厅操作').isEnabled())
+  await click('自动游戏流程')
+  await page.getByText(/等待 4 秒 · 可换到更高优先级/).waitFor()
+  await click('自动选择 / 禁用')
+  if (process.env.RIFTLENS_BENCH)
+    await page.screenshot({
+      path: process.env.RIFTLENS_BENCH,
+      scale: 'css',
+      fullPage: true,
+    })
   await click('普通模式')
   assert.equal(await page.getByLabel('锁定延迟').inputValue(), '3')
   await click('排位模式')

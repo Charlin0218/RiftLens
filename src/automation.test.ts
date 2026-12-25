@@ -207,3 +207,31 @@ test('首轮、同局更新、历史回退不作为新战绩', () => {
   assert.equal(newResult(latest, { gameId: 2, creation: 90 }), false)
   assert.equal(newResult(latest, { gameId: 4, creation: 120 }), true)
 })
+
+test('大乱斗方案只在本次主动开启时发送备选席参数，和普通选禁隔离', () => {
+  const settings = readSettings(null)
+  settings.profile = 'aram'
+  const flags = { ...settings, pick: true }
+  assert.match(liveSelection(settings, flags).error, /备选席/)
+  settings.choices.aram = { pick: [22, 103], ban: [61] }
+  assert.equal(liveSelection(settings, settings).request.bench, undefined)
+  const first = liveSelection(settings, flags)
+  assert.deepEqual(first.request.bench, {
+    champions: [22, 103],
+    delaySeconds: 3,
+    upgrade: false,
+  })
+  assert.deepEqual(first.request.pick, [])
+  assert.deepEqual(first.request.ban, [])
+  settings.strategies = {
+    aram: { ...strategyFor(settings), benchUpgrade: true, benchDelay: 7 },
+  }
+  const saved = readSettings(JSON.stringify(settings))
+  assert.deepEqual(liveSelection(saved, flags).request.bench, {
+    champions: [22, 103],
+    delaySeconds: 7,
+    upgrade: true,
+  })
+  saved.profile = 'normal'
+  assert.equal(liveSelection(saved, flags).request.bench, undefined)
+})

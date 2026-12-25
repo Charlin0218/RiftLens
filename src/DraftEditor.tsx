@@ -66,7 +66,10 @@ function CandidateRow({
   const [order, setOrder] = useState<number[]>([])
   const [search, setSearch] = useState('')
   const [editing, setEditing] = useState(false)
-  const title = row.name + (kind === 'pick' ? '选用' : '禁用') + '优先级'
+  const title =
+    row.key === 'aram'
+      ? '备选席优先级'
+      : row.name + (kind === 'pick' ? '选用' : '禁用') + '优先级'
   const fallback =
     row.role !== 'default'
       ? settings.choices[draftMode(settings.profile)]?.[kind]
@@ -278,10 +281,51 @@ export function DraftEditor({ settings, save, flags, toggle }: Props) {
       <div className="draft-config">
         {mode === 'aram' ? (
           <>
-            <h2>极地大乱斗</h2>
-            <p>
-              大厅随机分配英雄，不执行常规选禁。可在「自动游戏流程」设置接受对局和赛后回房。
-            </p>
+            <h2>大乱斗备选席</h2>
+            <div className="line draft-rule">
+              <div>
+                <b>自动换席</b>
+                <small>
+                  仅在大乱斗和海克斯大乱斗的备选阶段生效，每局最多换一次。
+                </small>
+              </div>
+              <Switch
+                label="自动换席"
+                checked={flags.pick}
+                change={() => toggle('pick')}
+              />
+            </div>
+            <div className="draft-rule">
+              <b>意向英雄</b>
+              <small>优先选择排在前面的可用英雄，最多 5 名。</small>
+              <div className="draft-lanes">
+                <CandidateRow
+                  row={{ ...rows[0], name: '备选席' }}
+                  kind="pick"
+                  settings={settings}
+                  save={save}
+                />
+              </div>
+            </div>
+            <div className="line draft-rule">
+              <div>
+                <b>换到更高优先级</b>
+                <small>关闭时，当前英雄已在意向列表中就会保留。</small>
+              </div>
+              <Switch
+                label="换到更高优先级"
+                checked={!!strategy.benchUpgrade}
+                change={() => update({ benchUpgrade: !strategy.benchUpgrade })}
+              />
+            </div>
+            <DelayControl
+              label="换席延迟"
+              value={strategy.benchDelay ?? 3}
+              change={(benchDelay) => update({ benchDelay })}
+            />
+            <small>
+              候选离席后重新计时。检测到手动换人或交换请求时，本局停止换席。
+            </small>
           </>
         ) : (
           <>

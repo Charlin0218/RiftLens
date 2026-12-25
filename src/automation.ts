@@ -128,6 +128,8 @@ const getSettingsSchemas = browserSchemas(() => {
     lockMode: z.enum(['hover', 'delay', 'instant']),
     lockDelay: z.int().min(0).max(10),
     banDelay: z.int().min(0).max(10),
+    benchUpgrade: z.boolean().optional(),
+    benchDelay: z.int().min(0).max(10).optional(),
   })
   const settingsSchema = z.object({
     profile,
@@ -242,7 +244,19 @@ export function liveSelection(settings: Settings, flags: LiveOptions) {
       break
     }
   }
-  const hasPick = rows.some((row) => row.pick.length)
+  const { benchUpgrade, benchDelay, ...strategy } = strategyFor(settings)
+  const bench =
+    profile === 'aram' && flags.pick
+      ? {
+          champions: settings.choices.aram?.pick ?? [],
+          upgrade: benchUpgrade ?? false,
+          delaySeconds: benchDelay ?? 3,
+        }
+      : undefined
+  const hasPick = bench
+    ? bench.champions.length > 0
+    : rows.some((row) => row.pick.length)
+  if (bench && !hasPick) error = '请先添加备选席英雄。'
   const hasBan = rows.some((row) => row.ban.length)
   if (!error && flags.pick && !hasPick) error = '请添加至少一名选用英雄。'
   if (!error && flags.ban && !hasBan) error = '请添加至少一名禁用英雄。'
@@ -258,7 +272,8 @@ export function liveSelection(settings: Settings, flags: LiveOptions) {
       delay: flags.delay,
       ...defaults,
       ...(Object.keys(pools).length ? { lanes: pools } : {}),
-      ...strategyFor(settings),
+      ...strategy,
+      ...(bench ? { bench } : {}),
     },
   }
 }

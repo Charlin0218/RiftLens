@@ -50,6 +50,7 @@ export function LobbyActions({
         accept: plan.accept,
         playAgain: plan.playAgain,
         pick: Boolean(
+          plan.bench ||
           plan.pick.length ||
           Object.values(plan.lanes ?? {}).some((pool) => pool.pick.length),
         ),
@@ -67,7 +68,7 @@ export function LobbyActions({
   const hasDraft = mode !== 'aram'
   const enabled = operations
     .filter(([key]) => current[key])
-    .map(([, label]) => label)
+    .map(([key, label]) => (!hasDraft && key === 'pick' ? '自动换席' : label))
   const canStart = enabled.length > 0 && !error && connected && !pending
 
   return (
@@ -87,8 +88,13 @@ export function LobbyActions({
                 <h2>{plan ? '正在执行的方案' : '本次连接'}</h2>
                 <small>{draftModes[mode]}</small>
               </div>
-              {operations.map(([key, title, description]) => {
-                if (!hasDraft && (key === 'pick' || key === 'ban')) return null
+              {operations.map(([key, name, help]) => {
+                if (!hasDraft && key === 'ban') return null
+                const swapping = !hasDraft && key === 'pick'
+                const title = swapping ? '自动换席' : name
+                const description = swapping
+                  ? '按备选席优先级换人，每局最多一次。'
+                  : help
                 return (
                   <div className="line rule" key={key}>
                     <div>
@@ -163,7 +169,25 @@ export function LobbyActions({
                   </small>
                 </div>
               ) : (
-                <p>随机英雄模式不执行常规选禁。</p>
+                <div className="live-summary">
+                  <p>
+                    备选席　
+                    {names(
+                      request.bench?.champions ??
+                        settings.choices.aram?.pick ??
+                        [],
+                    )}
+                  </p>
+                  {request.bench && (
+                    <p>
+                      等待 {request.bench.delaySeconds} 秒 ·{' '}
+                      {request.bench.upgrade
+                        ? '可换到更高优先级'
+                        : '保留已命中的英雄'}
+                    </p>
+                  )}
+                  <small>检测到手动换人或交换请求时，本局停止换席。</small>
+                </div>
               )}
               {plan && (
                 <div className="execution-status" role="status">
