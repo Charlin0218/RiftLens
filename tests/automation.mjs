@@ -124,7 +124,10 @@ export async function checkAutomation(page, app) {
           )
             return raw
           if (url.includes('/games/')) return raw.games.games[0]
-          if (url.endsWith('/gameflow-phase')) return phase
+          if (url.endsWith('/' + phase))
+            throw Object.assign(new Error('拒绝提醒'), { statusCode: 403 })
+          if (url.endsWith('/gameflow-phase'))
+            return phase === 'current-champion' ? 'ChampSelect' : phase
           if (url.endsWith('/current-champion')) return 103
           throw new Error('未预期的请求')
         }
@@ -132,8 +135,39 @@ export async function checkAutomation(page, app) {
       { raw, phase, current },
     )
   }
-  await mock('ReadyCheck')
+  await mock('gameflow-phase')
   await click('连接国服大厅')
+  const failed = page.getByText(/大厅拒绝读取提醒信息/)
+  await failed.waitFor()
+  await page.locator('header .connected').waitFor()
+  for (const phase of ['current-champion', 'ReadyCheck']) {
+    await mock(phase)
+    const result = await page.evaluate(async () => {
+      const next = Promise.withResolvers()
+      const remove = window.riftlens.onFlow(next.resolve)
+      const timer = setTimeout(
+        () => next.reject(new Error('未收到新的提醒状态')),
+        5000,
+      )
+      try {
+        if (!(await window.riftlens.watchFlow([true, true, false])))
+          throw new Error('未启动提醒')
+        return await next.promise
+      } finally {
+        clearTimeout(timer)
+        remove()
+      }
+    })
+    assert.equal(
+      result.state,
+      phase === 'current-champion' ? 'denied' : 'ready',
+    )
+    if (phase === 'current-champion') {
+      assert.equal(result.disconnect, false)
+      await failed.waitFor()
+      await page.locator('header .connected').waitFor()
+    }
+  }
   await page.getByText('匹配成功，请回到大厅确认对局。').waitFor()
   assert.equal(await page.locator('.flow-notice').count(), 1)
   raw.games.games.unshift(game(12, 157))

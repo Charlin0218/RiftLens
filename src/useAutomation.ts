@@ -45,6 +45,8 @@ function describeFlow(
   plan: ReturnType<typeof useActions>['plan'],
 ) {
   if (!flow) return ''
+  if (flow.state === 'denied')
+    return '大厅拒绝读取提醒信息，阶段提醒已停止。关闭再开启提醒可重试。'
   if (flow.state === 'limited') return '大厅请求受限，一分钟后再试。'
   if (flow.state === 'format' || flow.state === 'missing')
     return '当前大厅未提供可识别的阶段信息。关闭再开启提醒可重试。'
@@ -119,7 +121,11 @@ export function useAutomation(
     let active = true
     const remove = bridge.onFlow((update) => {
       if (!active) return
-      if (['changed', 'denied', 'certificate'].includes(update.state)) {
+      if (
+        update.state === 'changed' ||
+        update.state === 'login' ||
+        ('disconnect' in update && update.disconnect)
+      ) {
         onInvalid()
         return
       }

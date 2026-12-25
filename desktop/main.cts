@@ -322,10 +322,10 @@ function registerSources(
         }
         if (
           update.state === 'changed' ||
-          update.state === 'denied' ||
-          update.state === 'certificate'
+          update.state === 'login' ||
+          ('disconnect' in update && update.disconnect)
         )
-          stop()
+          stopForChange(update.state)
       },
     )
     return true
