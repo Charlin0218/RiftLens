@@ -144,9 +144,16 @@ export function MatchDetail({
               <MetricTable board={board} />
             ) : tab === 'runes' ? (
               <RuneComparison board={board} />
+            ) : board.groups.length === 1 &&
+              board.groups[0].players.length === 1 ? (
+              <div className="match-unavailable" role="status">
+                单人结算未提供可核对的时间线，请在计分板查看本局数据。
+              </div>
             ) : (
               <TimelinePanels
-                key={match.gameId}
+                key={[match.gameId, match.creation, match.durationSec].join(
+                  ':',
+                )}
                 game={match}
                 viewer={source.viewer}
                 isDemo={source.kind === 'demo'}

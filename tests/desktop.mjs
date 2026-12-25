@@ -21,6 +21,7 @@ import { verifyPanels } from './panels.mjs'
 import { verifyPlayers } from './players.mjs'
 import { verifyPlayerPage } from './player-page.mjs'
 import { verifyPlayerSession } from './player-session.mjs'
+import { verifyPractice } from './practice.mjs'
 import { verifyRosterHandoff } from './roster-handoff.mjs'
 import { verifyRosters } from './rosters.mjs'
 import { verifySessionControls } from './session-controls.mjs'
@@ -186,6 +187,7 @@ async function verifyDesktop() {
       verifyAdvancedFilters,
       verifyRosters,
       verifyInterrupted,
+      verifyPractice,
       verifyRosterHandoff,
       verifyPlayers,
       verifyPanelWindow,

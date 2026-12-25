@@ -85,7 +85,9 @@ function Roster({
     return (
       <span className="roster-hint">
         {board
-          ? '展开查看 ' + board.groups.length + ' 支队伍'
+          ? board.groups.length === 1 && board.groups[0].players.length === 1
+            ? '单人结算'
+            : '展开查看 ' + board.groups.length + ' 支队伍'
           : isOffline
             ? '仅个人战绩'
             : hasError
