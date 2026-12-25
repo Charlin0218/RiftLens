@@ -1,4 +1,4 @@
-import { matchIdentity, matchesAccount, profile, publicPlayer, type RegisterPlayer, type Selection } from './history.cjs'
+import { interruptions, matchIdentity, matchesAccount, profile, publicPlayer, type RegisterPlayer, type Selection } from './history.cjs'
 import { sameProfile, type Read } from './lobby.cjs'
 import { LobbyError } from './lobby-provider.cjs'
 import type { PlayerDirectory } from './players.cjs'
@@ -22,6 +22,8 @@ export type FriendLastGameResult = Failure | {
     creation: number | null
     duration: number | null
     win: boolean | null
+    remake?: true
+    abort?: true
     kills: number | null
     deaths: number | null
     assists: number | null
@@ -234,6 +236,7 @@ function lastGameFrom(raw: unknown, target: Player, self: Player, server: string
       creation: creation && creation <= 8640000000000000 ? creation : null,
       duration: count(game.gameDuration) || null,
       win: typeof stats.win === 'boolean' ? stats.win : null,
+      ...interruptions(game, stats),
       kills: count(stats.kills), deaths: count(stats.deaths), assists: count(stats.assists),
     },
   }

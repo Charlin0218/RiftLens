@@ -226,3 +226,16 @@ test('两条路径在成功、拒绝、限流和异常后都复核账号，切�
     }), { state: 'unavailable' })
   assert.doesNotMatch(JSON.stringify(warn.mock.calls.map(call => call.arguments)), /TargetPuuid|https|secret-token/)
 })
+
+test('好友最后一局的中止或重开优先于胜负，缺失的胜负不补成失败', async () => {
+  const remade = match()
+  remade.participants[1].stats.gameEndedInEarlySurrender = true
+  assert.equal((await client(page(remade)).last()).lastGame.remake, true)
+  const aborted = match()
+  aborted.endOfGameResult = 'Abort_Unexpected'
+  delete aborted.participants[1].stats.win
+  const result = await client(page(aborted)).last()
+  assert.equal(result.lastGame.abort, true)
+  assert.equal(result.lastGame.win, null)
+  assert.doesNotMatch(JSON.stringify(result), /Abort_Unexpected/)
+})

@@ -4,7 +4,7 @@ import { useBlockedPlayers } from './PlayerAccess.tsx'
 import { heroes } from './champions.ts'
 import { Portrait } from './MatchIcons.tsx'
 import { Kda } from './MatchNumbers.tsx'
-import { mode } from './matches.ts'
+import { mode, outcome } from './matches.ts'
 import {
   availability,
   friendKeys,
@@ -31,8 +31,8 @@ function RecentGame({ result }: { result?: FriendGame }) {
         {heroes[game.championId ?? 0] ?? '未知英雄'}
         <small>{mode(game)}</small>
       </span>
-      <strong className={game.win === null ? '' : game.win ? 'win' : 'loss'}>
-        {game.win === null ? '—' : game.win ? '胜利' : '失败'}
+      <strong className={outcome(game).style}>
+        {outcome(game).label}
       </strong>
       <Kda stats={game} />
       <small>
