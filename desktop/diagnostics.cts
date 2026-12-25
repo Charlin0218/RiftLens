@@ -31,6 +31,7 @@ const labels = {
   flow: '大厅阶段',
   action: '大厅操作',
   game: '本机对局',
+  respawn: '复活倒计时',
   library: '本地档案',
   ai: 'AI 复盘',
   export: '导出日志',

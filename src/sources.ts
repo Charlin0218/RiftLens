@@ -18,9 +18,11 @@ import type { ElevationComparison } from '../desktop/windows-client.cts'
 import { centerGames } from './teamStats.ts'
 import { parseSaved } from './review.ts'
 import type { checkGame } from '../desktop/live.cts'
+import type { readRespawnTimer } from '../desktop/respawn-timer.cts'
 import type { ImportResult } from './import.worker.ts'
 
 type Check = Awaited<ReturnType<typeof checkGame>>
+type RespawnReply = Awaited<ReturnType<typeof readRespawnTimer>>
 type LobbyResult = Awaited<ReturnType<typeof readLobby>>
 type PlayerReply<Method extends 'find' | 'profile' | 'page' | 'detail'> =
   Promise<Awaited<ReturnType<PlayerWorkspace[Method]>> | { state: 'offline' }>
@@ -77,6 +79,7 @@ export type SourceBridge = ToolBridge & {
   ongoing: () => ReturnType<PlayerDirectory['roster']>
   exportDiagnostics: () => Promise<ExportResult>
   status: () => Promise<Check>
+  respawnTimer: () => Promise<RespawnReply>
   connectLobby: () => Promise<LobbyResult>
   chooseLobbyFolder: () => Promise<LobbyResult | { state: 'cancelled' }>
   refreshLobby: () => Promise<LobbyResult>

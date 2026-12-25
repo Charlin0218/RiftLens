@@ -8,6 +8,7 @@ function exposeReview() {
       ipcRenderer.invoke('tray:manage', command),
     exportDiagnostics: () => ipcRenderer.invoke('diagnostics:export'),
     status: () => ipcRenderer.invoke('game:status'),
+    respawnTimer: () => ipcRenderer.invoke('game:respawn'),
     teams: (gameId: string) => ipcRenderer.invoke('lobby:teams', gameId),
     timeline: (gameId: string) => ipcRenderer.invoke('lobby:timeline', gameId),
     championInfo: (account: string, championId: number) =>

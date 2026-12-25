@@ -26,6 +26,7 @@ import {
   type LobbySelection,
 } from './lobby.cjs'
 import { checkGame, gameReader } from './live.cjs'
+import { readRespawnTimer } from './respawn-timer.cjs'
 import { observeFlow } from './flow.cjs'
 import { parsePlan } from './decisions.cjs'
 import { startActions } from './execute.cjs'
@@ -231,6 +232,12 @@ function registerSources(
       window.webContents.send('lobby:tick', previous, reason)
   }
   let read: ReturnType<typeof gameReader> | undefined
+  function liveRead() {
+    read ??= gameReader(
+      readFileSync(join(app.getAppPath(), 'assets', 'riotgames.crt'), 'utf8'),
+    )
+    return read
+  }
   function handle(channel: string, action: (input: unknown) => unknown) {
     ipcMain.handle(channel, (event, input) => {
       if (event.senderFrame !== window.webContents.mainFrame)
@@ -259,13 +266,16 @@ function registerSources(
     }),
   )
   handle('game:status', async () => {
-    read ??= gameReader(
-      readFileSync(join(app.getAppPath(), 'assets', 'riotgames.crt'), 'utf8'),
-    )
-    const game = await checkGame(read)
+    const game = await checkGame(liveRead())
     if (game.state !== 'live' && game.state !== 'idle')
       log.failure('game', game.state)
     return game
+  })
+  handle('game:respawn', async () => {
+    const result = await readRespawnTimer(liveRead())
+    if (result.state !== 'ready' && result.state !== 'idle')
+      log.failure('respawn', result.state)
+    return result
   })
   handle('lobby:preset', (input) => operations.change('preset', input))
   handle('lobby:queue', (input) => operations.change('queue', input))
