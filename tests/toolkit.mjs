@@ -310,3 +310,120 @@ export async function verifyToolkit(page, app) {
     'Toolkit native confirmation, matching replay, owned skin, loot filters and public friend link OK',
   )
 }
+
+export async function verifyTagDirectory(page, app) {
+  const games = [24, 23, 22].map((id) => {
+    const item = fullGame(id, 103)
+    for (const member of item.participantIdentities) {
+      if (member.participantId !== 5) member.player.puuid += '-slot-' + id
+    }
+    return item
+  })
+  await app.evaluate(
+    ({ app }, sample) => {
+      const local = process
+        .getBuiltinModule('module')
+        .createRequire(app.getAppPath() + '/package.json')
+      const { HasagiClient } = local('@hasagi/core')
+      HasagiClient.prototype.connect = async () => {}
+      HasagiClient.prototype.request = async ({ method, url }) => {
+        if (method !== 'get') throw new Error('目录不允许大厅写入')
+        if (url.endsWith('/current-summoner')) return sample.profile
+        if (url.includes('/matches?')) return sample.history
+        throw new Error('非预期的请求')
+      }
+    },
+    { profile, history: history(games) },
+  )
+  const click = (name) =>
+    page.getByRole('button', { name, exact: true }).click()
+  await click('连接与同步')
+  await click('连接国服大厅')
+  await page.locator('header .connected').waitFor()
+  await click('工具集')
+  await click('玩家标记')
+  const directory = page.getByRole('region', { name: '玩家标记目录' })
+  await directory.getByText('当前账号还没有本地玩家标记。').waitFor()
+  const key = await page.evaluate(async () => {
+    const bridge = window.riftlens
+    let index = 0
+    let first
+    for (const id of ['24', '23', '22']) {
+      const { board } = await bridge.teams(id)
+      for (const item of board.members) {
+        if (item.isSelf || !item.playerKey) continue
+        const saved = await bridge.savePlayerTag(item.playerKey, {
+          favorite: index === 0,
+          note: '转线及时 ' + index,
+          tags:
+            index === 0
+              ? ['LateGame']
+              : Array.from({ length: 6 }, (_, slot) => '测'.repeat(15) + slot),
+        })
+        if (!saved) throw new Error('无法存入合成标记')
+        if (index === 0) first = item.playerKey
+        index++
+      }
+    }
+    return first
+  })
+  await directory.getByText('共 27 条标记').waitFor()
+  const expand = directory.getByRole('button', { name: '查看相遇' })
+  assert.equal(await expand.count(), 20)
+  for (const [width, height] of [
+    [920, 660],
+    [1250, 830],
+  ]) {
+    await page.setViewportSize({ width, height })
+    assert.equal(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+      true,
+    )
+    await expand.first().press('Enter')
+    await directory.getByRole('list', { name: '最近相遇' }).waitFor()
+    await page.keyboard.press('Escape')
+    assert.equal(
+      await directory.getByRole('list', { name: '最近相遇' }).count(),
+      0,
+    )
+  }
+  await click('下一页')
+  await directory.getByText('第 2 / 2 页').waitFor()
+  assert.equal(await expand.count(), 7)
+  const search = directory.getByRole('searchbox')
+  await search.pressSequentially('lategame', { delay: 30 })
+  await directory.getByText('共 1 条标记').waitFor()
+  assert.equal(await search.inputValue(), 'lategame')
+  await directory.getByText('转线及时 0', { exact: true }).waitFor()
+  await search.fill('')
+  await directory.getByLabel('只看收藏').check()
+  await directory.getByLabel('标记排序').selectOption('encounters')
+  await directory.getByText('共 1 条标记').waitFor()
+  await expand.click()
+  await directory
+    .getByRole('list', { name: '最近相遇' })
+    .getByText('阿狸')
+    .waitFor()
+  assert.doesNotMatch(
+    await directory.innerText(),
+    /test-ally|sample-self|结算24玩家/,
+  )
+  assert.ok(
+    await page.evaluate((key) => window.riftlens.removePlayerTag(key), key),
+  )
+  await directory.getByText('没有符合筛选条件的标记。').waitFor()
+  assert.equal(
+    await directory.getByRole('list', { name: '最近相遇' }).count(),
+    0,
+  )
+  await click('连接与同步')
+  await click('断开连接')
+  await click('工具集')
+  await click('玩家标记')
+  await page.getByText('连接大厅后使用工具集').waitFor()
+  console.log(
+    'Mark directory, keyboard, filters, 27 records, pagination, notifications and scope OK',
+  )
+}

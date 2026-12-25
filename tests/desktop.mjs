@@ -27,7 +27,7 @@ import { verifyRosterHandoff } from './roster-handoff.mjs'
 import { verifyRosters } from './rosters.mjs'
 import { verifySessionControls } from './session-controls.mjs'
 import { verifySettings } from './settings.mjs'
-import { verifyToolkit } from './toolkit.mjs'
+import { verifyTagDirectory, verifyToolkit } from './toolkit.mjs'
 import { verifyTimerWindow } from './timer-window.mjs'
 import { verifyTimelineIPC } from './timeline-ipc.mjs'
 
@@ -208,6 +208,7 @@ async function verifyDesktop() {
       verifyPanels,
       verifyTimelineIPC,
       verifyToolkit,
+      verifyTagDirectory,
       verifySessionControls,
       checkAutomation,
       checkActions,

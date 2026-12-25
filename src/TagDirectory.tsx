@@ -1,43 +1,9 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 
-import type {
-  Encounter,
-  PlayerTag,
-  TagListInput,
-  TagPage,
-} from '../desktop/player-tags.cts'
-import { heroes } from './champions.ts'
-import { toolText, type ToolAccess } from './toolQueries.ts'
-
-function encounterDate(value: number) {
-  return new Date(value).toLocaleString('zh-CN', {
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  })
-}
-
-function EncounterList({ games }: { games: Encounter[] }) {
-  if (!games.length) return <small>暂无共同对局</small>
-  return (
-    <ul className="tag-encounters" aria-label="最近相遇">
-      {games.map((game) => (
-        <li key={game.gameId}>
-          <time>{encounterDate(game.creation)}</time>
-          <span>
-            {game.side === 'ally' ? '队友' : '对手'} ·{' '}
-            {heroes[game.championId] ?? '英雄 #' + game.championId}
-          </span>
-          <small>
-            本人 {heroes[game.selfChampionId] ?? '英雄 #' + game.selfChampionId}
-          </small>
-        </li>
-      ))}
-    </ul>
-  )
-}
+import type { PlayerTag, TagListInput } from '../desktop/player-tags.cts'
+import { Meetings } from './PlayerMark.tsx'
+import type { ToolAccess } from './toolQueries.ts'
+import { useToolRead } from './useTools.ts'
 
 function TagRow({
   tag,
@@ -54,9 +20,9 @@ function TagRow({
     <li className="tag-directory-row">
       <div className="tag-directory-main">
         <div className="tag-directory-title">
-          <strong>本地标记 #{index + 1}</strong>
+          <strong>第 {index + 1} 条</strong>
           {tag.favorite && <span aria-label="已收藏">★</span>}
-          <small>{tag.encounters.length} / 20 次相遇</small>
+          <small>相遇 {tag.encounters.length} 局</small>
         </div>
         <p>{tag.note || '没有备注'}</p>
         {tag.tags.length ? (
@@ -78,7 +44,7 @@ function TagRow({
       </button>
       {expanded && (
         <div className="tag-directory-encounters">
-          <EncounterList games={tag.encounters} />
+          <Meetings games={tag.encounters} />
         </div>
       )}
     </li>
@@ -92,71 +58,58 @@ export function TagDirectory({ access }: { access: ToolAccess }) {
   const [sort, setSort] = useState<TagListInput['sort']>('recent')
   const [page, setPage] = useState(0)
   const [revision, setRevision] = useState(0)
-  const [result, setResult] = useState<TagPage>()
-  const [loading, setLoading] = useState(true)
-  const [message, setMessage] = useState('')
   const [expanded, setExpanded] = useState<number>()
+  const input = { query: query.trim(), favoritesOnly, sort, page }
+  const { result } = useToolRead(
+    async () => {
+      const data = await bridge.listPlayerTags(account, input)
+      return data
+        ? { state: 'ready' as const, ...data }
+        : { state: 'failed' as const }
+    },
+    JSON.stringify([account, input, revision]),
+  )
 
-  useEffect(() => {
-    let active = true
-    setLoading(true)
-    setMessage('')
-    const input: TagListInput = {
-      query: query.trim(),
-      favoritesOnly,
-      sort,
-      page,
-    }
-    bridge
-      .listPlayerTags(account, input)
-      .then((next) => {
-        if (!active) return
-        if (!next) {
-          setResult(undefined)
-          setMessage('标记目录暂不可用，请重新连接大厅。')
-        } else {
-          setResult(next)
-        }
-      })
-      .catch((error) => {
-        if (!active) return
-        console.error(
-          '读取玩家标记目录失败',
-          error instanceof Error ? error.name : '未知错误',
-        )
-        setResult(undefined)
-        setMessage(toolText('unavailable'))
-      })
-      .finally(() => {
-        if (active) setLoading(false)
-      })
-    return () => {
-      active = false
-    }
-  }, [account, bridge, favoritesOnly, page, query, revision, sort])
-
-  useEffect(() => {
-    setPage(0)
+  function refresh() {
     setExpanded(undefined)
-    return bridge.onTagsChanged(() => {
-      setPage(0)
-      setRevision((current) => current + 1)
-    })
-  }, [account, bridge])
+    setRevision((current) => current + 1)
+  }
 
-  const total = result?.total ?? 0
+  useEffect(
+    () =>
+      bridge.onTagsChanged(() => {
+        setPage(0)
+        refresh()
+      }),
+    [account, bridge],
+  )
+
+  const loading = !result
+  const message =
+    result && result.state !== 'ready'
+      ? '无法读取标记，请检查筛选内容和本地存储。'
+      : ''
+  const total = result?.state === 'ready' ? result.total : 0
   const pages = Math.ceil(total / 20)
-  const rows = useMemo(() => result?.items ?? [], [result])
+  const rows = result?.state === 'ready' ? result.items : []
   return (
-    <div className="tag-directory" aria-label="玩家标记目录">
+    <div
+      className="tag-directory"
+      role="region"
+      aria-label="玩家标记目录"
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && expanded !== undefined) {
+          event.currentTarget
+            .querySelector<HTMLButtonElement>('button[aria-expanded="true"]')
+            ?.focus()
+          setExpanded(undefined)
+        }
+      }}
+    >
       <div className="tool-line">
         <h2>玩家标记</h2>
-        <small>当前账号的本地备注、标签和已核验相遇</small>
-        <button
-          className="tool-push"
-          disabled={loading}
-          onClick={() => setRevision((current) => current + 1)}
-        >
+        <small>仅当前账号和大区 · 每人保留最近 20 局 · 编辑请前往玩家页</small>
+        <button className="tool-push" disabled={loading} onClick={refresh}>
           刷新目录
         </button>
       </div>
@@ -166,7 +119,7 @@ export function TagDirectory({ access }: { access: ToolAccess }) {
           aria-label="搜索标记"
           placeholder="搜索备注或标签"
           value={query}
-          disabled={loading}
+          maxLength={240}
           onChange={(event) => {
             setQuery(event.target.value)
             setPage(0)
@@ -177,7 +130,6 @@ export function TagDirectory({ access }: { access: ToolAccess }) {
           <input
             type="checkbox"
             checked={favoritesOnly}
-            disabled={loading}
             onChange={(event) => {
               setFavoritesOnly(event.target.checked)
               setPage(0)
@@ -189,7 +141,6 @@ export function TagDirectory({ access }: { access: ToolAccess }) {
         <select
           aria-label="标记排序"
           value={sort}
-          disabled={loading}
           onChange={(event) => {
             setSort(event.target.value as TagListInput['sort'])
             setPage(0)
@@ -205,7 +156,9 @@ export function TagDirectory({ access }: { access: ToolAccess }) {
       </div>
       {!loading && !message && !rows.length && (
         <p role="status">
-          {total ? '这一页没有标记。' : '当前账号还没有本地玩家标记。'}
+          {query.trim() || favoritesOnly
+            ? '没有符合筛选条件的标记。'
+            : '当前账号还没有本地玩家标记。'}
         </p>
       )}
       {!message && rows.length > 0 && (
@@ -232,7 +185,10 @@ export function TagDirectory({ access }: { access: ToolAccess }) {
         <nav className="tag-directory-pages" aria-label="标记目录分页">
           <button
             disabled={loading || page === 0}
-            onClick={() => setPage((current) => current - 1)}
+            onClick={() => {
+              setExpanded(undefined)
+              setPage(page - 1)
+            }}
           >
             上一页
           </button>
@@ -241,7 +197,10 @@ export function TagDirectory({ access }: { access: ToolAccess }) {
           </span>
           <button
             disabled={loading || page + 1 >= pages}
-            onClick={() => setPage((current) => current + 1)}
+            onClick={() => {
+              setExpanded(undefined)
+              setPage(page + 1)
+            }}
           >
             下一页
           </button>

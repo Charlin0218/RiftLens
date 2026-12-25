@@ -6,7 +6,7 @@ import { Portrait } from './MatchIcons.tsx'
 import type { SourceBridge } from './sources.ts'
 import './player-mark.css'
 
-function Meetings({ games }: { games: Encounter[] }) {
+export function Meetings({ games }: { games: Encounter[] }) {
   return (
     <div className="meetings">
       <div>

@@ -80,7 +80,14 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.tag-chips {
+  flex-wrap: wrap;
+}
+.tag-directory-title [aria-label] {
+  color: #efc777;
+}
 .tag-chips span {
+  overflow-wrap: anywhere;
   border-radius: 5px;
   padding: 2px 7px;
   color: var(--mint);
@@ -94,23 +101,6 @@
   grid-column: 1 / -1;
   border-top: 1px solid var(--stroke);
   padding-top: 9px;
-}
-.tag-encounters {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-  display: grid;
-  gap: 5px;
-}
-.tag-encounters li {
-  display: grid;
-  grid-template-columns: 145px minmax(120px, 1fr) minmax(120px, 1fr);
-  gap: 8px;
-  font-size: 12px;
-}
-.tag-encounters time,
-.tag-encounters small {
-  color: var(--dim);
 }
 .tag-directory-pages {
   justify-content: center;
