@@ -8,7 +8,12 @@ import {
 } from './automation.ts'
 import { Switch } from './AutomationControls.tsx'
 import { heroes } from './champions.ts'
-import { DelayControl, DraftEditor, lockStrategies } from './DraftEditor.tsx'
+import {
+  banStrategies,
+  DelayControl,
+  DraftEditor,
+  lockStrategies,
+} from './DraftEditor.tsx'
 import type { useAutomation } from './useAutomation.ts'
 
 const operations = [
@@ -143,10 +148,10 @@ export function LobbyActions({
                   )}
                   {current.ban && (
                     <p>
-                      禁用 ·{' '}
-                      {request.banDelay
-                        ? '延迟 ' + request.banDelay + ' 秒'
-                        : '立即禁用'}
+                      禁用 · {banStrategies[request.banLockMode ?? 'instant']}
+                      {request.banLockMode !== 'hover' && request.banDelay > 0
+                        ? ' · 延迟 ' + request.banDelay + ' 秒'
+                        : ''}
                     </p>
                   )}
                   {current.pick || current.ban ? (
@@ -165,7 +170,9 @@ export function LobbyActions({
                   <small>
                     {plan
                       ? '如需修改，先停止大厅操作。'
-                      : '选禁仅在当前模式匹配时生效。没有可用候选时，请手动操作。'}
+                      : mode === 'custom'
+                        ? '仅在已确认的自定义选禁回合生效，不自动配置符文和技能。'
+                        : '选禁仅在当前模式匹配时生效。没有可用候选时，请手动操作。'}
                   </small>
                 </div>
               ) : (

@@ -28,6 +28,7 @@ export const profiles = {
   'one-for-all': '克隆模式',
   ultimate: '终极魔典',
   bot: '人机模式',
+  custom: '自定义对局',
 }
 export type Profile = keyof typeof profiles
 export const draftModes = {
@@ -39,6 +40,7 @@ export const draftModes = {
   'one-for-all': '克隆模式',
   ultimate: '终极魔典',
   bot: '人机模式',
+  custom: '自定义对局',
 }
 export type DraftMode = keyof typeof draftModes
 export const lanes = {
@@ -127,6 +129,7 @@ const getSettingsSchemas = browserSchemas(() => {
     ignoreAllyIntent: z.boolean(),
     lockMode: z.enum(['hover', 'delay', 'instant']),
     lockDelay: z.int().min(0).max(10),
+    banLockMode: z.enum(['hover', 'delay', 'instant']).optional(),
     banDelay: z.int().min(0).max(10),
     benchUpgrade: z.boolean().optional(),
     benchDelay: z.int().min(0).max(10).optional(),
@@ -156,7 +159,7 @@ const getSettingsSchemas = browserSchemas(() => {
         .string()
         .regex(/^[1-9]\d*$/)
         .refine((id) => Object.hasOwn(heroes, id)),
-      z.partialRecord(profile, preset),
+      z.partialRecord(profile, preset).refine((row) => !row.custom),
     ),
   })
   return { settingsSchema, preset, strategy }
@@ -350,9 +353,17 @@ export function rehearsal(
       grid,
     )) {
       if (status === 'pickable' || status === 'bannable') {
-        if (intent === 'pick' && strategy.lockMode !== 'instant')
-          steps.push({ label: '亮出', result: heroes[id], delayMs: 450 })
-        if (intent === 'ban' || strategy.lockMode !== 'hover') {
+        const lock =
+          intent === 'pick'
+            ? strategy.lockMode
+            : (strategy.banLockMode ?? 'instant')
+        if (lock !== 'instant')
+          steps.push({
+            label: intent === 'ban' ? '亮出禁用' : '亮出',
+            result: heroes[id],
+            delayMs: 450,
+          })
+        if (lock !== 'hover') {
           const delay =
             intent === 'ban'
               ? strategy.banDelay
@@ -394,7 +405,7 @@ export function rehearsal(
   } else {
     if (settings.ban) {
       const banned = choose('ban')
-      if (banned)
+      if (banned && strategy.banLockMode !== 'hover')
         grid.set(banned, {
           isBanned: true,
           isTeammateIntent: false,

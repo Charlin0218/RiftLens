@@ -23,7 +23,7 @@ import { PresetRunes } from './PresetRunes.tsx'
 import { pageFromPreset, presetFromPage, type RunePage } from './runePage.ts'
 import './hero-presets.css'
 
-const modeLabels: Record<DraftMode, string> = {
+const modeLabels: Record<Exclude<DraftMode, 'custom'>, string> = {
   'ranked-default': '排位',
   normal: '普通',
   aram: '大乱斗',
@@ -116,7 +116,8 @@ function sameDraft(left: Draft, right: Draft) {
 export function HeroPresets({ settings, save, initialHero = 103 }: Props) {
   const [target, setTarget] = useState<Target>({
     id: initialHero,
-    profile: settings.profile,
+    profile:
+      settings.profile === 'custom' ? 'ranked-default' : settings.profile,
   })
   const [tab, setTab] = useState<'符文' | '技能'>('符文')
   const [draft, setDraft] = useState<Draft | null>(null)
@@ -124,7 +125,9 @@ export function HeroPresets({ settings, save, initialHero = 103 }: Props) {
   const [pending, setPending] = useState<Target | null>(null)
   const confirmSwitch = useRef<HTMLDialogElement>(null)
   const { id, profile } = target
-  const mode = draftMode(profile)
+  const mode = draftMode(
+    profile === 'custom' ? 'ranked-default' : profile,
+  ) as keyof typeof modeLabels
   const scoped = { ...settings, profile }
   const saved = matchPreset(scoped, id)
   const hasOwn = saved?.key === profile
@@ -200,12 +203,13 @@ export function HeroPresets({ settings, save, initialHero = 103 }: Props) {
         <div>
           <small>目标模式</small>
           <div className="preset-segments" role="group" aria-label="目标模式">
-            {(Object.keys(modeLabels) as DraftMode[]).map((key) =>
-              selectProfile(
-                mode === key ? profile : key,
-                modeLabels[key],
-                mode === key,
-              ),
+            {(Object.keys(modeLabels) as Array<keyof typeof modeLabels>).map(
+              (key) =>
+                selectProfile(
+                  mode === key ? profile : key,
+                  modeLabels[key],
+                  mode === key,
+                ),
             )}
           </div>
         </div>

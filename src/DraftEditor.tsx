@@ -44,6 +44,7 @@ const modePaths: Record<DraftMode, string> = {
   urf: 'M14 2H19L14 10H21L6 23L10 14H4Z',
   'one-for-all': 'M3 3H15V7H8V15H3ZM10 9H22V21H10ZM13 12V18H19V12Z',
   ultimate: 'M2 4L11 7V21L2 18ZM22 4L13 7V21L22 18Z',
+  custom: 'M4 3H20V21H4ZM6 5V19H18V5ZM7 11H11V7H13V11H17V13H13V17H11V13H7Z',
   bot: 'M11 2H13V6H21V20H3V6H11ZM7 10V14H10V10ZM14 10V14H17V10Z',
 }
 function Glyph({ path }: { path: string }) {
@@ -245,6 +246,11 @@ export const lockStrategies = {
   delay: '亮出后延迟锁定',
   instant: '立即锁定',
 }
+export const banStrategies = {
+  hover: '仅亮出',
+  delay: '亮出后延迟禁用',
+  instant: '直接禁用',
+}
 export function DraftEditor({ settings, save, flags, toggle }: Props) {
   const [kind, setKind] = useState<Kind>('pick')
   const mode = draftMode(settings.profile)
@@ -261,6 +267,9 @@ export function DraftEditor({ settings, save, flags, toggle }: Props) {
     })
   }
   const isPick = kind === 'pick'
+  const lock = isPick ? strategy.lockMode : (strategy.banLockMode ?? 'instant')
+  const labels = isPick ? lockStrategies : banStrategies
+  const title = isPick ? '锁定策略' : '禁用策略'
   return (
     <section className="draft-editor">
       <div className="draft-modes">
@@ -341,11 +350,13 @@ export function DraftEditor({ settings, save, flags, toggle }: Props) {
               <div>
                 <b>{isPick ? '启用选择' : '启用禁用'}</b>
                 <small>
-                  {mode === 'urf'
-                    ? '仅在自选无限火力中生效。'
-                    : mode === 'arena'
-                      ? '仅在标准选禁回合生效。'
-                      : '启用本次大厅操作后，仅在该模式生效。'}
+                  {mode === 'custom'
+                    ? '仅在大厅与选人信息均确认自定义对局时生效。'
+                    : mode === 'urf'
+                      ? '仅在自选无限火力中生效。'
+                      : mode === 'arena'
+                        ? '仅在标准选禁回合生效。'
+                        : '启用本次大厅操作后，仅在该模式生效。'}
                 </small>
               </div>
               <Switch
@@ -400,45 +411,51 @@ export function DraftEditor({ settings, save, flags, toggle }: Props) {
                     }
                   />
                 </div>
-                <div className="line draft-rule draft-lock">
-                  <div>
-                    <b>锁定策略</b>
-                    <small>手动改选时交由你操作。</small>
-                  </div>
-                  <div role="radiogroup" aria-label="锁定策略">
-                    {(
-                      Object.keys(lockStrategies) as DraftStrategy['lockMode'][]
-                    ).map((key) => (
-                      <label key={key}>
-                        <input
-                          type="radio"
-                          name="pick-lock"
-                          value={key}
-                          checked={strategy.lockMode === key}
-                          onChange={() => update({ lockMode: key })}
-                        />
-                        {lockStrategies[key]}
-                      </label>
-                    ))}
-                  </div>
-                </div>
-                {strategy.lockMode === 'delay' && (
-                  <DelayControl
-                    label="锁定延迟"
-                    value={strategy.lockDelay}
-                    change={(lockDelay) => update({ lockDelay })}
-                  />
+              </>
+            ) : null}
+            <div className="line draft-rule draft-lock">
+              <div>
+                <b>{title}</b>
+                <small>
+                  {isPick
+                    ? '手动改选时交由你操作。'
+                    : '始终避开队友预选。直接禁用可设置提交前等待时间。'}
+                </small>
+              </div>
+              <div role="radiogroup" aria-label={title}>
+                {(Object.keys(labels) as DraftStrategy['lockMode'][]).map(
+                  (key) => (
+                    <label key={key}>
+                      <input
+                        type="radio"
+                        name={kind + '-lock'}
+                        value={key}
+                        checked={lock === key}
+                        onChange={() =>
+                          update(
+                            isPick ? { lockMode: key } : { banLockMode: key },
+                          )
+                        }
+                      />
+                      {labels[key]}
+                    </label>
+                  ),
                 )}
-              </>
-            ) : (
-              <>
-                <DelayControl
-                  label="禁用延迟"
-                  value={strategy.banDelay}
-                  change={(banDelay) => update({ banDelay })}
-                />
-                <small>仅在本人禁用回合提交，跳过不可用英雄和队友意向。</small>
-              </>
+              </div>
+            </div>
+            {isPick && lock === 'delay' && (
+              <DelayControl
+                label="锁定延迟"
+                value={strategy.lockDelay}
+                change={(lockDelay) => update({ lockDelay })}
+              />
+            )}
+            {!isPick && lock !== 'hover' && (
+              <DelayControl
+                label="禁用延迟"
+                value={strategy.banDelay}
+                change={(banDelay) => update({ banDelay })}
+              />
             )}
           </>
         )}

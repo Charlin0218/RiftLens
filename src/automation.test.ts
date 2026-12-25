@@ -235,3 +235,34 @@ test('大乱斗方案只在本次主动开启时发送备选席参数，和普�
   saved.profile = 'normal'
   assert.equal(liveSelection(saved, flags).request.bench, undefined)
 })
+
+test('自定义候选与禁用策略独立，禁止无依据的自定义英雄写入方案', () => {
+  const saved = readSettings(null)
+  saved.profile = 'custom'
+  saved.choices.custom = { pick: [61], ban: [238] }
+  saved.ban = true
+  saved.strategies = {
+    custom: { ...strategyFor(saved), banDelay: 3, banLockMode: 'hover' },
+  }
+  const settings = readSettings(JSON.stringify(saved))
+  const plan = liveSelection(settings, settings).request
+  assert.deepEqual(plan.ban, [238])
+  assert.equal(plan.lanes, undefined)
+  assert.equal(plan.banLockMode, 'hover')
+  assert.deepEqual(
+    rehearsal(settings, 0, 0).map((step) => step.label),
+    ['亮出禁用'],
+  )
+  saved.strategies.custom!.banLockMode = 'delay'
+  assert.deepEqual(
+    rehearsal(saved, 0, 0).map((step) => step.delayMs),
+    [450, 3000],
+  )
+  assert.equal(
+    strategyFor({ ...saved, profile: 'normal' }).banLockMode,
+    undefined,
+  )
+  assert.throws(() =>
+    updatedPreset(saved, 103, saved.presets['103']['ranked-default']!),
+  )
+})
