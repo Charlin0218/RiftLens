@@ -137,6 +137,10 @@ export async function verifyTimerWindow(page, app) {
   await flash.waitFor()
   assert.equal(await flash.innerText(), '2:57')
   await flash.click()
+  await live.evaluate(() => window.scrollTo(0, 0))
+  await flash.dispatchEvent('wheel', { deltaY: -100 })
+  assert.equal(await live.evaluate(() => window.scrollY), 0)
+  assert.equal(await flash.innerText(), '3:02')
   const other = app.waitForEvent('window', { timeout: 7000 })
   await click('打开对局小窗')
   const roster = await other

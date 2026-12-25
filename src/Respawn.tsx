@@ -137,8 +137,11 @@ function Clocks({
                       adjust(key, event.key === 'ArrowUp' ? 5 : -5, down)
                     }}
                     onWheel={(event) => {
-                      if (running && event.deltaY)
+                      if (running && event.deltaY) {
+                        event.preventDefault()
+                        event.stopPropagation()
                         adjust(key, event.deltaY < 0 ? 5 : -5, down)
+                      }
                     }}
                   >
                     {spell.id ? (
