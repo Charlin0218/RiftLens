@@ -96,6 +96,52 @@ export async function verifyAdvancedFilters(page) {
     await dialog.getByLabel('选择筛选预设').locator('option').count(),
     1,
   )
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({ state: 'detached' })
+  const names = ['极限  对局', '极限 对局']
+  const key = 'riftlens.match-filters.v1'
+  await page.evaluate(
+    ({ key, names }) =>
+      localStorage.setItem(
+        key,
+        JSON.stringify(
+          names.map((name, index) => ({
+            name,
+            filter: {
+              combine: 'all',
+              rules: [
+                { field: 'kills', op: 'gte', value: index === 0 ? 99 : 1 },
+              ],
+            },
+          })),
+        ),
+      ),
+    { key, names },
+  )
+  await open()
+  const presets = dialog.getByLabel('选择筛选预设')
+  await presets.selectOption({ index: 1 })
+  assert.equal(await rule(1, '取值').inputValue(), '99')
+  await click('删除预设')
+  await click('确认删除')
+  await dialog.getByText('预设已删除。').waitFor()
+  assert.deepEqual(
+    await page.evaluate(
+      (key) => JSON.parse(localStorage.getItem(key)).map((row) => row.name),
+      key,
+    ),
+    [names[1]],
+  )
+  await dialog.getByLabel('筛选预设名称').fill(names[0])
+  assert.ok(
+    await dialog.getByRole('button', { name: '保存为预设' }).isDisabled(),
+  )
+  assert.equal(
+    await dialog.getByRole('button', { name: '删除预设' }).count(),
+    0,
+  )
+  await presets.selectOption({ index: 1 })
+  assert.equal(await rule(1, '取值').inputValue(), '1')
   console.log(
     'Advanced filters, validated local presets and per-player scope OK',
   )

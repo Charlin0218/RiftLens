@@ -61,6 +61,10 @@ export function initialRule(
   return { field, op: field === 'deaths' ? 'lte' : 'gte', value }
 }
 
+export function presetName(name: string) {
+  return name.trim().replace(/\s+/gu, ' ')
+}
+
 function validName(name: unknown): name is string {
   return (
     typeof name === 'string' &&
@@ -101,6 +105,14 @@ export function savePresets(
   if (JSON.stringify(previous) !== JSON.stringify(current))
     throw new RangeError('筛选预设已更改，请重新打开筛选窗口。')
   const validated = parsePresets(JSON.stringify(next))
+  const saved = new Set(current.map((item) => item.name))
+  const seen = new Set(current.map((item) => presetName(item.name)))
+  for (const item of validated) {
+    if (saved.has(item.name)) continue
+    const canonical = presetName(item.name)
+    if (seen.has(canonical)) throw new RangeError('已存在同名预设。')
+    seen.add(canonical)
+  }
   storage.setItem(filtersKey, JSON.stringify(validated))
   return validated
 }

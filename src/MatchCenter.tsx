@@ -160,6 +160,9 @@ export function MatchCenter({
   )
   const [plans, setPlans] = useState<Record<string, ReviewPlan>>({})
   const heroes = championStats(matches)
+  const modes = [...new Set(matches.map(mode))]
+  if (champion && !heroes.some((item) => item.id === champion)) setChampion(0)
+  if (queue && !modes.includes(queue)) setQueue('')
   const basic = games.filter(
     ({ match }) =>
       (!queue || mode(match) === queue) &&
@@ -230,7 +233,7 @@ export function MatchCenter({
               onChange={(event) => setQueue(event.target.value)}
             >
               <option value="">全部模式</option>
-              {[...new Set(matches.map(mode))].map((name) => (
+              {modes.map((name) => (
                 <option key={name}>{name}</option>
               ))}
             </select>

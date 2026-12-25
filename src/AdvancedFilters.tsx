@@ -10,6 +10,7 @@ import {
   maxPresets,
   operations,
   parsePresets,
+  presetName,
   positions,
   savePresets,
   type Preset,
@@ -69,7 +70,9 @@ function FilterDialog({ matches, filter, apply, close }: Props & { close: () => 
   const [name, setName] = useState('')
   const [message, setMessage] = useState('')
   const [deleting, setDeleting] = useState(false)
-  const current = presets.find((item) => item.name === name.trim())
+  const [selectedName, selectPreset] = useState('')
+  const current = presets.find((item) => item.name === selectedName)
+  const duplicate = presets.some((item) => presetName(item.name) === presetName(name))
   const valid = parseFilter(draft)
   const count = valid ? matches.filter((match) => matchesFilter(match, valid)).length : 0
   useLayoutEffect(() => {
@@ -93,6 +96,7 @@ function FilterDialog({ matches, filter, apply, close }: Props & { close: () => 
       update({ presets: savePresets(localStorage, presets, next), error: '' })
       setMessage(note)
       setDeleting(false)
+      selectPreset('')
       setName('')
     } catch (reason) {
       console.warn('保存筛选预设失败', reason instanceof Error ? reason.name : '未知错误')
@@ -239,6 +243,7 @@ function FilterDialog({ matches, filter, apply, close }: Props & { close: () => 
             onChange={(event) => {
               const selected = presets.find((item) => item.name === event.target.value)
               if (selected) setDraft(selected.filter)
+              selectPreset(selected?.name ?? '')
               setName(selected?.name ?? '')
               setMessage('')
               setDeleting(false)
@@ -246,7 +251,9 @@ function FilterDialog({ matches, filter, apply, close }: Props & { close: () => 
           >
             <option value="">选择已保存的条件</option>
             {presets.map((item) => (
-              <option key={item.name}>{item.name}</option>
+              <option key={item.name} value={item.name}>
+                {item.name.replace(/\s{2,}/gu, (spaces) => '·'.repeat(spaces.length))}
+              </option>
             ))}
           </select>
           {current && (
@@ -272,6 +279,7 @@ function FilterDialog({ matches, filter, apply, close }: Props & { close: () => 
             maxLength={maxNameLength}
             value={name}
             onChange={(event) => {
+              selectPreset('')
               setName(event.target.value)
               setMessage('')
               setDeleting(false)
@@ -281,13 +289,13 @@ function FilterDialog({ matches, filter, apply, close }: Props & { close: () => 
             disabled={
               !valid?.rules.length ||
               !name.trim() ||
-              !!current ||
+              duplicate ||
               !!error ||
               presets.length >= maxPresets
             }
             onClick={() =>
               valid &&
-              store([...presets, { name: name.trim(), filter: valid }], '已保存到本机。')
+              store([...presets, { name: presetName(name), filter: valid }], '已保存到本机。')
             }
           >
             保存为预设
@@ -298,8 +306,8 @@ function FilterDialog({ matches, filter, apply, close }: Props & { close: () => 
             message ||
             (presets.length >= maxPresets
               ? '预设已满，请先删除不再使用的预设。'
-              : current
-                ? '如需另存，请修改预设名称。'
+              : duplicate
+                ? '已存在同名预设，如需另存请更换名称。'
                 : '只保存条件，可在其他玩家页面复用。')}
         </small>
       </div>
