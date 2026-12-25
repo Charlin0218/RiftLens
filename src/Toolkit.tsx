@@ -4,6 +4,7 @@ import { ChampionTools } from './ChampionTools.tsx'
 import { BackgroundTools, InventoryTools } from './CollectionTools.tsx'
 import { FriendTools } from './FriendTools.tsx'
 import { ReplayTools } from './ReplayTools.tsx'
+import { RoomTools } from './RoomTools.tsx'
 import { TagDirectory } from './TagDirectory.tsx'
 import type { Match } from './review.ts'
 import { RiftArt } from './RiftArt.tsx'
@@ -17,6 +18,7 @@ const sections = {
   backgrounds: '生涯背景',
   champions: '英雄图鉴',
   tags: '玩家标记',
+  messages: '快捷消息',
 }
 export function Toolkit({
   access,
@@ -58,6 +60,8 @@ export function Toolkit({
               <RiftArt />
             </div>
           </div>
+        ) : tab === 'messages' ? (
+          <RoomTools key={access.account} access={access} />
         ) : tab === 'friends' ? (
           <FriendTools access={access} open={open} />
         ) : tab === 'items' ? (

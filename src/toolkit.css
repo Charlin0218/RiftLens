@@ -45,6 +45,49 @@
 .toolkit button:disabled {
   cursor: not-allowed;
 }
+.room-layout {
+  display: grid;
+  grid-template-columns: minmax(155px, 32%) minmax(0, 1fr);
+  gap: 22px;
+  margin-top: 20px;
+}
+.room-list,
+.room-editor,
+.room-preview {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+  min-width: 0;
+}
+.room-list button {
+  text-align: left;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.room-list small {
+  margin-right: 10px;
+}
+.room-editor .line {
+  justify-content: space-between;
+}
+.room-editor input {
+  min-width: 0;
+  width: 100%;
+}
+.room-preview {
+  border-top: 1px solid var(--stroke);
+  margin-top: 6px;
+  padding-top: 14px;
+}
+.room-preview p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 0 0 4px;
+  color: var(--mint);
+}
+.room-tools [role='alert'] {
+  color: #ffa0a8;
+}
 .tag-directory-list {
   list-style: none;
   padding: 0;
