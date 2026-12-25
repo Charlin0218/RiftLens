@@ -5,6 +5,7 @@ import { BrowserWindow, screen } from 'electron'
 
 import {
   fitWindow,
+  minimumSize,
   type WindowLayout,
   type WindowKind,
 } from './window-layout.cjs'
@@ -20,7 +21,7 @@ function workAreas() {
 export function createWindow(layout: WindowLayout, kind: WindowKind) {
   const main = kind === 'main'
   const restored = layout.restore(kind, workAreas())
-  const minimum = { width: main ? 920 : 360, height: main ? 660 : 400 }
+  const minimum = minimumSize(kind)
   const window = new BrowserWindow({
     ...restored.bounds,
     minWidth: Math.min(restored.bounds.width, minimum.width),
@@ -29,7 +30,7 @@ export function createWindow(layout: WindowLayout, kind: WindowKind) {
     show: main,
     autoHideMenuBar: true,
     webPreferences: {
-      preload: join(__dirname, main ? 'preload.cjs' : 'ongoing-preload.cjs'),
+      preload: join(__dirname, main ? 'preload.cjs' : kind + '-preload.cjs'),
       sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,

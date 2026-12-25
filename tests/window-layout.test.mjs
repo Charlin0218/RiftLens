@@ -158,3 +158,23 @@ test('双屏交界按窗口可见面积选择显示器，主屏仅露出一条�
     { x: 1920, y: 70, width: 400, height: 500 },
   )
 })
+
+test('计时小窗独立记忆尺寸，拔屏后仍在工作区内', (context) => {
+  const layout = new WindowLayout(temporaryPath(context))
+  const primary = primaryWorkArea()
+  assert.deepEqual(layout.restore('respawn', [primary]).bounds, {
+    x: 775,
+    y: 299,
+    width: 370,
+    height: 482,
+  })
+  layout.save('ongoing', { x: 60, y: 100, width: 400, height: 600 }, true)
+  layout.save('respawn', { x: -1400, y: 240, width: 200, height: 210 }, false)
+  assert.deepEqual(layout.restore('respawn', [primary]).bounds, {
+    x: 0,
+    y: 240,
+    width: 304,
+    height: 340,
+  })
+  assert.equal(layout.restore('ongoing', [primary]).maximized, true)
+})

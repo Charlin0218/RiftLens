@@ -9,7 +9,7 @@ import {
 } from 'node:fs'
 import { dirname } from 'node:path'
 
-export type WindowKind = 'main' | 'ongoing'
+export type WindowKind = 'main' | 'ongoing' | 'respawn'
 
 export interface WindowBounds {
   x: number
@@ -38,13 +38,19 @@ interface ReadStoreResult {
 }
 
 const CURRENT_VERSION = 1
-const KINDS: readonly WindowKind[] = ['main', 'ongoing']
+const KINDS: readonly WindowKind[] = ['main', 'ongoing', 'respawn']
 const DEFAULTS: Record<
   WindowKind,
   { width: number; height: number; minWidth: number; minHeight: number }
 > = {
   main: { width: 1250, height: 830, minWidth: 920, minHeight: 660 },
   ongoing: { width: 460, height: 650, minWidth: 360, minHeight: 400 },
+  respawn: { width: 370, height: 482, minWidth: 304, minHeight: 340 },
+}
+
+export function minimumSize(kind: WindowKind) {
+  const { minWidth, minHeight } = DEFAULTS[kind]
+  return { width: minWidth, height: minHeight }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
