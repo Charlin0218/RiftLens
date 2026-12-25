@@ -10,9 +10,8 @@ import type {
 import type { OperationNotice } from '../desktop/session-operations.cts'
 import type { PresetPlan } from '../desktop/preset-plan.cts'
 import type { QueueSettings } from '../desktop/queue-flow.cts'
-import type { ToolSession } from '../desktop/tool-session.cts'
+import type { SessionAction, ToolSession } from '../desktop/tool-session.cts'
 import type { TrayState } from '../desktop/tray-host.cts'
-import type { ToolAction } from '../desktop/tool-actions.cts'
 import type { TimelineReply } from '../desktop/timeline-store.cts'
 import type { PlayerWorkspace } from '../desktop/player-workspace.cts'
 import type { AccessLoss, PlayerDirectory } from '../desktop/players.cts'
@@ -53,7 +52,7 @@ export type ToolBridge = {
   replay: (account: string, game: string) => ReturnType<ToolSession['replay']>
   toolAction: (
     account: string,
-    action: ToolAction,
+    action: SessionAction,
     target: number | string,
   ) => ReturnType<ToolSession['act']>
 }

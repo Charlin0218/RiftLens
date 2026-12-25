@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 
+import { validReplyText } from '../desktop/message-text.cts'
 import type { TrayState } from '../desktop/tray-host.cts'
 import { readSettings, type Settings } from './automation.ts'
 import {
@@ -96,6 +97,7 @@ function ReplySettings({
   replies: Props['automation']['replies']
 }) {
   const { connected, pending, active, text } = replies
+  const invalid = !validReplyText(text)
   return (
     <section className="reply-settings">
       <h2>好友离开回复</h2>
@@ -109,7 +111,7 @@ function ReplySettings({
         </div>
         <button
           className={active ? 'danger' : 'primary'}
-          disabled={!connected || pending || (!active && !text.trim())}
+          disabled={!connected || pending || (!active && invalid)}
           onClick={active ? replies.stop : replies.start}
         >
           {active ? '停止离开回复' : '启用离开回复'}
@@ -124,7 +126,9 @@ function ReplySettings({
       />
       <small role="status">
         {connected
-          ? replies.message
+          ? invalid
+            ? '请输入 1 至 120 字的单行文本，请勿包含链接、命令或敏感信息。'
+            : replies.message
           : '连接大厅后可用。回复内容只保留在本次连接中。'}
       </small>
     </section>

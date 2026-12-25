@@ -42,6 +42,8 @@ function championArt() {
 
 export default defineConfig({
   plugins: [championArt()],
+  // Only the pure text validator is shared with the CommonJS desktop build.
+  esbuild: { include: [/\.(m?ts|[jt]sx)$/, /\/desktop\/message-text\.cts$/] },
   build: {
     rollupOptions: {
       input: {
