@@ -1,4 +1,4 @@
-import type { ReadResource } from './live.cjs'
+import { describeError, type ReadResource } from './live.cjs'
 
 export type RespawnInfo = {
   isDead: boolean
@@ -23,29 +23,28 @@ function text(value: unknown): string | null {
     : null
 }
 
-function identity(raw: unknown): string | null {
+export function identity(raw: unknown): string | null {
   const value = record(raw)
   if (!value) return null
   const riotId = text(value.riotId)
-  if (riotId) return riotId
   const gameName = text(value.riotIdGameName)
   const tagLine = text(value.riotIdTagLine)
-  if (gameName && tagLine) return gameName + '#' + tagLine
-  return text(value.summonerName)
+  const combined = gameName && tagLine ? gameName + '#' + tagLine : null
+  if (riotId && combined && riotId !== combined) return null
+  return riotId ?? combined ?? text(value.summonerName)
 }
 
-function sameIdentity(raw: unknown, expected: string): boolean {
-  const value = record(raw)
-  if (!value) return false
-  return [
-    value.riotId,
-    value.summonerName,
-    identity(value),
-  ].some((candidate) => candidate === expected)
+export function uniquePlayer(raw: unknown, expected: string | null) {
+  if (!expected || !Array.isArray(raw) || raw.length > 24) return null
+  const matches = raw.filter((row) => identity(row) === expected)
+  return matches.length === 1 ? record(matches[0]) : null
 }
 
 function finiteSeconds(value: unknown): number | null {
-  return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 3600
+  return typeof value === 'number' &&
+    Number.isFinite(value) &&
+    value >= 0 &&
+    value <= 3600
     ? value
     : null
 }
@@ -55,8 +54,7 @@ export function parseRespawnTimer(
   selfName: string | null,
 ): RespawnInfo | null {
   if (!selfName || !Array.isArray(raw)) return null
-  const player = raw.find((item) => sameIdentity(item, selfName))
-  const value = record(player)
+  const value = uniquePlayer(raw, selfName)
   if (!value || typeof value.isDead !== 'boolean') return null
   const timer = finiteSeconds(value.respawnTimer)
   if (timer === null) return null
@@ -68,16 +66,6 @@ export function parseRespawnTimer(
   }
 }
 
-type RespawnFailure = Exclude<RespawnResult['state'], 'ready'>
-
-function failure(reason: unknown): RespawnFailure {
-  const code = String((reason as NodeJS.ErrnoException)?.code ?? '')
-  if (code === 'ABORT_ERR' || code === 'ETIMEDOUT') return 'timeout'
-  if (/CERT|SELF_SIGNED|ISSUER|VERIFY|TLS|SSL/.test(code))
-    return 'certificate'
-  return 'unavailable'
-}
-
 export async function readRespawnTimer(
   read: ReadResource,
 ): Promise<RespawnResult> {
@@ -87,6 +75,6 @@ export async function readRespawnTimer(
     const info = parseRespawnTimer(await read('playerlist'), self)
     return info ? { state: 'ready', info } : { state: 'missing' }
   } catch (reason) {
-    return { state: failure(reason) }
+    return { state: describeError(reason) }
   }
 }

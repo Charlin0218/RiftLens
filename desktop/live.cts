@@ -1,11 +1,22 @@
 import { get } from 'node:https'
 
-export type LiveResource = 'gamestats' | 'activeplayer' | 'playerlist'
+const limits = {
+  gamestats: 128,
+  activeplayer: 128,
+  playerlist: 256,
+  allgamedata: 1024,
+  eventdata: 512,
+} as const
+export type LiveResource = keyof typeof limits
 export type ReadResource = (resource: LiveResource) => Promise<unknown>
 
 export function gameReader(certificate: string): ReadResource {
   return (resource) =>
     new Promise((resolve, reject) => {
+      if (!Object.hasOwn(limits, resource)) {
+        reject(new Error('不支持的对局资源'))
+        return
+      }
       const request = get(
         {
           hostname: '127.0.0.1',
@@ -20,14 +31,18 @@ export function gameReader(certificate: string): ReadResource {
           response.on('error', reject)
           if (response.statusCode !== 200) {
             response.resume()
-            reject(new Error('本机对局接口暂未就绪'))
+            reject(
+              Object.assign(new Error('本机对局接口暂未就绪'), {
+                code: response.statusCode === 404 ? 'NOT_FOUND' : 'HTTP_ERROR',
+              }),
+            )
             return
           }
           const chunks: Buffer[] = []
           let bytes = 0
           response.on('data', (chunk: Buffer) => {
             bytes += chunk.length
-            if (bytes > 128 * 1024) {
+            if (bytes > limits[resource] * 1024) {
               response.destroy(new Error('本机对局数据超过限制'))
               return
             }
@@ -46,7 +61,7 @@ export function gameReader(certificate: string): ReadResource {
     })
 }
 
-function describeError(reason: unknown) {
+export function describeError(reason: unknown) {
   const code = (reason as NodeJS.ErrnoException)?.code ?? ''
   if (code === 'ECONNREFUSED') return 'idle'
   if (code === 'ABORT_ERR' || code === 'ETIMEDOUT') return 'timeout'
