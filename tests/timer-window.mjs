@@ -148,7 +148,7 @@ export async function verifyTimerWindow(page, app) {
     scrollBeforeWheel,
   )
   assert.equal(await live.evaluate(() => window.scrollY), scrollBeforeWheel)
-  assert.equal(await flash.innerText(), '3:02')
+  assert.equal(await flash.innerText(), '2:52')
   const other = app.waitForEvent('window', { timeout: 7000 })
   await click('打开对局小窗')
   const roster = await other
