@@ -16,6 +16,8 @@ const note = { note: '转线及时，沟通顺畅', tags: ['配合好', '打野'
 const marked = { ...note, encounters: [] }
 const changed = { note: '下次再组', tags: [], favorite: false }
 const second = { id: 'b'.repeat(64), server: 'HN10' }
+const all = { query: '', favoritesOnly: false, sort: 'recent', page: 0 }
+const empty = { total: 0, items: [] }
 
 function fixture(context) {
   const directory = new PlayerDirectory()
@@ -71,6 +73,7 @@ test('构造、空查、删除、清除及仅遇到未标记者均不创建磁�
   const store = open(context, path)
   const { selection, record } = fixture(context)
   assert.equal(existsSync(path), false)
+  assert.deepEqual(store.list(selection, all), empty)
   assert.equal(store.get(selection, alice), null)
   assert.deepEqual(store.lookup(selection, [bob, null, alice]), [null, null, null])
   assert.equal(store.remove(selection, alice), false)
@@ -82,7 +85,98 @@ test('构造、空查、删除、清除及仅遇到未标记者均不创建磁�
   store.close()
   store.close()
   assert.throws(() => store.save(selection, alice, note), /已关闭/)
+  assert.throws(() => store.list(selection, all), /已关闭/)
   assert.equal(existsSync(path), false)
+})
+
+test('目录按规范化后的备注或单个标签做字面匹配，收藏与文字取交集，同名同备注仍分人', (context) => {
+  const store = open(context)
+  const { selection, record } = fixture(context)
+  const list = (query, favoritesOnly = false) => store.list(selection, { ...all, query, favoritesOnly })
+  assert.deepEqual(list(''), empty)
+  const shared = '转线及时 Café'
+  store.save(selection, alice, { ...note, note: shared, tags: ['转线', '转线好', '100%'] })
+  store.save(selection, bob, { ...changed, note: shared, tags: ['走位_好', "O'Neil"] })
+  assert.equal(record(store), 2)
+  assert.equal(record(store, { gameId: '1234' }), 2)
+  const [first, last] = store.lookup(selection, [alice, bob])
+  assert.equal(list('转线').total, 2)
+  assert.deepEqual(list('  CAFE\u0301 '), list('转线'))
+  assert.deepEqual(list('   '), list(''))
+  assert.deepEqual(list('转线', true), { total: 1, items: [first] })
+  assert.deepEqual(list('%'), { total: 1, items: [first] })
+  assert.deepEqual(list('_'), { total: 1, items: [last] })
+  assert.deepEqual(list("o'neil"), list('_'))
+  assert.deepEqual(list('_', true), empty)
+  for (const query of ['好100', '同名测试玩家', '1234', "' OR 1=1", alice.puuid, selection.server])
+    assert.deepEqual(list(query), empty)
+  store.save(selection, bob, { ...note, note: shared, tags: first.tags })
+  assert.equal(list('').total, 2)
+  assert.deepEqual(list('').items.map((item) => item.encounters.length), [2, 2])
+})
+
+test('最近相遇与保留次数分别降序，无相遇排尾，次数相同先看相遇时间', (context) => {
+  const store = open(context)
+  const { selection, record, keys, member } = fixture(context)
+  const names = (sort) => store.list(selection, { ...all, sort }).items.map((item) => item.note)
+  store.save(selection, alice, { ...note, note: '甲' })
+  store.save(selection, bob, { ...note, note: '乙' })
+  const aliceKey = member(alice).playerKey
+  const bobKey = member(bob).playerKey
+  keys.delete(bobKey)
+  assert.equal(record(store, { gameId: '1', creation: 100 }), 1)
+  assert.equal(record(store, { gameId: '2', creation: 200 }), 1)
+  keys.delete(aliceKey)
+  keys.add(bobKey)
+  assert.equal(record(store, { gameId: '3', creation: 300 }), 1)
+  store.save(selection, { ...alice, puuid: 'unseen' }, { ...note, note: '丙' })
+  assert.deepEqual(names('recent'), ['乙', '甲', '丙'])
+  assert.deepEqual(names('encounters'), ['甲', '乙', '丙'])
+  assert.equal(record(store, { gameId: '4', creation: 150 }), 1)
+  assert.deepEqual(names('encounters'), ['乙', '甲', '丙'])
+})
+
+test('跨页并列顺序在只读重开后稳定，筛选后计数，越界页保留总数且不回绕', (context) => {
+  const path = temporary(context)
+  const store = open(context, path)
+  const { selection } = fixture(context)
+  const notes = Array.from({ length: 45 }, (_, index) => '标记' + index)
+  for (const [index, text] of notes.entries()) {
+    const player = { ...alice, puuid: 'synthetic-player-' + index }
+    store.save(selection, player, { ...note, note: text, favorite: index % 2 === 0 })
+  }
+  const pages = [0, 1, 2].map((page) => store.list(selection, { ...all, page }))
+  assert.deepEqual(pages.map(({ total, items }) => [total, items.length]), [[45, 20], [45, 20], [45, 5]])
+  assert.deepEqual(pages.flatMap(({ items }) => items.map((item) => item.note)).sort(), notes.sort())
+  const filtered = store.list(selection, { ...all, favoritesOnly: true, page: 1 })
+  assert.equal(filtered.total, 23)
+  assert.equal(filtered.items.length, 3)
+  assert.ok(filtered.items.every((item) => item.favorite))
+  for (const page of [3, Number.MAX_SAFE_INTEGER])
+    assert.deepEqual(store.list(selection, { ...all, page }), { total: 45, items: [] })
+  store.close()
+  const before = readFileSync(path)
+  const next = open(context, path)
+  for (const sort of ['recent', 'encounters']) {
+    for (const [page, expected] of pages.entries())
+      assert.deepEqual(next.list(selection, { ...all, page, sort }), expected)
+  }
+  assert.deepEqual(readFileSync(path), before)
+  next.save(selection, alice, note)
+  assert.equal(next.list(selection, all).total, 46)
+})
+
+test('已存在的空 SQLite 文件在目录读取时不初始化，手动保存后才能建表', (context) => {
+  const path = temporary(context)
+  inspect(path, (database) => database.exec('VACUUM'))
+  const before = readFileSync(path)
+  assert.ok(before.length > 0)
+  const store = open(context, path)
+  const { selection } = fixture(context)
+  assert.deepEqual(store.list(selection, all), empty)
+  assert.deepEqual(readFileSync(path), before)
+  assert.deepEqual(store.save(selection, alice, note), marked)
+  assert.deepEqual(store.list(selection, all), { total: 1, items: [marked] })
 })
 
 test('内存标记按输入顺序批查，标签规范化，重复结果独立，关闭后新实例为空', (context) => {
@@ -275,6 +369,7 @@ test('不持久化昵称、原始身份、短键或连接字段，索引在账�
   }
   assert.equal(record(store), 1)
   const answer = store.get(selection, alice)
+  assert.deepEqual(store.list(selection, all), { total: 1, items: [answer] })
   assert.deepEqual(Object.keys(answer).sort(), ['encounters', 'favorite', 'note', 'tags'])
   assert.deepEqual(Object.keys(answer.encounters[0]).sort(),
     ['championId', 'creation', 'gameId', 'selfChampionId', 'side'])
@@ -334,6 +429,7 @@ test('拒绝过新版本、混用旧库和错误用途的数据库，失败不�
     inspect(path, (database) => database.exec(sql))
     const before = readFileSync(path)
     const store = open(context, path)
+    assert.throws(() => store.list(selection, all), error)
     assert.throws(() => store.get(selection, alice), error)
     assert.throws(() => store.save(selection, alice, note), error)
     store.close()
@@ -354,6 +450,7 @@ test('损坏的相遇数据不回传原文，更新标记时读回失败要回�
   })
   const reopened = open(context, path)
   for (const operation of [
+    () => reopened.list(selection, { ...all, query: '没有命中' }),
     () => reopened.get(selection, alice),
     () => reopened.save(selection, alice, changed),
   ]) assert.throws(operation, { message: '玩家标记数据损坏' })

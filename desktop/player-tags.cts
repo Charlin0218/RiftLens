@@ -21,10 +21,19 @@ export type Encounter = {
   championId: number
 }
 export type PlayerTag = TagInput & { encounters: Encounter[] }
+export type TagListInput = {
+  query: string
+  favoritesOnly: boolean
+  sort: 'recent' | 'encounters'
+  page: number
+}
+export type TagPage = { total: number; items: PlayerTag[] }
 
 const version = 1
 const applicationId = 0x524c5447 // RLTG，避免误认相同 user_version 的其他库。
 const recentLimit = 20
+const pageSize = 20
+const noteLimit = 240
 const batchLimit = 100
 const placeholder = /^(?:[-_0]+|-1|null|undefined|unknown|anonymous|hidden|bot|none|current-summoner|redacted|placeholder|invalid|private)$/i
 
@@ -72,7 +81,7 @@ function identified(player: Player | null, scope: TagScope): player is Player {
   })
 }
 
-function cleanText(value: unknown, limit: number, puuid: string) {
+function cleanText(value: unknown, limit: number, puuid: string | undefined) {
   check(typeof value === 'string' && value.length <= limit * 2, '备注或标签过长或格式无效')
   const text = value.replace(/\r\n/g, '\n').trim().normalize('NFC')
   check(Array.from(text).length <= limit && !/[\u0000-\u0009\u000b-\u001f\u007f-\u009f\p{Cs}]/u.test(text),
@@ -81,13 +90,13 @@ function cleanText(value: unknown, limit: number, puuid: string) {
   const connection = /[a-z][\w+.-]*:\/\/|(?:localhost|127\.0\.0\.1):\d+|\/lol-[\w-]+\/|[a-z]:\\|\\lockfile\b/i
   const credential = /(?:puuid|playerKey|session(?:Id)?|connection|authorization|token|password|accountId|summonerId)["']?\s*[:=]|\b(?:bearer|basic)\s+\S+/i
   const opaqueId = /[\w-]{64,}|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}/i
-  check(!text.toLowerCase().includes(puuid.toLowerCase()) &&
+  check((puuid === undefined || !text.toLowerCase().includes(puuid.toLowerCase())) &&
     !connection.test(text) && !credential.test(text) && !opaqueId.test(text),
     '请勿在标记中填写身份或连接信息')
   return text
 }
 
-function cleanInput(value: TagInput, puuid: string): TagInput {
+function cleanInput(value: TagInput, puuid: string | undefined): TagInput {
   check(value && typeof value.favorite === 'boolean' && Array.isArray(value.tags) &&
     value.tags.length <= 6, '玩家标记格式无效')
   const tags = Array.from(value.tags, (raw) => {
@@ -95,7 +104,7 @@ function cleanInput(value: TagInput, puuid: string): TagInput {
     check(text && !text.includes('\n'), '标签须为非空单行文字')
     return text
   })
-  return { note: cleanText(value.note, 240, puuid), tags: [...new Set(tags)], favorite: value.favorite }
+  return { note: cleanText(value.note, noteLimit, puuid), tags: [...new Set(tags)], favorite: value.favorite }
 }
 
 function positive(value: unknown, maximum = Number.MAX_SAFE_INTEGER): value is number {
@@ -129,7 +138,7 @@ function readList(value: unknown, limit: number): unknown[] {
   return parsed
 }
 
-function unpack(row: Fields, puuid: string): PlayerTag {
+function unpack(row: Fields, puuid: string | undefined): PlayerTag {
   check(typeof row.note === 'string' && (row.favorite === 0 || row.favorite === 1), '玩家标记损坏')
   const tags = readList(row.tags, 6)
   check(tags.every((tag) => typeof tag === 'string'), '标签数据损坏')
@@ -152,19 +161,24 @@ function transaction<Result>(database: DatabaseSync, operation: () => Result): R
   }
 }
 
+function hasTagSchema(database: DatabaseSync) {
+  const schema = database.prepare('PRAGMA user_version').get()?.user_version
+  const app = database.prepare('PRAGMA application_id').get()?.application_id
+  check(typeof schema === 'number' && schema >= 0, '玩家标记库版本无效')
+  check(schema <= version, '玩家标记库版本过新')
+  if (schema === version) {
+    check(app === applicationId, '不是玩家标记库')
+    return true
+  }
+  check(schema === 0 && app === 0 && !database.prepare('SELECT 1 FROM sqlite_schema LIMIT 1').get(),
+    '拒绝在已有数据库中创建玩家标记')
+  return false
+}
+
 function initialize(database: DatabaseSync) {
   database.exec('PRAGMA trusted_schema = OFF; PRAGMA secure_delete = ON')
   transaction(database, () => {
-    const schema = database.prepare('PRAGMA user_version').get()?.user_version
-    const app = database.prepare('PRAGMA application_id').get()?.application_id
-    check(typeof schema === 'number' && schema >= 0, '玩家标记库版本无效')
-    check(schema <= version, '玩家标记库版本过新')
-    if (schema === version) {
-      check(app === applicationId, '不是玩家标记库')
-      return
-    }
-    check(schema === 0 && app === 0 && !database.prepare('SELECT 1 FROM sqlite_schema LIMIT 1').get(),
-      '拒绝在已有数据库中创建玩家标记')
+    if (hasTagSchema(database)) return
     database.exec(`
       CREATE TABLE player_tags (
         owner_id TEXT NOT NULL,
@@ -207,6 +221,35 @@ function selectTags(database: DatabaseSync, scope: TagScope, targets: Target[]) 
     found.set(hash, unpack(row, puuid))
   }
   return found
+}
+
+function selectPage(database: DatabaseSync, scope: TagScope, input: TagListInput): TagPage {
+  if (!hasTagSchema(database)) return { total: 0, items: [] }
+  const rows = database.prepare(`
+    SELECT target_hash, note, tags, favorite, encounters FROM player_tags
+    WHERE owner_id = ? AND server = ? ORDER BY target_hash
+  `).iterate(scope.id, scope.server)
+  const matches: PlayerTag[] = []
+  for (const row of rows) {
+    check(typeof row.target_hash === 'string' && /^[a-f0-9]{64}$/.test(row.target_hash), '玩家索引无效')
+    // 库内没有原始身份。先校验整条标记，再仅对可见文本做字面匹配。
+    const tag = unpack(row, undefined)
+    if (input.favoritesOnly && !tag.favorite) continue
+    if (input.query && ![tag.note, ...tag.tags].some((text) => text.toLowerCase().includes(input.query))) continue
+    matches.push(tag)
+  }
+  const total = matches.length
+  if (input.page >= Math.ceil(total / pageSize)) return { total, items: [] }
+  if (input.page > Math.floor(Number.MAX_SAFE_INTEGER / pageSize))
+    return { total, items: [] }
+  // 只统计已保留的相遇。次数相同看最近相遇，无相遇排最后，完全并列保留 SQL 的摘要升序。
+  matches.sort((left, right) => {
+    const difference = right.encounters.length - left.encounters.length
+    if (input.sort === 'encounters' && difference) return difference
+    return (right.encounters[0]?.creation ?? 0) - (left.encounters[0]?.creation ?? 0)
+  })
+  const offset = input.page * pageSize
+  return { total, items: matches.slice(offset, offset + pageSize) }
 }
 
 type Meeting = Target & { game: Omit<Encounter, 'championId'> & { championId: number | null } }
@@ -265,17 +308,20 @@ export class PlayerTags {
       '请使用独立的玩家标记库路径')
   }
 
+  private hasFile() {
+    if (this.path === ':memory:') return false
+    const info = lstatSync(this.path, { throwIfNoEntry: false })
+    check(!info || (info.isFile() && info.nlink === 1), '请使用独立文件保存玩家标记')
+    return !!info?.size
+  }
+
   // 首次手动保存前，查询和遇见陌生玩家都不创建文件。
   private open(create: true): DatabaseSync
   private open(create: false): DatabaseSync | undefined
   private open(create: boolean) {
     check(!this.closed, '玩家标记库已关闭')
     if (this.database) return this.database
-    if (this.path !== ':memory:') {
-      const info = lstatSync(this.path, { throwIfNoEntry: false })
-      check(!info || (info.isFile() && info.nlink === 1), '请使用独立文件保存玩家标记')
-      if (!create && !info?.size) return undefined
-    } else if (!create) return undefined
+    if (!this.hasFile() && !create) return undefined
     const sqlite: typeof import('node:sqlite') = require('node:sqlite')
     const database = new sqlite.DatabaseSync(this.path)
     try {
@@ -285,6 +331,24 @@ export class PlayerTags {
     } catch (reason) {
       database.close()
       throw reason
+    }
+  }
+
+  list(scope: TagScope, input: TagListInput): TagPage {
+    check(!this.closed, '玩家标记库已关闭')
+    const owner = scopeOf(scope)
+    const query = cleanText(input.query, noteLimit, undefined).toLowerCase()
+    const filter = { ...input, query }
+    if (this.database) return selectPage(this.database, owner, filter)
+    if (!this.hasFile()) return { total: 0, items: [] }
+    // 首次目录读取不走建表流程，也不把只读连接留给后续手动保存。
+    const sqlite: typeof import('node:sqlite') = require('node:sqlite')
+    const database = new sqlite.DatabaseSync(this.path, { readOnly: true })
+    try {
+      database.exec('PRAGMA trusted_schema = OFF')
+      return selectPage(database, owner, filter)
+    } finally {
+      database.close()
     }
   }
 

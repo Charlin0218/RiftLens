@@ -2,13 +2,33 @@ import { z } from 'zod'
 
 import type { Board, LobbySelection } from './lobby.cjs'
 import type { PlayerDirectory } from './players.cjs'
-import { PlayerTags, type PlayerTag } from './player-tags.cjs'
+import { PlayerTags, type PlayerTag, type TagPage } from './player-tags.cjs'
 
 const draftSchema = z.strictObject({
   note: z.string().max(480),
   tags: z.array(z.string().max(32)).max(6),
   favorite: z.boolean(),
 })
+
+const listSchema = z.strictObject({
+  query: z.string().max(480),
+  favoritesOnly: z.boolean(),
+  sort: z.enum(['recent', 'encounters']),
+  page: z.int().nonnegative(),
+})
+
+function listInput(input: unknown) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return null
+  const prototype = Object.getPrototypeOf(input)
+  if (prototype !== Object.prototype && prototype !== null) return null
+  const fields = Object.keys(listSchema.shape)
+  if (Reflect.ownKeys(input).length !== fields.length) return null
+  for (const field of fields) {
+    const descriptor = Object.getOwnPropertyDescriptor(input, field)
+    if (!descriptor?.enumerable || !('value' in descriptor)) return null
+  }
+  return listSchema.safeParse(input).data
+}
 
 type Current = (gameId?: string) => LobbySelection | undefined
 type Boards = () => Iterable<Board>
@@ -26,7 +46,7 @@ export class TagSession {
     private readonly boards: Boards = () => [],
     private readonly onError: (reason: unknown) => void = (reason) =>
       console.warn(
-        '相遇记录未保存',
+        '本地玩家标记操作失败',
         reason instanceof Error ? reason.name : '未知错误',
       ),
   ) {
@@ -41,6 +61,25 @@ export class TagSession {
 
   private player(key: unknown, allowed: Set<string>) {
     return this.directory.resolve(key, allowed)
+  }
+
+  list(input: unknown): TagPage | null {
+    try {
+      const filter = listInput(input)
+      if (!filter) return null
+      const selection = this.current()
+      if (!selection) return null
+      const { id, server, connection } = selection
+      const page = this.store.list({ id, server }, filter)
+      const active = this.current()
+      return active && active.id === id && active.server === server &&
+        active.connection === connection ? page : null
+    } catch (reason) {
+      this.onError(reason instanceof TypeError
+        ? new TypeError('玩家标记目录校验失败')
+        : new Error('玩家标记目录读取失败'))
+      return null
+    }
   }
 
   get(key: unknown): PlayerTag | null {
