@@ -109,6 +109,12 @@ function exposeReview() {
         ipcRenderer.removeListener('lobby:action-notice', listener)
       }
     },
+    manageReply: (input: unknown) => ipcRenderer.invoke('reply:manage', input),
+    onReplyNotice: (receive: (notice: unknown) => void) => {
+      const listener = (_event: Electron.IpcRendererEvent, notice: unknown) => receive(notice)
+      ipcRenderer.on('reply:notice', listener)
+      return () => ipcRenderer.removeListener('reply:notice', listener)
+    },
     watchFlow: (options: [boolean, boolean, boolean] | null) =>
       ipcRenderer.invoke('lobby:watch-flow', options),
     onFlow: (receive: (update: unknown) => void) => {

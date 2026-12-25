@@ -10,6 +10,7 @@ import {
   preferencesSummary,
 } from './preferenceBackup.ts'
 import type { SourceBridge } from './sources.ts'
+import type { ReplyNotice } from '../desktop/reply-session.cts'
 import type { useAutomation } from './useAutomation.ts'
 import './settings-page.css'
 
@@ -86,6 +87,49 @@ function TraySettings({ bridge }: { bridge?: SourceBridge }) {
       {tray?.error && (
         <small role="alert">未能应用托盘设置，请检查本机存储或系统托盘。</small>
       )}
+    </section>
+  )
+}
+
+function ReplySettings({ bridge }: { bridge?: SourceBridge }) {
+  const [text, setText] = useState('我现在离开，稍后回复')
+  const [notice, setNotice] = useState<ReplyNotice>()
+  const [busy, setBusy] = useState(false)
+  useEffect(() => bridge?.onReplyNotice(setNotice), [bridge])
+  const active = notice?.active === true
+  async function change(input: { text: string } | null) {
+    if (!bridge || busy) return
+    setBusy(true)
+    try {
+      setNotice(await bridge.manageReply(input))
+    } catch (error) {
+      console.warn('离开回复操作失败', error instanceof Error ? error.name : '未知错误')
+      setNotice({ state: 'unavailable', active: false, count: 0, expiresAt: null })
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <section>
+      <h2>好友离开回复</h2>
+      <p>仅当前连接有效，需每次确认。不会读取或显示聊天正文。</p>
+      <input
+        aria-label="离开自动回复内容"
+        value={text}
+        maxLength={120}
+        disabled={!bridge || active || busy}
+        onChange={(event) => setText(event.target.value)}
+      />
+      <button
+        className={active ? 'danger' : 'primary'}
+        disabled={!bridge || busy || (!active && !text.trim())}
+        onClick={() => void change(active ? null : { text })}
+      >
+        {active ? '停止离开回复' : '启用离开回复'}
+      </button>
+      <small role="status">
+        {active ? '已启用 · 已回复 ' + (notice?.count ?? 0) + ' 位好友' : notice?.state === 'submitted' ? '已提交一条回复' : notice?.state === 'unverified' ? '回复结果未核实，请查看客户端' : '默认关闭'}
+      </small>
     </section>
   )
 }
@@ -248,6 +292,7 @@ export function SettingsPage({ account, bridge, automation, open }: Props) {
     <div className="wide settings-page">
       <h1>设置</h1>
       <TraySettings bridge={bridge} />
+      <ReplySettings bridge={bridge} />
       <Backups automation={automation} />
       <section>
         <h2>本地数据</h2>

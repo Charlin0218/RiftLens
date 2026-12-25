@@ -25,6 +25,7 @@ import { parseSaved } from './review.ts'
 import type { checkGame } from '../desktop/live.cts'
 import type { LiveTick } from '../desktop/live-feed.cts'
 import type { ImportResult } from './import.worker.ts'
+import type { ReplyNotice } from '../desktop/reply-session.cts'
 
 type Check = Awaited<ReturnType<typeof checkGame>>
 type LobbyResult = Awaited<ReturnType<typeof readLobby>>
@@ -57,6 +58,8 @@ export type ToolBridge = {
   ) => ReturnType<ToolSession['act']>
 }
 export type SourceBridge = ToolBridge & {
+  manageReply: (input: { text: string } | null) => Promise<ReplyNotice>
+  onReplyNotice: (receive: (notice: ReplyNotice) => void) => () => void
   manageTray: (command: 'status' | boolean) => Promise<TrayState>
   managePanel: (action: PanelCommand) => Promise<PanelStatus>
   manageTimer: (action: PanelCommand) => Promise<PanelStatus>
