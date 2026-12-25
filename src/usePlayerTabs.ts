@@ -48,6 +48,15 @@ export function usePlayerTabs(scope: string, isDemo: boolean) {
     current.tabs.find((item) => item.key === current.active) ?? current.tabs[0]
   function open(target: PlayerTab) {
     if (latest.current.scope !== scope) return
+    // Send the claim before React unmounts the roster and releases its keys.
+    if (!isDemo && target.key !== 'self') {
+      void window.riftlens?.retainPlayer(target.key).catch((error) =>
+        console.warn(
+          '玩家页接管失败',
+          error instanceof Error ? error.name : '未知错误',
+        ),
+      )
+    }
     const tabs = latest.current.tabs.slice()
     if (!tabs.some((item) => item.key === target.key)) {
       if (tabs.length >= 10) release(tabs.splice(1, 1)[0].key)

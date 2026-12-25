@@ -171,6 +171,14 @@ export class PlayerWorkspace {
     this.targets.set(key, target)
     if (this.targets.size > 16) this.forget(this.targets.keys().next().value!)
   }
+  retainTarget(key: unknown) {
+    if (typeof key !== 'string' || key === 'self' || this.stop.signal.aborted)
+      return false
+    const target = this.resolve(key)
+    if (!target) return false
+    this.keep(key, target)
+    return true
+  }
   private resolve(key: unknown) {
     if (key === 'self') return this.targets.get(key) ?? null
     return this.directory.resolve(key, this.allowed())

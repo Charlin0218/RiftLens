@@ -632,6 +632,7 @@ function registerSources(
         })
       : { state: 'invalid' },
   )
+  handle('players:retain', (key) => !!linkedId && players.retainTarget(key))
   handle('players:close', (key) => {
     if (typeof key === 'string' && players.publicKeys().has(key)) {
       players.forget(key)

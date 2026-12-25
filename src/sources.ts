@@ -70,6 +70,7 @@ export type SourceBridge = ToolBridge & {
     id: string,
     timeline: boolean,
   ) => PlayerReply<'detail'>
+  retainPlayer: (key: string) => Promise<boolean>
   closePlayer: (key: string) => Promise<void>
   timeline: (gameId: string) => Promise<TimelineReply>
   playerHistory: (key: string) => ReturnType<PlayerDirectory['history']>
