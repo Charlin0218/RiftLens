@@ -5,7 +5,9 @@ import { withLobby, type LobbySelection, type Read } from './lobby.cjs'
 import type { LobbySession } from './lobby-provider.cjs'
 import { lostAccess, type PlayerDirectory } from './players.cjs'
 import { RewardSession } from './reward-tools.cjs'
-import { runToolAction, type ConfirmTool } from './tool-actions.cjs'
+import { sendRoomMessage } from './room-message.cjs'
+import { validReplyText } from './away-reply.cjs'
+import { runToolAction, type ToolAction } from './tool-actions.cjs'
 import {
   loadBackgrounds,
   loadInventory,
@@ -14,6 +16,7 @@ import {
 } from './toolkit.cjs'
 
 type Current = (game?: string) => LobbySelection | undefined
+export type SessionAction = ToolAction | 'room'
 type Context = {
   signal: AbortSignal
   read: Read
@@ -34,6 +37,7 @@ export class ToolSession {
   private readonly closeSignal = new AbortController()
   private pending = 0
   private isWriting = false
+  private nextMessageAt = 0
   private batch = new AbortController()
   private revision = 0
   private friendUntil = 0
@@ -43,7 +47,10 @@ export class ToolSession {
   constructor(
     private readonly directory: PlayerDirectory,
     private readonly current: Current,
-    private readonly confirm: ConfirmTool,
+    private readonly confirm: (
+      action: SessionAction,
+      label: string,
+    ) => Promise<boolean>,
     private readonly onChange: () => void,
   ) {}
   close() {
@@ -218,7 +225,41 @@ export class ToolSession {
       if (this.batch === batch) this.pendingFriends.delete(key)
     }
   }
+  private async sendMessage(account: unknown, text: unknown) {
+    if (!validReplyText(text)) return invalid
+    if (this.isWriting) return { state: 'busy' } as const
+    if (Date.now() < this.nextMessageAt) return { state: 'cooldown' } as const
+    this.isWriting = true
+    try {
+      return await this.query(
+        account,
+        async ({ read, selection, session, isActive, markSubmitted }) => ({
+          state: await sendRoomMessage(
+            read,
+            selection,
+            text,
+            isActive,
+            (label) => this.confirm('room', label),
+            session.write
+              ? (command) => {
+                  markSubmitted()
+                  this.nextMessageAt = Date.now() + 10_000
+                  return session.write!(command)
+                }
+              : undefined,
+          ),
+        }),
+        undefined,
+        undefined,
+        true,
+      )
+    } finally {
+      this.isWriting = false
+    }
+  }
+
   async act(account: unknown, action: unknown, target: unknown) {
+    if (action === 'room') return this.sendMessage(account, target)
     if (
       action !== 'prepare' &&
       action !== 'download' &&

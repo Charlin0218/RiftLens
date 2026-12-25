@@ -1,6 +1,7 @@
 import { z } from 'zod'
 
 import { validReplyText } from './away-reply.cjs'
+import { validRoom } from './room-message.cjs'
 import type { ConfigCommand } from './champion-config.cjs'
 import type { QueueCommand } from './queue-flow.cjs'
 
@@ -16,6 +17,7 @@ export type ToolCommand =
   | { kind: 'watchReplay' | 'downloadReplay'; gameId: string }
   | { kind: 'setBackground'; skinId: number }
   | { kind: 'reply'; conversationId: string; body: string }
+  | { kind: 'roomMessage'; conversationId: string; body: string }
 
 export type ClientCommand = ConfigCommand | ToolCommand | QueueCommand
 const id = z.int().positive()
@@ -36,6 +38,11 @@ const commandSchema = z.discriminatedUnion('kind', [
     gameId: z.string().regex(/^[1-9]\d{0,19}$/),
   }),
   z.strictObject({ kind: z.literal('setBackground'), skinId: id }),
+  z.strictObject({
+    kind: z.literal('roomMessage'),
+    conversationId: z.string().refine(validRoom),
+    body: z.string().refine(validReplyText),
+  }),
   z.strictObject({
     kind: z.literal('reply'),
     conversationId: z.string().regex(/^[\w-]{1,128}$/),
@@ -98,6 +105,7 @@ export function clientRequest(input: ClientCommand) {
         url: '/lol-summoner/v1/current-summoner/summoner-profile',
         data: { key: 'backgroundSkinId', value: command.skinId },
       }
+    case 'roomMessage':
     case 'reply':
       return {
         method: 'post',

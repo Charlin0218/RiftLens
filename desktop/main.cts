@@ -95,6 +95,7 @@ function registerSources(
       currentSelection,
       async (action, label) => {
         const title = {
+          room: '发送房间消息',
           background: '更换生涯背景',
           prepare: '创建录像索引',
           watch: '播放录像',
@@ -104,11 +105,16 @@ function registerSources(
         const decision = await dialog.showMessageBox(window, {
           type: 'question',
           title: 'RiftLens · ' + title,
-          message: title + ' · ' + label,
+          message:
+            action === 'room'
+              ? '向当前聊天房间发送一条消息？'
+              : title + ' · ' + label,
           detail:
-            action === 'background'
-              ? '将修改当前大厅账号的公开生涯背景。'
-              : '将由当前游戏客户端处理这局录像。',
+            action === 'room'
+              ? label
+              : action === 'background'
+                ? '将修改当前大厅账号的公开生涯背景。'
+                : '将由当前游戏客户端处理这局录像。',
           buttons: ['取消', '确认' + title],
           defaultId: 0,
           cancelId: 0,
@@ -128,7 +134,9 @@ function registerSources(
         type: 'question',
         title: 'RiftLens · 离开自动回复',
         message: '本人离开时自动回复好友私聊？',
-        detail: '仅当前连接，最长 30 分钟。每位好友一次，最多 5 人，间隔至少 30 秒。忙时及间隔内的消息跳过。\n将发送以下内容\n' + text,
+        detail:
+          '仅当前连接，最长 30 分钟。每位好友一次，最多 5 人，间隔至少 30 秒。忙时及间隔内的消息跳过。\n将发送以下内容\n' +
+          text,
         buttons: ['取消', '确认启用'],
         defaultId: 0,
         cancelId: 0,
@@ -715,7 +723,10 @@ function registerSources(
   }
   handle('tags:get', (key) => tagRequest(() => tags.get(key)))
   handle('tags:list', (input) =>
-    linkedId && Array.isArray(input) && input.length === 2 && input[0] === linkedId
+    linkedId &&
+    Array.isArray(input) &&
+    input.length === 2 &&
+    input[0] === linkedId
       ? tagRequest(() => tags.list(input[1]))
       : null,
   )
