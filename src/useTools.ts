@@ -45,7 +45,15 @@ export function useToolRead<T extends { state: string }>(
     value?.target === target && value?.revision === revision
       ? value.result
       : undefined
-  return { result, reload: () => refresh((before) => before + 1) }
+  const loadedRevision =
+    value?.target === target && value?.revision === revision
+      ? value.revision
+      : undefined
+  return {
+    result,
+    loadedRevision,
+    reload: () => refresh((before) => before + 1),
+  }
 }
 
 export function useToolAction(
@@ -54,6 +62,7 @@ export function useToolAction(
 ) {
   const [pending, setPending] = useState(false)
   const [notice, setNotice] = useState('')
+  const [actionState, setActionState] = useState<string>()
   const current = useRef(0)
   useEffect(
     () => () => {
@@ -70,6 +79,7 @@ export function useToolAction(
       const response = await bridge.toolAction(account, action, target)
       if (ticket !== current.current) return
       setNotice(toolText(response.state))
+      setActionState(response.state)
       if (
         [
           'submitted',
@@ -94,5 +104,9 @@ export function useToolAction(
       if (ticket === current.current) setPending(false)
     }
   }
-  return { pending, notice, submit }
+  function clearNotice() {
+    setNotice('')
+    setActionState(undefined)
+  }
+  return { pending, notice, actionState, clearNotice, submit }
 }

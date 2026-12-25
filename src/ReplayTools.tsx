@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 import { ChampionArt } from './ChampionArt.tsx'
 import { Portrait } from './MatchIcons.tsx'
@@ -17,14 +17,32 @@ const statusText = {
 }
 function ReplayStatus({ match, access }: { match: Match; access: ToolAccess }) {
   const gameId = String(match.gameId)
-  const { result, reload } = useToolRead(
+  const { result, loadedRevision, reload } = useToolRead(
     () => access.bridge.replay(access.account, gameId),
     gameId,
     (data) =>
       data.state === 'ready' &&
       ['checking', 'found', 'downloading'].includes(data.status),
   )
-  const { notice, pending, submit } = useToolAction(access, reload)
+  const [expectedRevision, setExpectedRevision] = useState<number>()
+  const refresh = () => {
+    setExpectedRevision((loadedRevision ?? 0) + 1)
+    reload()
+  }
+  const { notice, actionState, clearNotice, pending, submit } = useToolAction(
+    access,
+    refresh,
+  )
+  useEffect(() => {
+    if (
+      actionState === 'replayPlaying' &&
+      expectedRevision !== undefined &&
+      loadedRevision === expectedRevision
+    ) {
+      clearNotice()
+      setExpectedRevision(undefined)
+    }
+  }, [actionState, clearNotice, expectedRevision, loadedRevision])
   const replay = result?.state === 'ready' ? result : null
   return (
     <div className="replay-info">
@@ -46,7 +64,7 @@ function ReplayStatus({ match, access }: { match: Match; access: ToolAccess }) {
         <small>#{gameId}</small>
         <button
           className="tool-push"
-          onClick={reload}
+          onClick={refresh}
           disabled={!result || pending}
         >
           刷新状态
