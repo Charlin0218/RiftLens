@@ -44,7 +44,11 @@ export default defineConfig({
   plugins: [championArt()],
   build: {
     rollupOptions: {
-      input: { main: 'index.html', ongoing: 'ongoing.html' },
+      input: {
+        main: 'index.html',
+        ongoing: 'ongoing.html',
+        respawn: 'respawn.html',
+      },
       output: {
         manualChunks(id) {
           if (id.includes('/node_modules/zod/')) return 'validation'
