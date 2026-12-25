@@ -36,6 +36,7 @@ export class ReplySession {
   private sequence = 0
   private readonly seen = new Set<string>()
   private readonly recent = new Map<string, number>()
+  private processing: Promise<ReplyNotice> = Promise.resolve(notice('disabled', false, 0, null))
 
   constructor(private readonly now: () => number = Date.now) {}
 
@@ -88,7 +89,13 @@ export class ReplySession {
     this.recent.clear()
   }
 
-  async receive(raw: unknown, read: Read, send: Send): Promise<ReplyNotice> {
+  receive(raw: unknown, read: Read, send: Send): Promise<ReplyNotice> {
+    const next = this.processing.then(() => this.receiveOne(raw, read, send))
+    this.processing = next.catch(() => this.status())
+    return next
+  }
+
+  private async receiveOne(raw: unknown, read: Read, send: Send): Promise<ReplyNotice> {
     const entry = this.entry
     if (!entry || entry.controller.signal.aborted) return notice('disabled', false, 0, null)
     const now = this.now()
