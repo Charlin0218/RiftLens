@@ -31,7 +31,24 @@ type Props = {
   apply: (filter: HistoryFilter) => void
 }
 
-function choices(field: HistoryRule['field'], matches: Match[], value: number | string) {
+function presetLabel(item: Preset, index: number, presets: Preset[]) {
+  const visible = (name: string) =>
+    name.replace(/\s{2,}/gu, (spaces) => '·'.repeat(spaces.length))
+  const label = visible(item.name)
+  if (!presets.some((other) => other !== item && visible(other.name) === label))
+    return label
+  const [first] = item.filter.rules
+  const summary = first
+    ? fields[first.field] + operations[first.op] + first.value
+    : '不限'
+  return index + 1 + ' · ' + label + '（' + summary + '）'
+}
+
+function choices(
+  field: HistoryRule['field'],
+  matches: Match[],
+  value: number | string,
+) {
   if (field === 'position') return Object.entries(positions)
   if (field === 'win')
     return [
@@ -49,21 +66,37 @@ function choices(field: HistoryRule['field'], matches: Match[], value: number | 
     ids.add(Number(value))
     return Array.from(ids, (id) => [
       String(id),
-      isHero ? (heroes[id] ?? '英雄 #' + id) : mode({ queueId: id }) + ' · ' + id,
+      isHero
+        ? (heroes[id] ?? '英雄 #' + id)
+        : mode({ queueId: id }) + ' · ' + id,
     ])
   }
 }
 
 function localPresets() {
   try {
-    return { presets: parsePresets(localStorage.getItem(filtersKey)), error: '' }
+    return {
+      presets: parsePresets(localStorage.getItem(filtersKey)),
+      error: '',
+    }
   } catch (error) {
-    console.warn('读取战绩筛选预设失败', error instanceof Error ? error.name : '未知错误')
-    return { presets: [], error: '预设无法读取，原数据已保留。本次仍可临时筛选。' }
+    console.warn(
+      '读取战绩筛选预设失败',
+      error instanceof Error ? error.name : '未知错误',
+    )
+    return {
+      presets: [],
+      error: '预设无法读取，原数据已保留。本次仍可临时筛选。',
+    }
   }
 }
 
-function FilterDialog({ matches, filter, apply, close }: Props & { close: () => void }) {
+function FilterDialog({
+  matches,
+  filter,
+  apply,
+  close,
+}: Props & { close: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [draft, setDraft] = useState(filter)
   const [{ presets, error }, update] = useState(localPresets)
@@ -72,16 +105,24 @@ function FilterDialog({ matches, filter, apply, close }: Props & { close: () => 
   const [deleting, setDeleting] = useState(false)
   const [selectedName, selectPreset] = useState('')
   const current = presets.find((item) => item.name === selectedName)
-  const duplicate = presets.some((item) => presetName(item.name) === presetName(name))
+  const duplicate = presets.some(
+    (item) => presetName(item.name) === presetName(name),
+  )
   const valid = parseFilter(draft)
-  const count = valid ? matches.filter((match) => matchesFilter(match, valid)).length : 0
+  const count = valid
+    ? matches.filter((match) => matchesFilter(match, valid)).length
+    : 0
   useLayoutEffect(() => {
     const element = dialog.current!
     element.showModal()
     return () => element.close()
   }, [])
   function ruleFor(field: HistoryRule['field']) {
-    return initialRule(field, matches[0]?.championId ?? 103, matches[0]?.queueId ?? 420)
+    return initialRule(
+      field,
+      matches[0]?.championId ?? 103,
+      matches[0]?.queueId ?? 420,
+    )
   }
   function edit(index: number, change: Partial<HistoryRule>) {
     setDraft({
@@ -99,9 +140,14 @@ function FilterDialog({ matches, filter, apply, close }: Props & { close: () => 
       selectPreset('')
       setName('')
     } catch (reason) {
-      console.warn('保存筛选预设失败', reason instanceof Error ? reason.name : '未知错误')
+      console.warn(
+        '保存筛选预设失败',
+        reason instanceof Error ? reason.name : '未知错误',
+      )
       setMessage(
-        reason instanceof RangeError ? reason.message : '无法写入本机，请检查存储空间。',
+        reason instanceof RangeError
+          ? reason.message
+          : '无法写入本机，请检查存储空间。',
       )
     }
   }
@@ -127,7 +173,10 @@ function FilterDialog({ matches, filter, apply, close }: Props & { close: () => 
             aria-label="组合方式"
             value={draft.combine}
             onChange={(event) =>
-              setDraft({ ...draft, combine: event.target.value === 'all' ? 'all' : 'any' })
+              setDraft({
+                ...draft,
+                combine: event.target.value === 'all' ? 'all' : 'any',
+              })
             }
           >
             <option value="all">符合全部条件</option>
@@ -136,7 +185,10 @@ function FilterDialog({ matches, filter, apply, close }: Props & { close: () => 
           <button
             disabled={draft.rules.length >= 8}
             onClick={() =>
-              setDraft({ ...draft, rules: [...draft.rules, ruleFor('position')] })
+              setDraft({
+                ...draft,
+                rules: [...draft.rules, ruleFor('position')],
+              })
             }
           >
             ＋ 添加条件
@@ -146,7 +198,10 @@ function FilterDialog({ matches, filter, apply, close }: Props & { close: () => 
           <button
             className="empty-filter"
             onClick={() =>
-              setDraft({ ...draft, rules: [ruleFor('position'), ruleFor('participation')] })
+              setDraft({
+                ...draft,
+                rules: [ruleFor('position'), ruleFor('participation')],
+              })
             }
           >
             试试「中路」和「参团率至少 50%」
@@ -162,7 +217,10 @@ function FilterDialog({ matches, filter, apply, close }: Props & { close: () => 
                 aria-label={prefix + ' 指标'}
                 value={rule.field}
                 onChange={(event) =>
-                  edit(index, ruleFor(event.target.value as HistoryRule['field']))
+                  edit(
+                    index,
+                    ruleFor(event.target.value as HistoryRule['field']),
+                  )
                 }
               >
                 {Object.entries(fields).map(([field, label]) => (
@@ -210,12 +268,19 @@ function FilterDialog({ matches, filter, apply, close }: Props & { close: () => 
                   type="number"
                   min="0"
                   max={rule.field === 'participation' ? 100 : undefined}
-                  step={['kda', 'duration', 'participation'].includes(rule.field) ? 'any' : 1}
+                  step={
+                    ['kda', 'duration', 'participation'].includes(rule.field)
+                      ? 'any'
+                      : 1
+                  }
                   aria-label={prefix + ' 取值'}
                   value={rule.value}
                   onChange={(event) =>
                     edit(index, {
-                      value: event.target.value === '' ? '' : event.target.valueAsNumber,
+                      value:
+                        event.target.value === ''
+                          ? ''
+                          : event.target.valueAsNumber,
                     })
                   }
                 />
@@ -225,7 +290,9 @@ function FilterDialog({ matches, filter, apply, close }: Props & { close: () => 
                 onClick={() =>
                   setDraft({
                     ...draft,
-                    rules: draft.rules.filter((_, position) => position !== index),
+                    rules: draft.rules.filter(
+                      (_, position) => position !== index,
+                    ),
                   })
                 }
               >
@@ -241,7 +308,9 @@ function FilterDialog({ matches, filter, apply, close }: Props & { close: () => 
             aria-label="选择筛选预设"
             value={current?.name ?? ''}
             onChange={(event) => {
-              const selected = presets.find((item) => item.name === event.target.value)
+              const selected = presets.find(
+                (item) => item.name === event.target.value,
+              )
               if (selected) setDraft(selected.filter)
               selectPreset(selected?.name ?? '')
               setName(selected?.name ?? '')
@@ -250,9 +319,9 @@ function FilterDialog({ matches, filter, apply, close }: Props & { close: () => 
             }}
           >
             <option value="">选择已保存的条件</option>
-            {presets.map((item) => (
+            {presets.map((item, index) => (
               <option key={item.name} value={item.name}>
-                {item.name.replace(/\s{2,}/gu, (spaces) => '·'.repeat(spaces.length))}
+                {presetLabel(item, index, presets)}
               </option>
             ))}
           </select>
@@ -295,7 +364,10 @@ function FilterDialog({ matches, filter, apply, close }: Props & { close: () => 
             }
             onClick={() =>
               valid &&
-              store([...presets, { name: presetName(name), filter: valid }], '已保存到本机。')
+              store(
+                [...presets, { name: presetName(name), filter: valid }],
+                '已保存到本机。',
+              )
             }
           >
             保存为预设
@@ -312,7 +384,9 @@ function FilterDialog({ matches, filter, apply, close }: Props & { close: () => 
         </small>
       </div>
       <div className="filter-confirm">
-        <button onClick={() => setDraft({ combine: 'all', rules: [] })}>清空条件</button>
+        <button onClick={() => setDraft({ combine: 'all', rules: [] })}>
+          清空条件
+        </button>
         <span>{valid ? '匹配 ' + count + ' 局' : '请检查输入的数值'}</span>
         <button
           className="primary"

@@ -98,7 +98,7 @@ export async function verifyAdvancedFilters(page) {
   )
   await page.keyboard.press('Escape')
   await dialog.waitFor({ state: 'detached' })
-  const names = ['极限  对局', '极限 对局']
+  const names = ['极限  对局', '极限 对局', '极限··对局']
   const key = 'riftlens.match-filters.v1'
   await page.evaluate(
     ({ key, names }) =>
@@ -120,6 +120,10 @@ export async function verifyAdvancedFilters(page) {
   )
   await open()
   const presets = dialog.getByLabel('选择筛选预设')
+  const labels = await presets.locator('option').allTextContents()
+  assert.equal(new Set(labels).size, 4)
+  assert.match(labels[1], /击杀至少99/)
+  assert.match(labels[3], /击杀至少1/)
   await presets.selectOption({ index: 1 })
   assert.equal(await rule(1, '取值').inputValue(), '99')
   await click('删除预设')
@@ -130,7 +134,7 @@ export async function verifyAdvancedFilters(page) {
       (key) => JSON.parse(localStorage.getItem(key)).map((row) => row.name),
       key,
     ),
-    [names[1]],
+    names.slice(1),
   )
   await dialog.getByLabel('筛选预设名称').fill(names[0])
   assert.ok(
