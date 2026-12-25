@@ -13,6 +13,11 @@ export interface LobbyProvider {
   readonly viaFolder: boolean
   createSession(signal: AbortSignal): LobbySession
   observeBackground?(signal: AbortSignal, invalidate: () => void): Promise<void>
+  observeMessages?(
+    signal: AbortSignal,
+    receive: (event: unknown) => void,
+    disconnected: () => void,
+  ): Promise<void>
   observePhases?(
     signal: AbortSignal,
     changed: (phase: string) => void,

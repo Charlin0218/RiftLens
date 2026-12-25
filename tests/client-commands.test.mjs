@@ -61,6 +61,11 @@ test('固定的配置、回放和背景操作沿用现有连接，禁止重试�
       'patch',
       '/lol-champ-select/v1/session/my-selection',
     ],
+    [
+      { kind: 'reply', conversationId: 'chat-7', body: '我现在离开，稍后回复' },
+      'post',
+      '/lol-chat/v1/conversations/chat-7/messages',
+    ],
   ]
   for (const [input, method, url] of operations) {
     assert.deepEqual(await session.write(input), { id: 37 })
@@ -77,7 +82,10 @@ test('固定的配置、回放和背景操作沿用现有连接，禁止重试�
   assert.equal(requests[4].data.id, 37)
   assert.equal(requests[5].data, 37)
   assert.deepEqual(requests[6].data, { spell1Id: 4, spell2Id: 14 })
-  assert.equal(requests.length, 7)
+  assert.deepEqual(requests[7].data, {
+    body: '我现在离开，稍后回复', type: 'chat', isHistorical: false,
+  })
+  assert.equal(requests.length, 8)
 })
 
 test('匹配、取消和重连只有固定接口，普通回包不是本请求取消的证据', async (context) => {
@@ -117,6 +125,8 @@ test('畸形输入、非专页和已撤销会话不会发出请求', async (cont
     { kind: 'createRunePage', name: 'other', primaryStyleId: 1 },
     { kind: 'selectRunePage', pageId: -1 },
     { kind: 'setSummonerSpells', spell1Id: 4, spell2Id: 4 },
+    { kind: 'reply', conversationId: 'chat/7', body: '稍后回复' },
+    { kind: 'reply', conversationId: 'chat-7', body: 'https://example.invalid' },
   ])
     await assert.rejects(session.write(input))
   controller.abort()

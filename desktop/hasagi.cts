@@ -282,5 +282,21 @@ export const createHasagiProvider: LobbyProviderFactory = (directory) => {
         invalidate,
       )
     },
+    observeMessages(signal, receive, disconnected) {
+      return observe(
+        discovery,
+        signal,
+        (client) => {
+          client.addLCUEventListener({
+            path: /^\/lol-chat\/v1\/conversations\/[\w-]{1,128}\/messages\/[\w-]{1,128}$/,
+            types: ['Create'],
+            callback(event) {
+              if (!signal.aborted) receive(event)
+            },
+          })
+        },
+        disconnected,
+      )
+    },
   }
 }

@@ -1,5 +1,6 @@
 import { z } from 'zod'
 
+import { validReplyText } from './away-reply.cjs'
 import type { ConfigCommand } from './champion-config.cjs'
 import type { QueueCommand } from './queue-flow.cjs'
 
@@ -14,6 +15,7 @@ export type ToolCommand =
     }
   | { kind: 'watchReplay' | 'downloadReplay'; gameId: string }
   | { kind: 'setBackground'; skinId: number }
+  | { kind: 'reply'; conversationId: string; body: string }
 
 export type ClientCommand = ConfigCommand | ToolCommand | QueueCommand
 const id = z.int().positive()
@@ -34,6 +36,11 @@ const commandSchema = z.discriminatedUnion('kind', [
     gameId: z.string().regex(/^[1-9]\d{0,19}$/),
   }),
   z.strictObject({ kind: z.literal('setBackground'), skinId: id }),
+  z.strictObject({
+    kind: z.literal('reply'),
+    conversationId: z.string().regex(/^[\w-]{1,128}$/),
+    body: z.string().refine(validReplyText, '回复内容不合法'),
+  }),
   z.strictObject({
     kind: z.literal('createRunePage'),
     name: z.literal('RiftLens'),
@@ -90,6 +97,12 @@ export function clientRequest(input: ClientCommand) {
         method: 'post',
         url: '/lol-summoner/v1/current-summoner/summoner-profile',
         data: { key: 'backgroundSkinId', value: command.skinId },
+      }
+    case 'reply':
+      return {
+        method: 'post',
+        url: '/lol-chat/v1/conversations/' + encodeURIComponent(command.conversationId) + '/messages',
+        data: { body: command.body, type: 'chat', isHistorical: false },
       }
     case 'createRunePage':
       return {
