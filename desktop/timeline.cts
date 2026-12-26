@@ -1,4 +1,4 @@
-import { historyFor, matchesAccount, profile, sameMatch, type Selection } from './history.cjs'
+import { historyFor, matchesAccount, matchesPlatform, profile, sameMatch, type Selection } from './history.cjs'
 import { sameProfile, type Read } from './lobby.cjs'
 import { LobbyError } from './lobby-provider.cjs'
 
@@ -258,22 +258,25 @@ function byTime(left: { timestamp: number }, right: { timestamp: number }) {
   return left.timestamp - right.timestamp
 }
 
-function compareFinal(frame:TimelineFrame | undefined, roster:Roster, duration:number):MatchTimeline['coverage']['finalFrame'] {
+function compareFinal(
+  frame: TimelineFrame | undefined, roster: Roster, duration: number,
+): MatchTimeline['coverage']['finalFrame'] {
   if (!frame || Math.floor(frame.timestamp / 1000) !== duration || !frame.players.length) return 'missing'
-  // Some snapshots only contain a subset of players. Never validate a partial
-  // frame as a complete result, or infer missing statistics from other slots.
-  if (frame.players.length !== roster.players.size) return 'partial'
-  let complete = true
+  // Missing slots lower coverage but cannot excuse a conflict in a known slot.
+  let isComplete = frame.players.length === roster.players.size
   for (const player of frame.players) {
     const stats = row(roster.participants.get(player.participantId)?.stats ?? {})
-    const checks = [[player.totalGold,count(stats.goldEarned)],[player.level,count(stats.champLevel)],
-      [player.cs,sum([count(stats.totalMinionsKilled),count(stats.neutralMinionsKilled)])]]
-    for(const [actual,expected] of checks) {
-      if (actual === null || expected === null) complete = false
+    const checks = [
+      [player.totalGold, count(stats.goldEarned)],
+      [player.level, count(stats.champLevel)],
+      [player.cs, sum([count(stats.totalMinionsKilled), count(stats.neutralMinionsKilled)])],
+    ]
+    for (const [actual, expected] of checks) {
+      if (actual === null || expected === null) isComplete = false
       else verify(actual === expected, '时间线末帧与本局结算不匹配')
     }
   }
-  return complete ? 'matched' : 'partial'
+  return isComplete ? 'matched' : 'partial'
 }
 
 export function parseTimeline(
@@ -283,11 +286,16 @@ export function parseTimeline(
   const timeline = row(rawTimeline)
   const gameId = gameNumber(expectedGameId)
   verify(gameNumber(detail.gameId) === gameId, '结算与所选对局不匹配')
+  verify(typeof detail.platformId === 'string', '无法核对结算大区')
+  const server = detail.platformId.toUpperCase()
+  verify(matchesPlatform(detail, server), '结算与所选大区不匹配')
   const duration = count(detail.gameDuration)
   verify(duration, '无法核对对局时长')
   const members = roster(detail, selfPuuid)
   let hasGameId = false
   function checkGame(source: Row) {
+    verify(matchesPlatform(source, server) && matchesPlatform(source.player, server),
+      '时间线与所选大区不匹配')
     if (Object.hasOwn(source, 'gameId')) {
       verify(gameNumber(source.gameId) === gameId, '时间线与所选对局不匹配')
       hasGameId = true
@@ -295,7 +303,6 @@ export function parseTimeline(
   }
   for (const source of [timeline, row(timeline.info ?? {}), row(timeline.metadata ?? {})]) {
     checkGame(source)
-    if (source.platformId != null) verify(source.platformId === detail.platformId, '时间线与所选大区不匹配')
     for (const field of ['participantIdentities', 'participants']) {
       if (!Object.hasOwn(source, field)) continue
       for (const [slot, value] of indexed(source[field])) {
@@ -360,6 +367,7 @@ export async function loadTimeline(read: Read, selection: Selection): Promise<Ma
     const game = await safeRead(read, '/lol-match-history/v1/games/' + gameId)
     const history = historyFor({ games: { games: [game] } }, before)
     verify(history.state === 'ready' && history.server === selection.server &&
+      matchesPlatform(game, selection.server) &&
       sameMatch(history.matches[0], selected) &&
       history.matches[0].durationSec === selected.durationSec, '结算与所选对局不匹配')
     const self = rows(row(game).participantIdentities)

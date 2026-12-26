@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import test from 'node:test'
 
 import { historyFor, profile } from '../desktop-build/history.cjs'
+import { TimelineStore } from '../desktop-build/timeline-store.cjs'
 import { loadTimeline, parseTimeline, TimelineAccountChanged } from '../desktop-build/timeline.cjs'
 import { game, history, profile as user } from './lobby.fixture.mjs'
 
@@ -31,10 +32,11 @@ function fixture() {
 
 test('原生 LCU 无局号按请求关联，保留真实帧、匿名成员、零值和逐项缺失', () => {
   const { frame, raw, parse } = fixture()
-  raw.frames.unshift({ timestamp: 1250999, participantFrames: { 5: frame.participantFrames[5] } })
+  raw.frames.unshift({ timestamp: 1250999, participantFrames: { 5: { totalGold: 8000 } } })
   const result = parse()
   assert.equal(result.identityEvidence, 'request')
   assert.equal(result.gameId, '10')
+  assert.equal(result.coverage.finalFrame, 'partial')
   assert.deepEqual(result.events, [])
   assert.deepEqual(result.players.map(player => player.isSelf), [false, true, false])
   assert.deepEqual(result.players[2], {
@@ -51,6 +53,101 @@ test('原生 LCU 无局号按请求关联，保留真实帧、匿名成员、零
   assert.deepEqual(result.frames[1].teams.find(team => team.teamId === 100), {
     teamId: 100, totalGold: null, currentGold: null, xp: null, cs: null,
   })
+})
+
+test('终局仅返回部分成员时，缺项保持未知，已有金币、等级和补刀仍须与结算一致', () => {
+  const { frame, detail, raw, parse } = fixture()
+  detail.participants[1].stats.champLevel = 13
+  raw.gameId = detail.gameId
+  frame.timestamp = 1250999
+  frame.participantFrames = {}
+  assert.equal(parse().coverage.finalFrame, 'missing')
+  frame.participantFrames[5] = { minionsKilled: 170 }
+  assert.equal(parse().frames[0].players[0].cs, null)
+  assert.equal(parse().coverage.finalFrame, 'partial')
+  const player = { totalGold: 8000, level: 13, minionsKilled: 170, jungleMinionsKilled: 10 }
+  frame.participantFrames[5] = player
+  assert.equal(parse().coverage.finalFrame, 'partial')
+  for (const conflict of [{ totalGold: 0 }, { level: 12 }, { jungleMinionsKilled: 9 }]) {
+    frame.participantFrames[5] = { ...player, ...conflict }
+    assert.throws(parse, /末帧/)
+  }
+})
+
+test('同局号也拒绝结算、时间线头部、参与者、帧及事件中的异区证据', () => {
+  for (const mutate of [
+    ({ detail }) => { delete detail.platformId },
+    ({ detail }) => { detail.currentPlatformId = 'HN1' },
+    ({ raw }) => { raw.currentPlatformId = 'HN1' },
+    ({ raw }) => { raw.metadata = { currentPlatformId: 'HN1' } },
+    ({ raw }) => { raw.info = { platformId: 'HN1' } },
+    ({ raw }) => { raw.participants = [{ participantId: 5, platformId: 'HN1' }] },
+    ({ raw }) => {
+      raw.participantIdentities = [{ participantId: 5, player: { ...user, currentPlatformId: 'HN1' } }]
+    },
+    ({ frame }) => { frame.platformId = 'HN1' },
+    ({ frame }) => { frame.participantFrames[5].currentPlatformId = 'HN1' },
+    ({ frame }) => { frame.events = [{ type: 'GAME_END', timestamp: 1, platformId: 'HN1' }] },
+  ]) {
+    const data = fixture()
+    data.raw.gameId = data.detail.gameId
+    mutate(data)
+    assert.throws(data.parse, /大区/, String(mutate))
+  }
+})
+
+test('完整末帧按参与者编号核对全部成员，区服标识不区分大小写', () => {
+  const { detail, raw, frame, parse } = fixture()
+  raw.platformId = 'hn10'
+  frame.timestamp = 1250000
+  for (const member of detail.participants) {
+    const slot = member.participantId
+    member.stats ??= { goldEarned: 500, totalMinionsKilled: 0, neutralMinionsKilled: 0 }
+    const stats = member.stats
+    stats.champLevel = 10
+    frame.participantFrames[slot] = {
+      totalGold: stats.goldEarned, level: stats.champLevel,
+      minionsKilled: stats.totalMinionsKilled, jungleMinionsKilled: stats.neutralMinionsKilled,
+    }
+  }
+  assert.equal(parse().coverage.finalFrame, 'matched')
+  delete frame.participantFrames[1].level
+  assert.equal(parse().coverage.finalFrame, 'partial')
+  frame.participantFrames[7].totalGold = 501
+  assert.throws(parse, /末帧/)
+})
+
+test('时间线读取拒绝证据冲突且不缓存失败，修正后同区缺项可重读并缓存', async () => {
+  const { detail, selection, raw, frame } = fixture()
+  const calls = []
+  const connection = {
+    createSession: () => ({
+      async connect() {},
+      disconnect() {},
+      async read(path) {
+        calls.push(path)
+        if (path === current) return user
+        if (path === gamePath) return detail
+        if (path === timelinePath) return raw
+        assert.fail('意外请求')
+      },
+    }),
+  }
+  const store = new TimelineStore()
+  const get = () => store.get({ ...selection, connection })
+  frame.currentPlatformId = 'HN1'
+  assert.deepEqual(await get(), { state: 'invalid' })
+  frame.currentPlatformId = detail.platformId
+  frame.timestamp = 1250000
+  frame.participantFrames = { 5: { totalGold: 7999 } }
+  assert.deepEqual(await get(), { state: 'invalid' })
+  frame.participantFrames[5].totalGold = 8000
+  const result = await get()
+  assert.equal(result.state, 'ready')
+  assert.equal(result.timeline.identityEvidence, 'request')
+  assert.equal(result.timeline.coverage.finalFrame, 'partial')
+  assert.equal(await get(), result)
+  assert.deepEqual(calls, Array(3).fill([current, gamePath, timelinePath, current]).flat())
 })
 
 test('仅响应自带局号可提升依据，拒绝精度损失、局号冲突或非法路径', async () => {
@@ -178,7 +275,9 @@ test('仅请求选定对局并前后核对账号，跨区、错人或战绩不�
   raw.gameId = 10
   assert.deepEqual(await loadTimeline(read, selection), parse())
   assert.deepEqual(calls, [current, gamePath, timelinePath, current])
-  for (const changed of [{ platformId: 'HN1' }, { gameId: 11 }, { gameCreation: 1 }, { gameDuration: 3 }]) {
+  for (const changed of [
+    { platformId: 'HN1' }, { currentPlatformId: 'HN1' }, { gameId: 11 }, { gameCreation: 1 }, { gameDuration: 3 },
+  ]) {
     calls.length = 0
     await assert.rejects(loadTimeline(async path => ({ ...await read(path), ...(path === gamePath ? changed : {}) }), selection), /结算/)
     assert.deepEqual(calls, [current, gamePath, current])
