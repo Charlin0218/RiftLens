@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { app, BrowserWindow, dialog, ipcMain, Menu } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, safeStorage } from 'electron'
 
 import { createAutoHasagiProvider, createHasagiProvider } from './hasagi.cjs'
 import { OngoingWindow } from './ongoing-window.cjs'
@@ -37,6 +37,9 @@ import { createWindow, useDarkChrome } from './window-host.cjs'
 import { WindowLayout } from './window-layout.cjs'
 import { registerTray } from './tray-host.cjs'
 import { ReplySession } from './reply-session.cjs'
+import { AiConfigStore, type AiProfileInput, type AiProtocol } from './ai-config.cjs'
+import { PatchNotesStore } from './patch-notes.cjs'
+import { PatchAiService, testAiProviderConnection } from './patch-ai.cjs'
 
 function registerSources(
   window: BrowserWindow,
@@ -129,6 +132,7 @@ function registerSources(
         return decision.response === 1
       },
       stopForChange,
+      (account) => recentLibrary().load(account),
     )
   }
   let tools = createTools()
@@ -682,6 +686,11 @@ function registerSources(
   )
   handle('tools:rewards', (account) => tools.rewardChoices(account))
   handle('tools:inventory', (account) => tools.inventory(account))
+  handle('tools:skins', (input) =>
+    Array.isArray(input) && input.length === 2
+      ? tools.skinCollection(input[0], input[1])
+      : { state: 'invalid' },
+  )
   handle('tools:backgrounds', (account) => tools.backgrounds(account))
   handle('tools:friends', async (account) => {
     const result = await tools.friends(account)
@@ -870,19 +879,186 @@ async function chooseFocus(input: unknown) {
   return answer
 }
 
-function registerLibrary(window: BrowserWindow, log: Diagnostics) {
-  let library: import('./library.cjs').MatchLibrary | undefined
-  function open() {
-    if (!library) {
-      const {
-        MatchLibrary,
-      }: typeof import('./library.cjs') = require('./library.cjs')
-      library = new MatchLibrary(
-        join(app.getPath('userData'), 'history.sqlite'),
-      )
-    }
-    return library
+let library: import('./library.cjs').MatchLibrary | undefined
+function recentLibrary() {
+  if (!library) {
+    const {
+      MatchLibrary,
+    }: typeof import('./library.cjs') = require('./library.cjs')
+    library = new MatchLibrary(
+      join(app.getPath('userData'), 'history.sqlite'),
+    )
   }
+  return library
+}
+
+function registerPatchNotes(window: BrowserWindow, log: Diagnostics) {
+  const userData = app.getPath('userData')
+  const patches = new PatchNotesStore(join(userData, 'patch-notes'))
+  const aiConfig = new AiConfigStore(
+    join(userData, 'ai-profiles.json'),
+    safeStorage,
+  )
+  const patchAi = new PatchAiService(join(userData, 'patch-ai-cache'))
+  let activeInterpret: AbortController | undefined
+
+  const stopInterpret = () => {
+    activeInterpret?.abort()
+    activeInterpret = undefined
+  }
+  window.on('closed', stopInterpret)
+  window.webContents.on('did-start-loading', stopInterpret)
+
+  const handle = <Input, Output>(
+    channel: string,
+    run: (input: Input) => Promise<Output> | Output,
+  ) => {
+    ipcMain.handle(channel, (event, input: Input) => {
+      if (event.senderFrame !== window.webContents.mainFrame)
+        throw new Error('非法窗口')
+      return run(input)
+    })
+  }
+
+  handle('patches:list', (refresh: unknown) => patches.list(refresh === true))
+  handle('patches:article', (input: unknown) => {
+    if (!Array.isArray(input) || typeof input[0] !== 'string')
+      return { state: 'error' as const, message: '公告参数无效' }
+    return patches.article(input[0], input[1] === true)
+  })
+  handle('patches:interpret', async (input: unknown) => {
+    if (!Array.isArray(input) || typeof input[0] !== 'string')
+      return { state: 'error' as const, message: '解读参数无效' }
+    const [articleId, profileId, forceRefresh] = input as [
+      string,
+      unknown,
+      unknown,
+    ]
+    const loaded = await patches.article(articleId, false)
+    if (loaded.state !== 'ready') {
+      return { state: 'error' as const, message: loaded.message }
+    }
+    let profile
+    try {
+      profile = aiConfig.resolveSecretProfile(
+        typeof profileId === 'string' ? profileId : undefined,
+      )
+    } catch (error) {
+      return {
+        state: 'error' as const,
+        message: error instanceof Error ? error.message : 'AI 配置不可用',
+      }
+    }
+    stopInterpret()
+    const controller = new AbortController()
+    activeInterpret = controller
+    try {
+      return await patchAi.interpret(loaded.article, profile, {
+        forceRefresh: forceRefresh === true,
+        signal: controller.signal,
+      })
+    } catch (error) {
+      log.failure('ai', 'failed', error)
+      return {
+        state: 'error' as const,
+        message: error instanceof Error ? error.message : 'AI 解读失败',
+      }
+    } finally {
+      if (activeInterpret === controller) activeInterpret = undefined
+    }
+  })
+
+  handle('ai:list-profiles', () => aiConfig.getPublicState())
+  handle('ai:save-profile', (input: unknown) => {
+    try {
+      const saved = aiConfig.saveProfile(input as AiProfileInput)
+      return { ok: true as const, ...saved }
+    } catch (error) {
+      return {
+        ok: false as const,
+        message: error instanceof Error ? error.message : '保存配置失败',
+      }
+    }
+  })
+  handle('ai:delete-profile', (id: unknown) => {
+    try {
+      return {
+        ok: true as const,
+        state: aiConfig.deleteProfile(typeof id === 'string' ? id : ''),
+      }
+    } catch (error) {
+      return {
+        ok: false as const,
+        message: error instanceof Error ? error.message : '删除配置失败',
+      }
+    }
+  })
+  handle('ai:activate-profile', (id: unknown) => {
+    try {
+      return {
+        ok: true as const,
+        state: aiConfig.activateProfile(typeof id === 'string' ? id : ''),
+      }
+    } catch (error) {
+      return {
+        ok: false as const,
+        message: error instanceof Error ? error.message : '切换配置失败',
+      }
+    }
+  })
+  handle('ai:test-profile', async (input: unknown) => {
+    try {
+      if (typeof input === 'string') {
+        const resolved = aiConfig.resolveSecretProfile(input)
+        return await testAiProviderConnection(resolved)
+      }
+      if (!input || typeof input !== 'object') {
+        return { ok: false, latencyMs: 0, message: '测试参数无效' }
+      }
+      const draft = input as {
+        id?: unknown
+        protocol?: unknown
+        baseUrl?: unknown
+        model?: unknown
+        apiKey?: unknown
+        clearKey?: unknown
+        customHeaders?: unknown
+      }
+      let apiKey = typeof draft.apiKey === 'string' ? draft.apiKey.trim() : ''
+      if (
+        !apiKey &&
+        draft.clearKey !== true &&
+        typeof draft.id === 'string' &&
+        draft.id.trim()
+      ) {
+        apiKey = aiConfig.resolveSecretProfile(draft.id.trim()).apiKey
+      }
+      const protocol = draft.protocol as AiProtocol
+      const baseUrl = typeof draft.baseUrl === 'string' ? draft.baseUrl : ''
+      const model = typeof draft.model === 'string' ? draft.model.trim() : ''
+      if (!model) {
+        return { ok: false, latencyMs: 0, message: '请先填写模型名称' }
+      }
+      return await testAiProviderConnection({
+        protocol,
+        baseUrl,
+        model,
+        apiKey,
+        customHeaders:
+          (draft.customHeaders as Record<string, string> | undefined) ?? {},
+      })
+    } catch (error) {
+      return {
+        ok: false,
+        latencyMs: 0,
+        message: error instanceof Error ? error.message : '连接检测失败',
+      }
+    }
+  })
+}
+
+function registerLibrary(window: BrowserWindow, log: Diagnostics) {
+  const open = recentLibrary
   const handlers: Record<string, (id: string, rows: unknown[]) => unknown> = {
     list: () => open().list(),
     load: (id) => open().load(id),
@@ -921,6 +1097,7 @@ function launch() {
       const mainWindow = createWindow(layout, 'main')
       const diagnostics = new Diagnostics()
       registerLibrary(mainWindow, diagnostics)
+      registerPatchNotes(mainWindow, diagnostics)
       const panel = new OngoingWindow(mainWindow, layout)
       const stop = registerSources(
         mainWindow,

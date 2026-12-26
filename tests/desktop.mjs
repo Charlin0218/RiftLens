@@ -42,6 +42,8 @@ async function withWindow(directory, verify) {
     executablePath: electron,
     args: ['--user-data-dir=' + directory, '.'],
   })
+  const mainErrors = []
+  app.process().stderr?.on('data', (chunk) => mainErrors.push(String(chunk)))
   try {
     const location = await app.evaluate(({ app }) => app.getPath('userData'))
     assert.equal(realpathSync(location), realpathSync(directory))
@@ -62,6 +64,12 @@ async function withWindow(directory, verify) {
     assert.deepEqual(errors, [])
   } finally {
     await app.close()
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    // Main-process uncaught exceptions, e.g. touching a destroyed window on close.
+    const crashed = mainErrors.filter((text) =>
+      /Uncaught Exception|Object has been destroyed/i.test(text),
+    )
+    assert.deepEqual(crashed, [], 'main process raised an uncaught exception')
   }
 }
 

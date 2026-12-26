@@ -11,6 +11,7 @@ import type { OperationNotice } from '../desktop/session-operations.cts'
 import type { PresetPlan } from '../desktop/preset-plan.cts'
 import type { QueueSettings } from '../desktop/queue-flow.cts'
 import type { SessionAction, ToolSession } from '../desktop/tool-session.cts'
+import type { SkinCollectionResult } from '../desktop/skin-collection.cts'
 import type { TrayState } from '../desktop/tray-host.cts'
 import type { TimelineReply } from '../desktop/timeline-store.cts'
 import type { PlayerWorkspace } from '../desktop/player-workspace.cts'
@@ -25,6 +26,19 @@ import type { checkGame } from '../desktop/live.cts'
 import type { LiveTick } from '../desktop/live-feed.cts'
 import type { ImportResult } from './import.worker.ts'
 import type { ReplyNotice } from '../desktop/reply-session.cts'
+import type {
+  AiConfigState,
+  AiProfileInput,
+  AiProtocol,
+} from '../desktop/ai-config.cts'
+import type {
+  PatchArticleResult,
+  PatchListResult,
+} from '../desktop/patch-notes.cts'
+import type {
+  AiConnectionTestResult,
+  PatchInterpretResult,
+} from '../desktop/patch-ai.cts'
 
 type Check = Awaited<ReturnType<typeof checkGame>>
 type LobbyResult = Awaited<ReturnType<typeof readLobby>>
@@ -42,6 +56,10 @@ export type ToolBridge = {
   ) => ReturnType<ToolSession['championInfo']>
   rewardChoices: (account: string) => ReturnType<ToolSession['rewardChoices']>
   inventory: (account: string) => ReturnType<ToolSession['inventory']>
+  skinCollection?: (
+    account: string,
+    refresh?: boolean,
+  ) => Promise<SkinCollectionResult | { state: 'offline' }>
   backgrounds: (account: string) => ReturnType<ToolSession['backgrounds']>
   friends: (account: string) => ReturnType<ToolSession['friends']>
   stopFriends: (account: string) => Promise<void>
@@ -102,6 +120,46 @@ export type SourceBridge = ToolBridge & {
     refresh: (expiredId?: string, reason?: ConnectionLoss) => void,
   ) => () => void
   stopLobby: () => Promise<void>
+  listPatchNotes?: (refresh?: boolean) => Promise<PatchListResult>
+  readPatchArticle?: (
+    id: string,
+    refresh?: boolean,
+  ) => Promise<PatchArticleResult>
+  interpretPatchArticle?: (
+    articleId: string,
+    profileId?: string,
+    forceRefresh?: boolean,
+  ) => Promise<PatchInterpretResult>
+  listAiProfiles?: () => Promise<AiConfigState>
+  saveAiProfile?: (
+    input: AiProfileInput,
+  ) => Promise<
+    | { ok: true; state: AiConfigState; savedId: string }
+    | { ok: false; message: string }
+  >
+  deleteAiProfile?: (
+    id: string,
+  ) => Promise<
+    { ok: true; state: AiConfigState } | { ok: false; message: string }
+  >
+  activateAiProfile?: (
+    id: string,
+  ) => Promise<
+    { ok: true; state: AiConfigState } | { ok: false; message: string }
+  >
+  testAiProfile?: (
+    input:
+      | string
+      | {
+          id?: string
+          protocol: AiProtocol
+          baseUrl: string
+          model: string
+          apiKey?: string
+          clearKey?: boolean
+          customHeaders?: Record<string, string>
+        },
+  ) => Promise<AiConnectionTestResult>
 }
 
 export async function readFileInBackground(file: File) {

@@ -1,0 +1,554 @@
+.patch-notes {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.patch-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  padding: var(--space-3) var(--space-4);
+  background: var(--bg-1);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-md);
+}
+
+.patch-toolbar-left,
+.patch-toolbar-right,
+.patch-provider-switch {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.patch-provider-switch label {
+  font-size: 12px;
+  color: var(--dim);
+  white-space: nowrap;
+}
+
+.patch-provider-switch select {
+  max-width: 100%;
+  min-width: 160px;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--rule);
+  background: var(--bg-2);
+  color: var(--text);
+  font-size: 13px;
+}
+
+.patch-provider-empty {
+  font-size: 13px;
+  color: var(--warn);
+}
+
+.patch-banner {
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--rule);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.patch-banner.is-error {
+  border-color: color-mix(in srgb, var(--loss) 55%, var(--rule));
+  background: color-mix(in srgb, var(--loss) 12%, var(--bg-1));
+  color: var(--loss);
+}
+
+.patch-banner.is-warn {
+  border-color: color-mix(in srgb, var(--warn) 55%, var(--rule));
+  background: color-mix(in srgb, var(--warn) 12%, var(--bg-1));
+  color: var(--warn);
+}
+
+.patch-banner.is-ok {
+  border-color: color-mix(in srgb, var(--mint) 55%, var(--rule));
+  background: color-mix(in srgb, var(--mint) 12%, var(--bg-1));
+  color: var(--mint);
+}
+
+.patch-layout {
+  display: grid;
+  grid-template-columns: minmax(220px, 290px) minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+  min-width: 0;
+}
+
+.patch-list-pane {
+  background: var(--bg-1);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  min-width: 0;
+}
+
+.patch-pane-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--rule);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.patch-pane-head small {
+  font-size: 12px;
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.patch-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 620px;
+  overflow-y: auto;
+}
+
+.patch-list li + li {
+  border-top: 1px solid var(--rule);
+}
+
+.patch-list-item {
+  width: 100%;
+  display: grid;
+  gap: 6px;
+  text-align: left;
+  padding: 12px 14px;
+  border: none;
+  border-left: 3px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+}
+
+.patch-list-item:hover {
+  background: var(--bg-2);
+}
+
+.patch-list-item.is-active {
+  background: color-mix(in srgb, var(--mint) 10%, var(--bg-2));
+  border-left-color: var(--mint);
+}
+
+.patch-item-badges {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.patch-ver-badge,
+.patch-kind-badge,
+.patch-active-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.patch-ver-badge,
+.patch-active-pill {
+  background: color-mix(in srgb, var(--mint) 16%, var(--bg-2));
+  color: var(--mint);
+  border: 1px solid color-mix(in srgb, var(--mint) 45%, var(--rule));
+}
+
+.patch-kind-badge {
+  background: var(--bg-3);
+  color: var(--dim);
+  border: 1px solid var(--rule);
+}
+
+.patch-kind-badge.is-hotfix {
+  color: var(--warn);
+  border-color: color-mix(in srgb, var(--warn) 45%, var(--rule));
+}
+
+.patch-item-date {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.patch-item-title {
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.patch-detail-pane {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.patch-ai-card,
+.patch-article-card {
+  background: var(--bg-1);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-md);
+  padding: var(--space-4);
+  min-width: 0;
+}
+
+.patch-ai-card {
+  border-color: color-mix(in srgb, var(--mint) 45%, var(--rule));
+  background: color-mix(in srgb, var(--mint) 5%, var(--bg-1));
+}
+
+.patch-ai-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  padding-bottom: var(--space-3);
+  margin-bottom: var(--space-3);
+  border-bottom: 1px solid var(--rule);
+}
+
+.patch-ai-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.patch-ai-title strong {
+  color: var(--mint);
+  font-size: 15px;
+}
+
+.patch-ai-meta {
+  font-size: 12px;
+  color: var(--dim);
+  overflow-wrap: anywhere;
+}
+
+.patch-ai-markdown {
+  display: grid;
+  gap: var(--space-2);
+  font-size: 14px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.patch-ai-markdown h3 {
+  margin: var(--space-3) 0 var(--space-1);
+  font-size: 15px;
+  color: var(--mint);
+}
+
+.patch-ai-markdown h3:first-child {
+  margin-top: 0;
+}
+
+.patch-ai-markdown h4 {
+  margin: var(--space-2) 0 0;
+  font-size: 14px;
+  color: var(--text);
+}
+
+.patch-ai-markdown p {
+  margin: 0;
+}
+
+.patch-ai-list {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 6px;
+}
+
+.patch-article-head {
+  padding-bottom: var(--space-3);
+  margin-bottom: var(--space-3);
+  border-bottom: 1px solid var(--rule);
+}
+
+.patch-article-head h2 {
+  margin: var(--space-2) 0 0;
+  font-size: 18px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.patch-article-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.patch-refresh-article {
+  margin-left: auto;
+}
+
+.patch-article-body {
+  display: grid;
+  gap: var(--space-4);
+  font-size: 14px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+.patch-section {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.patch-section h3 {
+  margin: 0;
+  font-size: 15px;
+  color: var(--ally);
+  padding-bottom: 4px;
+  border-bottom: 1px solid color-mix(in srgb, var(--rule) 65%, transparent);
+}
+
+.patch-section h4 {
+  margin: 0;
+  font-size: 14px;
+  color: var(--gold);
+}
+
+.patch-section p {
+  margin: 0;
+  color: var(--text);
+}
+
+.patch-placeholder {
+  padding: var(--space-4);
+  color: var(--dim);
+  font-size: 13px;
+}
+
+/* CC Switch style API Config modal */
+.patch-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  padding: var(--space-4);
+  background: rgba(6, 11, 18, 0.78);
+}
+
+.patch-modal {
+  width: min(760px, 100%);
+  max-height: min(86vh, 760px);
+  overflow-y: auto;
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  background: var(--bg-1);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-lg);
+}
+
+.patch-modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.patch-modal-head h2 {
+  margin: 0;
+  font-size: 17px;
+}
+
+.patch-modal-head p {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--dim);
+}
+
+.patch-manager-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  margin-bottom: var(--space-3);
+  font-size: 13px;
+  color: var(--dim);
+}
+
+.patch-provider-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: var(--space-3);
+}
+
+.patch-provider-card {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  background: var(--bg-2);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-md);
+  min-width: 0;
+}
+
+.patch-provider-card.is-active {
+  border-color: var(--mint);
+  background: color-mix(in srgb, var(--mint) 8%, var(--bg-2));
+}
+
+.patch-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.patch-card-meta {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--dim);
+}
+
+.patch-card-url {
+  overflow-wrap: anywhere;
+}
+
+.patch-card-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  margin-top: var(--space-1);
+}
+
+.patch-btn-danger {
+  color: var(--loss);
+  border-color: color-mix(in srgb, var(--loss) 45%, var(--rule));
+}
+
+.patch-provider-form {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.patch-preset-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.patch-preset-strip button[aria-pressed='true'] {
+  color: var(--mint);
+  border-color: var(--mint);
+  background: color-mix(in srgb, var(--mint) 14%, var(--bg-2));
+}
+
+.patch-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.patch-form-grid label {
+  display: grid;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--dim);
+  min-width: 0;
+}
+
+.patch-form-grid .patch-form-wide {
+  grid-column: 1 / -1;
+}
+
+.patch-form-grid input,
+.patch-form-grid select,
+.patch-header-row input {
+  width: 100%;
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--rule);
+  background: var(--bg-2);
+  color: var(--text);
+  font-size: 13px;
+}
+
+.patch-clear-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--warn);
+}
+
+.patch-headers-editor {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.patch-headers-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--dim);
+}
+
+.patch-header-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: var(--space-2);
+}
+
+.patch-form-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--rule);
+}
+
+.patch-form-footer-right {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.patch-notes :is(button, input, select):focus-visible {
+  outline: 2px solid var(--mint);
+  outline-offset: 2px;
+}
+
+@media (max-width: 860px) {
+  .patch-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .patch-list {
+    max-height: 240px;
+  }
+  .patch-form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .patch-header-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

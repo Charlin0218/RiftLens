@@ -5,6 +5,8 @@ import { BackgroundTools, InventoryTools } from './CollectionTools.tsx'
 import { FriendTools } from './FriendTools.tsx'
 import { ReplayTools } from './ReplayTools.tsx'
 import { RoomTools } from './RoomTools.tsx'
+import { PatchNotes } from './PatchNotes.tsx'
+import { SkinAdvisor } from './SkinAdvisor.tsx'
 import { TagDirectory } from './TagDirectory.tsx'
 import type { Match } from './review.ts'
 import { RiftArt } from './RiftArt.tsx'
@@ -18,6 +20,8 @@ const sections = {
   backgrounds: '生涯背景',
   champions: '英雄图鉴',
   tags: '玩家标记',
+  skins: '皮肤藏品',
+  patches: '版本公告',
   messages: '快捷消息',
 }
 export function Toolkit({
@@ -45,7 +49,15 @@ export function Toolkit({
         ))}
       </div>
       <section>
-        {!access ? (
+        {tab === 'patches' ? (
+          <PatchNotes />
+        ) : tab === 'skins' ? (
+          <SkinAdvisor
+            key={access?.account ?? 'offline'}
+            access={access}
+            connect={connect}
+          />
+        ) : !access ? (
           <div className="tool-empty">
             <div>
               <h2>连接大厅后使用工具集</h2>

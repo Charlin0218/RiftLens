@@ -5,6 +5,7 @@ import { withLobby, type LobbySelection, type Read } from './lobby.cjs'
 import type { LobbySession } from './lobby-provider.cjs'
 import { lostAccess, type PlayerDirectory } from './players.cjs'
 import { RewardSession } from './reward-tools.cjs'
+import { SkinCollectionSession, type StoredGame } from './skin-collection.cjs'
 import { sendRoomMessage } from './room-message.cjs'
 import { validReplyText } from './away-reply.cjs'
 import { runToolAction, type ToolAction } from './tool-actions.cjs'
@@ -34,6 +35,7 @@ const limited = { state: 'limited' } as const
 // without changing their identity. A changed connection invalidates every call.
 export class ToolSession {
   private readonly rewards = new RewardSession()
+  private readonly skins: SkinCollectionSession
   private readonly closeSignal = new AbortController()
   private pending = 0
   private isWriting = false
@@ -52,10 +54,14 @@ export class ToolSession {
       label: string,
     ) => Promise<boolean>,
     private readonly onChange: () => void,
-  ) {}
+    recent?: (account: string) => StoredGame[],
+  ) {
+    this.skins = new SkinCollectionSession(recent)
+  }
   close() {
     this.closeSignal.abort()
     this.rewards.clear()
+    this.skins.clear()
     this.stopBatch()
     this.friendsAllowed.clear()
   }
@@ -140,6 +146,13 @@ export class ToolSession {
   rewardChoices(account: unknown) {
     return this.query(account, ({ read, selection }) =>
       this.rewards.load(read, selection),
+    )
+  }
+  skinCollection(account: unknown, refresh: unknown = false) {
+    if (refresh !== false && refresh !== true)
+      return Promise.resolve(invalid)
+    return this.query(account, ({ read, selection }) =>
+      this.skins.load(read, selection, refresh),
     )
   }
   inventory(account: unknown) {

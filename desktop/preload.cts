@@ -17,6 +17,8 @@ function exposeReview() {
       ipcRenderer.invoke('tools:rewards', account),
     inventory: (account: string) =>
       ipcRenderer.invoke('tools:inventory', account),
+    skinCollection: (account: string, refresh = false) =>
+      ipcRenderer.invoke('tools:skins', [account, refresh === true]),
     backgrounds: (account: string) =>
       ipcRenderer.invoke('tools:backgrounds', account),
     friends: (account: string) => ipcRenderer.invoke('tools:friends', account),
@@ -146,6 +148,29 @@ function exposeReview() {
       ipcRenderer.invoke('history:save', id, rows),
     remove: (id: string) => ipcRenderer.invoke('history:remove', id),
     focus: (input: string[]) => ipcRenderer.invoke('review:focus', input),
+    listPatchNotes: (refresh = false) =>
+      ipcRenderer.invoke('patches:list', refresh === true),
+    readPatchArticle: (id: string, refresh = false) =>
+      ipcRenderer.invoke('patches:article', [id, refresh === true]),
+    interpretPatchArticle: (
+      articleId: string,
+      profileId?: string,
+      forceRefresh = false,
+    ) =>
+      ipcRenderer.invoke('patches:interpret', [
+        articleId,
+        profileId ?? '',
+        forceRefresh === true,
+      ]),
+    listAiProfiles: () => ipcRenderer.invoke('ai:list-profiles'),
+    saveAiProfile: (input: unknown) =>
+      ipcRenderer.invoke('ai:save-profile', input),
+    deleteAiProfile: (id: string) =>
+      ipcRenderer.invoke('ai:delete-profile', id),
+    activateAiProfile: (id: string) =>
+      ipcRenderer.invoke('ai:activate-profile', id),
+    testAiProfile: (input: unknown) =>
+      ipcRenderer.invoke('ai:test-profile', input),
   })
 }
 exposeReview()

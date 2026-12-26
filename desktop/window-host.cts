@@ -69,6 +69,8 @@ export function createWindow(layout: WindowLayout, kind: WindowKind) {
     },
   })
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  // Captured while alive: the 'closed' event fires after the window is destroyed.
+  const contents = window.webContents
   if (!main && (process.platform === 'darwin' || process.platform === 'win32'))
     window.setMaximizable(false)
   let syncFullScreen: (() => void) | undefined
@@ -119,9 +121,12 @@ export function createWindow(layout: WindowLayout, kind: WindowKind) {
   })
   window.once('closed', () => {
     if (syncFullScreen) {
-      window.removeListener('enter-full-screen', syncFullScreen)
-      window.removeListener('leave-full-screen', syncFullScreen)
-      window.webContents.removeListener('did-finish-load', syncFullScreen)
+      if (!window.isDestroyed()) {
+        window.removeListener('enter-full-screen', syncFullScreen)
+        window.removeListener('leave-full-screen', syncFullScreen)
+      }
+      if (!contents.isDestroyed())
+        contents.removeListener('did-finish-load', syncFullScreen)
     }
     screen.removeListener('display-removed', relocate)
     screen.removeListener('display-metrics-changed', relocate)
