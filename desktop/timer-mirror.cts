@@ -269,7 +269,7 @@ export class TimerMirror {
         '技能冷却目录不可用，保留正计时',
         reason instanceof Error ? reason.name : '未知错误',
       )
-      return []
+      return undefined
     }
   }
 
@@ -409,7 +409,7 @@ export class TimerMirror {
       this.book = undefined
       this.abilitiesBook = undefined
     }
-    if (catalog) this.book = { game: room.gameId, entries: catalog }
+    if (catalog !== undefined) this.book = { game: room.gameId, entries: catalog }
     if (abilities) {
       // abilityCatalog runs just before this call for the same game, so keep its
       // load state: an empty item table after a failed read must stay retryable.

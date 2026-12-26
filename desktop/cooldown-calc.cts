@@ -355,12 +355,26 @@ export function matchEnemy(
   champions: Record<number, ChampionCatalogEntry>,
 ): LiveEnemy | null {
   if (enemies.length === 0) return null
+  const spec = champions[slot.championId]
   if (slot.identity) {
     const byId = enemies.filter((enemy) => enemy.identity === slot.identity)
-    if (byId.length === 1) return byId[0]
+    if (byId.length === 1) {
+      const candidate = byId[0]
+      const hasNamedChampion = Boolean(
+        candidate.championName || candidate.rawChampionName,
+      )
+      if (
+        (candidate.championId !== null &&
+          candidate.championId !== slot.championId) ||
+        (candidate.championId === null &&
+          hasNamedChampion &&
+          !matchesChampion(candidate, slot.championId, spec))
+      )
+        return null
+      return candidate
+    }
     if (byId.length > 1) return null
   }
-  const spec = champions[slot.championId]
   // Champion fallback only when identities cannot conflict: either the slot has
   // no identity, or the candidate exposes none. An enemy with a different
   // identity already failed the identity match and must not be guessed.

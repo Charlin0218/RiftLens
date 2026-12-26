@@ -27,18 +27,19 @@ function setup() {
       spell2Id: 32,
     })),
   }
+  const makeRoom = () => publicTeams(
+    { phase: 'InProgress', gameData: game },
+    null,
+    profile(owner),
+    (row) => 'key-' + row.puuid,
+    'HN10',
+  )
   const grant = (catalog = [{ id: 4, cooldown: 300 }]) => {
-    const room = publicTeams(
-      { phase: 'InProgress', gameData: game },
-      null,
-      profile(owner),
-      (row) => 'key-' + row.puuid,
-      'HN10',
-    )
+    const room = makeRoom()
     mirror.roster(room, game, owner, catalog, (key) => key.slice(4), 'HN10')
     return mirror.snapshot(false)
   }
-  return { mirror, game, grant }
+  return { mirror, game, owner, makeRoom, grant }
 }
 test('同英雄按公开对手分路投影，模式决定基础冷却，缺值保留正计时', () => {
   const { grant, mirror, game } = setup()
@@ -94,6 +95,23 @@ test('目录按局复用，关闭后失效，未识别字段不缓存', async ()
   assert.equal(calls, 1)
   mirror.clear()
   await mirror.catalog(read, '9123')
+  assert.equal(calls, 2)
+})
+
+test('目录读取失败不写入同局缓存，下一次轮询会重试', async () => {
+  const { mirror, game, owner, makeRoom } = setup()
+  let calls = 0
+  const read = async (path) => {
+    assert.equal(path, '/lol-game-data/assets/v1/summoner-spells.json')
+    calls++
+    if (calls === 1) throw new Error('transient catalog failure')
+    return [{ id: 4, cooldown: 300 }]
+  }
+  const failed = await mirror.catalog(read, '9123')
+  assert.equal(failed, undefined)
+  mirror.roster(makeRoom(), game, owner, failed, (key) => key.slice(4), 'HN10')
+  const recovered = await mirror.catalog(read, '9123')
+  assert.deepEqual(recovered, [{ id: 4, cooldown: 300 }])
   assert.equal(calls, 2)
 })
 

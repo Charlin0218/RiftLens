@@ -174,6 +174,14 @@ test('本机 playerlist 解析与匹配：识别启迪系、启封秘籍、装�
   assert.ok(
     matchEnemy({ identity: null, championId: 103, position: 2 }, enemies, spec),
   )
+  assert.equal(
+    matchEnemy(
+      { identity: 'EnemyA#HN10', championId: 157, position: 2 },
+      [{ ...enemies[0], championId: 103 }],
+      spec,
+    ),
+    null,
+  )
   // Duplicate champion with no identity match -> do not guess
   assert.equal(
     matchEnemy(
