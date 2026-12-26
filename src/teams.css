@@ -91,7 +91,7 @@
   line-height: 1.18;
 }
 .scoreboard .contribution small {
-  font-size: 11px;
+  font-size: 12px;
   margin-top: 1px;
 }
 .scoreboard .match-items {
@@ -131,7 +131,7 @@
   font-weight: 700;
 }
 .summoner small {
-  font-size: 11px;
+  font-size: 12px;
 }
 .summoner small span {
   color: var(--mint);

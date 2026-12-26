@@ -1,15 +1,12 @@
+@import './tokens.css';
+
 :root {
   color-scheme: dark;
   font:
     14px/1.55 'Segoe UI',
     'Microsoft YaHei',
     sans-serif;
-  --base: #0b121b;
-  --panel: #111d29;
-  --stroke: #253645;
-  --mint: #73e8ca;
-  --dim: #9aafc1;
-  color: #e3edf5;
+  color: var(--text);
   font-variant-numeric: tabular-nums;
 }
 * {

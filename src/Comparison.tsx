@@ -190,7 +190,7 @@ export function MetricTable({ board }: { board: BoardSummary }) {
       >
         <table
           className="measure-table"
-          style={{ minWidth: 146 + 75 * players.length }}
+          style={{ minWidth: 116 + 66 * players.length }}
         >
           <thead>
             <tr>

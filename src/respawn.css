@@ -1,12 +1,13 @@
+@import './tokens.css';
+
 :root {
   font:
     14px/1.4 system-ui,
     'Microsoft YaHei',
     sans-serif;
   color-scheme: dark;
-  --dim: #9db3c6;
-  background: #0c151e;
-  color: #e8f3ff;
+  background: var(--bg-0);
+  color: var(--text);
   font-variant-numeric: tabular-nums;
 }
 * {
@@ -38,7 +39,7 @@ header strong {
   font-size: 17px;
 }
 header span {
-  color: #61dec7;
+  color: var(--mint);
   font-size: 13px;
 }
 progress {
@@ -46,7 +47,7 @@ progress {
   height: 4px;
   display: block;
   margin-top: 4px;
-  accent-color: #65dec5;
+  accent-color: var(--mint);
 }
 nav {
   margin: 10px 0;
@@ -62,14 +63,14 @@ button {
 }
 button[aria-pressed='true'] {
   background: #133c3c;
-  color: #78f2d6;
+  color: var(--mint);
   border-color: #388c7e;
 }
 button:hover:not(:disabled) {
   border-color: #6baade;
 }
 button:focus-visible {
-  outline: 2px solid #ffc663;
+  outline: 2px solid var(--mint);
   outline-offset: 1px;
 }
 button:disabled {

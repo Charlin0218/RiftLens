@@ -119,6 +119,12 @@
   max-height: min(60vh, 600px);
   border-radius: 8px;
   isolation: isolate;
+  /* Right-edge fade appears only while more columns remain to the right. */
+  background:
+    linear-gradient(to left, var(--bg-2), transparent) right center / 28px 100%
+      no-repeat local,
+    linear-gradient(to left, #000000d9, #00000000) right center / 32px 100%
+      no-repeat scroll;
 }
 .measure-table {
   width: 100%;
@@ -146,7 +152,7 @@
 }
 .measure-table th[rowspan],
 .measure-table th[scope='row'] {
-  width: 146px;
+  width: 116px;
   position: sticky;
   left: 0;
   text-align: left;

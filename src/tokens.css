@@ -1,0 +1,23 @@
+/* Shared design tokens for the main window, the ongoing panel and the timer window. */
+:root {
+  color-scheme: dark;
+  /* Background levels, from window base to raised controls. */
+  --bg-0: #0c141e;
+  --bg-1: #0e1a26;
+  --bg-2: #101f2b;
+  --bg-3: #16283a;
+  --base: var(--bg-0);
+  --panel: var(--bg-2);
+  --rule: #263a49;
+  --stroke: var(--rule);
+  /* Brand accent: wins, selection, focus and the current player. */
+  --mint: #56e6c5;
+  /* Loss and enemy side. */
+  --loss: #ff8290;
+  /* Reserved for MVP awards. */
+  --gold: #f5ce82;
+  /* Warnings and states waiting for review. */
+  --warn: #ffb35c;
+  --dim: #a8bccb;
+  --text: #e7f1f7;
+}

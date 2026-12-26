@@ -1,13 +1,14 @@
+@import './tokens.css';
+
 :root {
   color-scheme: dark;
   font:
     13px/1.35 'Segoe UI',
     'Microsoft YaHei',
     sans-serif;
-  color: #e3edf5;
-  background: #0b121b;
+  color: var(--text);
+  background: var(--bg-0);
   font-variant-numeric: tabular-nums;
-  --dim: #9aafc1;
 }
 * {
   box-sizing: border-box;
@@ -34,7 +35,7 @@ header {
   border-bottom: 1px solid #243645;
 }
 header strong {
-  color: #73e8ca;
+  color: var(--mint);
   white-space: nowrap;
 }
 header span {
@@ -51,7 +52,7 @@ label {
   font-size: 12px;
 }
 input {
-  accent-color: #73e8ca;
+  accent-color: var(--mint);
 }
 main {
   padding: 0 10px 10px;
@@ -63,7 +64,7 @@ section.other {
   --tint: #ff8e98;
 }
 section.all {
-  --tint: #73e8ca;
+  --tint: var(--mint);
 }
 h2 {
   color: var(--tint);
@@ -97,7 +98,7 @@ article:last-child {
 }
 article.mine {
   background: #153236;
-  box-shadow: inset 3px 0 #73e8ca;
+  box-shadow: inset 3px 0 var(--mint);
 }
 article .portrait {
   --icon-size: 31px;
@@ -111,7 +112,7 @@ article small {
   display: block;
   font-weight: 400;
   color: var(--dim);
-  font-size: 11px;
+  font-size: 12px;
 }
 .who {
   flex: 1;
@@ -126,7 +127,7 @@ article small {
   text-overflow: ellipsis;
 }
 .rate {
-  color: #73e8ca;
+  color: var(--mint);
 }
 .streak {
   width: 76px;
@@ -134,7 +135,7 @@ article small {
   justify-content: flex-end;
 }
 .streak span {
-  font-size: 11px;
+  font-size: 12px;
   display: grid;
   place-items: center;
   width: 22px;

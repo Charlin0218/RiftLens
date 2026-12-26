@@ -42,7 +42,7 @@
 }
 .game-icon.unavailable {
   background: #08131dc9;
-  font-size: 11px;
+  font-size: 12px;
 }
 .mvp-badge,
 .mvp-mini {
@@ -55,7 +55,7 @@
   background:
     linear-gradient(120deg, #ffd46526, #a15b111a 65%, #f5c45131), #362810;
   color: #ffda74;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.025em;
   line-height: 1;

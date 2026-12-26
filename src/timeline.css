@@ -76,7 +76,7 @@
   border: 1px solid var(--stroke);
   background: var(--stroke);
   gap: 1px;
-  font-size: 11px;
+  font-size: 12px;
   overflow: auto;
 }
 .skill-grid > * {
@@ -120,7 +120,7 @@
   margin-top: 4px;
 }
 .build-event small {
-  font-size: 11px;
+  font-size: 12px;
 }
 .event-scroll {
   max-height: min(445px, 53vh);
@@ -173,7 +173,7 @@
     flex-wrap: wrap;
   }
   .event-player {
-    font-size: 11px;
+    font-size: 12px;
   }
   .event-assists .portrait {
     --icon-size: 16px;
