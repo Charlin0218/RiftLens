@@ -229,13 +229,25 @@ async function ongoing(read: Read, selection: Selection, timer?: TimerMirror) {
   const raw = session.phase === 'ChampSelect' ? await read(draft) : null
   const game = object(session.gameData)
   const id = rosterId(game.gameId)
-  const catalog =
-    timer &&
-    id &&
-    session.phase === 'InProgress' &&
-    list(game.playerChampionSelections).length
-      ? await timer.catalog(read, id)
-      : undefined
+  const selections = list(game.playerChampionSelections)
+  const wantCatalog = Boolean(
+    timer && id && session.phase === 'InProgress' && selections.length,
+  )
+  const catalog = wantCatalog ? await timer!.catalog(read, id) : undefined
+  const abilities = wantCatalog
+    ? await timer!.abilityCatalog(
+        read,
+        id,
+        selections
+          .map((item) => object(item).championId)
+          .filter(
+            (value): value is number =>
+              typeof value === 'number' &&
+              Number.isSafeInteger(value) &&
+              value > 0,
+          ),
+      )
+    : undefined
   const after = await read(current)
   if (
     !sameProfile(self, profile(after)) ||
@@ -243,7 +255,15 @@ async function ongoing(read: Read, selection: Selection, timer?: TimerMirror) {
   )
     return { state: 'changed' } as const
   if (room) return { state: 'idle', room } as const
-  return { state: 'received', session, raw, self, owner, catalog } as const
+  return {
+    state: 'received',
+    session,
+    raw,
+    self,
+    owner,
+    catalog,
+    abilities,
+  } as const
 }
 
 function conflicts(left: Player, right: Player) {
@@ -409,6 +429,7 @@ export class PlayerDirectory {
         response.catalog,
         (key) => this.players.get(key)?.puuid,
         selection.server,
+        response.abilities,
       )
     } else timer?.clear()
     this.live = new Set(

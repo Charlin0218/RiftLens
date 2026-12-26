@@ -1,3 +1,4 @@
+import { parseLiveEnemies, type LiveEnemy } from './cooldown-calc.cjs'
 import { describeError, type ReadResource } from './live.cjs'
 import { identity, parseRespawnTimer, uniquePlayer } from './respawn-timer.cjs'
 
@@ -178,6 +179,11 @@ export class LiveFeed {
   private previous = 0
   private dead = false
   private deaths: number | null = null
+  private enemies: LiveEnemy[] = []
+
+  enemyStats(): readonly LiveEnemy[] {
+    return this.enemies
+  }
 
   invalidatePending() {
     // A new request must not join or accept a read from before the window opened.
@@ -199,6 +205,7 @@ export class LiveFeed {
     this.previous = 0
     this.dead = false
     this.deaths = null
+    this.enemies = []
   }
   read(read: ReadResource): Promise<LiveTick> {
     if (!this.scope) return Promise.resolve({ state: 'idle' })
@@ -209,6 +216,11 @@ export class LiveFeed {
         if (current !== this.scope) return { state: 'idle' }
         const result = parseLive(raw, current)
         if (result.state !== 'ready') return result
+        const rawObj = row(raw)
+        this.enemies = parseLiveEnemies(
+          rawObj.allPlayers,
+          identity(rawObj.activePlayer),
+        )
         const deaths = result.scores.deaths
         if (
           !result.info.isDead ||
