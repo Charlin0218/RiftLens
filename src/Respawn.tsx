@@ -279,6 +279,25 @@ function Clocks({
   const sectionRef = useRef<HTMLElement>(null)
   const active = Object.keys(timers).length > 0
 
+  // Drop timers whose spell left the snapshot (swapped away or row removed) so
+  // they neither keep the ticker alive nor resume if the spell returns.
+  useEffect(() => {
+    const valid = new Set<string>()
+    rows(snapshot).forEach((row, index) => {
+      row.spells.forEach((spell, slot) => {
+        valid.add(index + '-' + slot + '-' + spell.id)
+      })
+      if (row.ultimate) valid.add(index + '-r')
+    })
+    setTimers((previous) => {
+      const stale = Object.keys(previous).filter((key) => !valid.has(key))
+      if (stale.length === 0) return previous
+      const next = { ...previous }
+      for (const key of stale) delete next[key]
+      return next
+    })
+  }, [snapshot])
+
   useEffect(() => {
     if (!active) return
     const interval = window.setInterval(() => setNow(performance.now()), 250)
@@ -424,7 +443,9 @@ function Clocks({
                 }
               >
                 {spells.map((spell, slot) => {
-                  const key = index + '-' + slot
+                  // Bind the timer to the spell itself so a Spellbook swap in the
+                  // same slot never inherits the previous spell's countdown.
+                  const key = index + '-' + slot + '-' + spell.id
                   const effective =
                     row.hasInspiration && !insightOn
                       ? (spell.secondsNoInsight ?? spell.seconds)

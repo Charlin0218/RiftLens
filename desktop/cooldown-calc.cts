@@ -361,8 +361,13 @@ export function matchEnemy(
     if (byId.length > 1) return null
   }
   const spec = champions[slot.championId]
-  const byChamp = enemies.filter((enemy) =>
-    matchesChampion(enemy, slot.championId, spec),
+  // Champion fallback only when identities cannot conflict: either the slot has
+  // no identity, or the candidate exposes none. An enemy with a different
+  // identity already failed the identity match and must not be guessed.
+  const byChamp = enemies.filter(
+    (enemy) =>
+      (!slot.identity || !enemy.identity) &&
+      matchesChampion(enemy, slot.championId, spec),
   )
   return byChamp.length === 1 ? byChamp[0] : null
 }

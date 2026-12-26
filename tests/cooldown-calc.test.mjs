@@ -329,3 +329,229 @@ test('TimerMirror 局内买鞋/升级/切换秘籍技能实时更新冷却且不
   assert.equal(snap3.players[0].itemSummonerHaste, 10)
   assert.equal(snap3.players[0].ultimate.rank, 2)
 })
+
+function enemyFixture(overrides = {}) {
+  return {
+    identity: null,
+    championId: 86,
+    championName: null,
+    rawChampionName: null,
+    position: null,
+    level: 9,
+    itemIds: [],
+    hasInspiration: false,
+    hasSpellbook: false,
+    liveSpellIds: [null, null],
+    ...overrides,
+  }
+}
+
+test('敌方身份明确冲突时不按英雄回退匹配，缺身份时仍可唯一按英雄匹配', () => {
+  const slot = { identity: 'Alice#CN1', championId: 86, position: 0 }
+  // Both sides identified, identities differ -> never borrow Bob's live data.
+  assert.equal(
+    matchEnemy(slot, [enemyFixture({ identity: 'Bob#CN1' })], {}),
+    null,
+  )
+  // Conflicting identified enemy plus an unidentified same-champion enemy:
+  // only the unidentified one is eligible.
+  const anonymous = enemyFixture({ level: 3 })
+  assert.equal(
+    matchEnemy(
+      slot,
+      [enemyFixture({ identity: 'Bob#CN1' }), anonymous],
+      {},
+    ),
+    anonymous,
+  )
+  // Enemy without identity -> unique champion match still allowed.
+  assert.equal(matchEnemy(slot, [anonymous], {}), anonymous)
+  // Slot without identity -> unique champion match still allowed.
+  const bob = enemyFixture({ identity: 'Bob#CN1' })
+  assert.equal(
+    matchEnemy({ identity: null, championId: 86, position: 0 }, [bob], {}),
+    bob,
+  )
+  // Exact identity match still wins.
+  const alice = enemyFixture({ identity: 'Alice#CN1' })
+  assert.equal(matchEnemy(slot, [bob, alice], {}), alice)
+})
+
+function mirrorGame(gameId) {
+  const owner = { puuid: 'sample-self', gameName: 'Self', tagLine: 'HN10' }
+  const enemy = {
+    selectedPosition: 'MIDDLE',
+    puuid: 'other-mid',
+    championId: 103,
+    gameName: 'EnemyMid',
+    tagLine: 'HN10',
+  }
+  const game = {
+    gameId,
+    queue: { id: 420, gameMode: 'CLASSIC' },
+    teamOne: [enemy],
+    teamTwo: [owner],
+    playerChampionSelections: [{ ...enemy, spell1Id: 4, spell2Id: 12 }],
+  }
+  const room = publicTeams(
+    { phase: 'InProgress', gameData: game },
+    null,
+    profile(owner),
+    (row) => 'key-' + row.puuid,
+    'HN10',
+  )
+  return { owner, game, room }
+}
+
+const regressionSpells = [
+  { id: 4, cooldown: 300 },
+  { id: 12, cooldown: 360 },
+]
+const regressionAbilities = {
+  items: { 3158: 0, 3071: 20 },
+  champions: {
+    103: parseChampionCatalog({
+      id: 103,
+      alias: 'Ahri',
+      name: '九尾妖狐',
+      spells: [
+        { spellKey: 'q', name: '欺诈宝珠', cooldownCoefficients: [7, 7, 7, 7, 7] },
+        { spellKey: 'r', name: '灵魄突袭', cooldownCoefficients: [130, 115, 100] },
+      ],
+    }),
+  },
+}
+
+test('相同敌方与英雄进入下一局时不继承上局等级与装备急速', async () => {
+  const mirror = new TimerMirror(() => {})
+  const first = mirrorGame(9600)
+  const project = (current, abilities = regressionAbilities) =>
+    mirror.roster(
+      current.room,
+      current.game,
+      current.owner,
+      regressionSpells,
+      (key) => key.slice(4),
+      'HN10',
+      abilities,
+    )
+  project(first)
+  await mirror.tick(async () => ({
+    activePlayer: { riotId: 'Self#HN10', team: 'ORDER' },
+    gameData: { gameId: 9600, gameTime: 900, gameMode: 'CLASSIC' },
+    allPlayers: [
+      { riotId: 'Self#HN10', team: 'ORDER', isDead: false, respawnTimer: 0 },
+      {
+        riotId: 'EnemyMid#HN10',
+        team: 'CHAOS',
+        level: 11,
+        items: [{ itemID: 3158 }, { itemID: 3071 }],
+        summonerSpells: {
+          summonerSpellOne: { rawDisplayName: 'SummonerFlash' },
+          summonerSpellTwo: { rawDisplayName: 'SummonerTeleport' },
+        },
+      },
+    ],
+    events: { Events: [] },
+  }))
+  const before = mirror.snapshot(false)
+  assert.equal(before.players[0].level, 11)
+  assert.equal(before.players[0].abilityHaste, 20)
+  assert.equal(before.players[0].itemSummonerHaste, 10)
+
+  // Same-game re-poll keeps the live enrichment.
+  project(first)
+  assert.equal(mirror.snapshot(false).players[0].level, 11)
+
+  const second = mirrorGame(9601)
+  project(second)
+  const after = mirror.snapshot(false)
+  assert.ok(after.round > before.round)
+  assert.equal(after.players.length, 1)
+  assert.equal(after.players[0].level, null)
+  assert.equal(after.players[0].abilityHaste, 0)
+  assert.equal(after.players[0].itemSummonerHaste, 0)
+  assert.equal(after.players[0].summonerHasteItem, null)
+  assert.equal(after.players[0].spells[0].seconds, 300)
+  // A later same-game poll must not resurrect the old game's live data.
+  project(second)
+  assert.equal(mirror.snapshot(false).players[0].level, null)
+  assert.equal(mirror.snapshot(false).players[0].abilityHaste, 0)
+})
+
+test('装备与英雄目录首次读取失败后，下一次轮询会重试并恢复急速', async () => {
+  const mirror = new TimerMirror(() => {})
+  const current = mirrorGame(9700)
+  let itemsCalls = 0
+  let championCalls = 0
+  const read = async (path) => {
+    if (path === '/lol-game-data/assets/v1/items.json') {
+      itemsCalls++
+      if (itemsCalls === 1) throw new Error('transient items failure')
+      return [{ id: 3071, abilityHaste: 20 }]
+    }
+    if (path === '/lol-game-data/assets/v1/champions/103.json') {
+      championCalls++
+      if (championCalls === 1) throw new Error('transient champion failure')
+      return {
+        id: 103,
+        alias: 'Ahri',
+        name: '九尾妖狐',
+        spells: [
+          { spellKey: 'q', name: '欺诈宝珠', cooldownCoefficients: [7, 7, 7, 7, 7] },
+          { spellKey: 'r', name: '灵魄突袭', cooldownCoefficients: [130, 115, 100] },
+        ],
+      }
+    }
+    throw new Error('意外读取 ' + path)
+  }
+  const poll = async () => {
+    const abilities = await mirror.abilityCatalog(read, '9700', [103])
+    mirror.roster(
+      current.room,
+      current.game,
+      current.owner,
+      regressionSpells,
+      (key) => key.slice(4),
+      'HN10',
+      abilities,
+    )
+  }
+  const liveTick = () =>
+    mirror.tick(async () => ({
+      activePlayer: { riotId: 'Self#HN10', team: 'ORDER' },
+      gameData: { gameId: 9700, gameTime: 600, gameMode: 'CLASSIC' },
+      allPlayers: [
+        { riotId: 'Self#HN10', team: 'ORDER', isDead: false, respawnTimer: 0 },
+        {
+          riotId: 'EnemyMid#HN10',
+          team: 'CHAOS',
+          level: 11,
+          items: [{ itemID: 3071 }],
+        },
+      ],
+      events: { Events: [] },
+    }))
+
+  await poll()
+  await liveTick()
+  assert.equal(itemsCalls, 1)
+  assert.equal(championCalls, 1)
+  const failed = mirror.snapshot(false)
+  assert.equal(failed.players[0].abilityHaste, 0)
+  assert.equal(failed.players[0].ultimate, null)
+
+  await poll()
+  await liveTick()
+  assert.equal(itemsCalls, 2, 'items catalog retried after failure')
+  assert.equal(championCalls, 2, 'champion catalog retried after failure')
+  const recovered = mirror.snapshot(false)
+  assert.equal(recovered.players[0].abilityHaste, 20)
+  assert.ok(recovered.players[0].ultimate)
+  assert.equal(recovered.players[0].ultimate.rank, 2)
+
+  // Successful reads are cached for the rest of the game.
+  await poll()
+  assert.equal(itemsCalls, 2)
+  assert.equal(championCalls, 2)
+})

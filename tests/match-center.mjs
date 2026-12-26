@@ -382,3 +382,76 @@ export async function verifyLongList(page) {
   assert.equal(await page.locator('.mvp-mini').count(), 0)
   console.log('100 games, row 59 → 60 moved ' + shift + 'px')
 }
+
+// 920x660 at 150% scaling (CSS viewport ~613px): the KDA assist number must
+// stay clear of the 参团 metric label, including two-digit K/D/A values.
+export async function verifyScaledKdaSpacing(page, app) {
+  await page.setViewportSize({ width: 920, height: 660 })
+  await app.evaluate(({ BrowserWindow }) => {
+    BrowserWindow.getAllWindows()[0].webContents.setZoomFactor(1.5)
+  })
+  try {
+    await page.waitForFunction(() => innerWidth < 700)
+    await page.locator('.match-row .score-kda').first().waitFor()
+    const measure = () =>
+      page.evaluate(() => {
+        const results = document.querySelector('.match-row').closest('[class]')
+        return {
+          innerWidth,
+          dpr: devicePixelRatio,
+          rows: [...document.querySelectorAll('.match-row')].map((row) => {
+            const kda = row.querySelector('.score-kda').getBoundingClientRect()
+            const player = row.querySelector('.match-player').getBoundingClientRect()
+            const metrics = row.querySelector('.match-metrics').getBoundingClientRect()
+            const label = row.querySelector('.match-metrics span').getBoundingClientRect()
+            return {
+              text: row.querySelector('.score-kda').textContent.replace(/\s+/g, ' ').trim(),
+              kdaRight: kda.right,
+              playerRight: player.right,
+              metricsLeft: metrics.left,
+              labelLeft: label.left,
+              font: getComputedStyle(row.querySelector('.score-kda')).fontSize,
+            }
+          }),
+          overflow: document.documentElement.scrollWidth > innerWidth,
+          results,
+        }
+      })
+    const original = await measure()
+    assert.ok(original.rows.length > 0)
+    assert.equal(original.overflow, false)
+    for (const row of original.rows) {
+      assert.ok(
+        row.kdaRight + 4 <= row.metricsLeft,
+        'KDA overlaps metrics: ' + JSON.stringify(row),
+      )
+    }
+    await page.evaluate(() => {
+      for (const row of document.querySelectorAll('.match-row')) {
+        const nums = row.querySelectorAll('.score-kda .kda-num')
+        ;['12', '10', '18'].forEach((value, index) => {
+          if (nums[index]) nums[index].textContent = value
+        })
+      }
+    })
+    const wide = await measure()
+    for (const row of wide.rows) {
+      assert.ok(
+        row.kdaRight + 4 <= row.metricsLeft,
+        'two-digit KDA overlaps metrics: ' + JSON.stringify(row),
+      )
+      assert.ok(row.kdaRight <= row.playerRight + 0.5, 'KDA leaves player column')
+    }
+    if (process.env.RIFTLENS_BUGFIX_SHOT) {
+      await page.screenshot({ path: process.env.RIFTLENS_BUGFIX_SHOT })
+    }
+    console.log(
+      'Scaled KDA spacing OK',
+      JSON.stringify({ innerWidth: wide.innerWidth, dpr: wide.dpr, rows: wide.rows }),
+    )
+  } finally {
+    await app.evaluate(({ BrowserWindow }) => {
+      BrowserWindow.getAllWindows()[0].webContents.setZoomFactor(1)
+    })
+  }
+}

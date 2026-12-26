@@ -17,7 +17,7 @@ import { verifyDraftModes } from './draft-modes.mjs'
 import { checkFolder } from './folder.mjs'
 import { verifyIdentityRefresh } from './identity-refresh.mjs'
 import { verifyInterrupted } from './interrupted.mjs'
-import { verifyLongList, verifyMatchCenter } from './match-center.mjs'
+import { verifyLongList, verifyMatchCenter, verifyScaledKdaSpacing } from './match-center.mjs'
 import { verifyPanelWindow } from './ongoing-window.mjs'
 import { verifyOverview } from './overview.mjs'
 import { verifyPanels } from './panels.mjs'
@@ -208,6 +208,7 @@ async function verifyDesktop() {
       verifyPlayers,
       verifyPanelWindow,
       verifyTimerWindow,
+      verifyScaledKdaSpacing,
       verifyPlayerPage,
       verifyPlayerSession,
       verifyIdentityRefresh,

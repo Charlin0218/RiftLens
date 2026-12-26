@@ -333,6 +333,17 @@
   .match-player-info {
     gap: 6px;
   }
+  /* 40px portrait + 18px spells + gaps leave ~126px for the KDA; at 18px a
+     two-digit "12 / 10 / 18" overflowed into the 参团 label, so shrink it. */
+  .match-player .score-kda {
+    font-size: 15px;
+  }
+  .match-player .score-kda .kda-num {
+    min-width: 1.6ch;
+  }
+  .match-player .score-kda span:not(.kda-num) {
+    font-size: 0.8em;
+  }
   .match-player .portrait {
     --icon-size: 40px;
   }

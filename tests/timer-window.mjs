@@ -144,11 +144,27 @@ export async function verifyTimerWindow(page, app) {
         allPlayers: [
           {
             ...self,
+            team: 'ORDER',
             level: 4,
             scores: { kills: 0, deaths: 1, assists: 2 },
             isDead: feed.timeLeft > 0,
             respawnTimer: feed.timeLeft,
           },
+          ...(feed.enemySpell
+            ? [
+                {
+                  summonerName: '对手',
+                  team: 'CHAOS',
+                  championId: 64,
+                  level: 6,
+                  items: [],
+                  summonerSpells: {
+                    summonerSpellOne: { rawDisplayName: 'SummonerFlash' },
+                    summonerSpellTwo: { rawDisplayName: feed.enemySpell },
+                  },
+                },
+              ]
+            : []),
         ],
         events: {
           Events: [
@@ -167,6 +183,8 @@ export async function verifyTimerWindow(page, app) {
         feed.reads++
         return [
           { id: 4, cooldown: 300 },
+          { id: 12, cooldown: 360 },
+          { id: 14, cooldown: 180 },
           { id: 32, cooldown: 80 },
         ]
       }
@@ -216,6 +234,51 @@ export async function verifyTimerWindow(page, app) {
   await flash.click()
   await live.setViewportSize({ width: 304, height: 308 })
   await wheel(live, flash, 100, '2:52')
+  // Spellbook swap in the same slot: Teleport countdown must not carry over to Ignite.
+  await app.evaluate(({ app }) => {
+    app.sampleClock.enemySpell = 'SummonerTeleport'
+  })
+  const teleport = live.getByRole('button', { name: /传送 (?:开始|清除)倒计时/ })
+  await teleport.waitFor()
+  const beforeSwap = await live.evaluate(() => window.respawnTimer.read())
+  await teleport.click()
+  assert.equal(await teleport.getAttribute('aria-pressed'), 'true')
+  await app.evaluate(({ app }) => {
+    app.sampleClock.enemySpell = 'SummonerDot'
+  })
+  const ignite = live.getByRole('button', { name: /引燃 (?:开始|清除)倒计时/ })
+  await ignite.waitFor()
+  const afterSwap = await live.evaluate(() => window.respawnTimer.read())
+  assert.equal(afterSwap.round, beforeSwap.round, 'spell swap keeps the round')
+  const igniteSpell = afterSwap.players[0].spells[1]
+  assert.equal(igniteSpell.id, 14)
+  const estimate = Math.ceil(igniteSpell.seconds)
+  const clock = (seconds) =>
+    Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0')
+  assert.equal(await ignite.getAttribute('aria-pressed'), 'false')
+  assert.equal(await ignite.getAttribute('data-timer-state'), 'idle')
+  assert.equal((await ignite.innerText()).trim(), clock(estimate))
+  assert.equal(await live.locator('article button[aria-pressed=true]').count(), 1)
+  await ignite.click()
+  assert.equal(await ignite.getAttribute('aria-pressed'), 'true')
+  const started = (await ignite.innerText()).trim()
+  assert.ok(
+    [clock(estimate), clock(estimate - 1)].includes(started),
+    'ignite starts from its own estimate, got ' + started,
+  )
+  await ignite.click()
+  // Swapping back must not resume the abandoned Teleport countdown.
+  await app.evaluate(({ app }) => {
+    app.sampleClock.enemySpell = 'SummonerTeleport'
+  })
+  await teleport.waitFor()
+  assert.equal(await teleport.getAttribute('aria-pressed'), 'false')
+  await app.evaluate(({ app }) => {
+    delete app.sampleClock.enemySpell
+  })
+  await flash.waitFor()
+  assert.equal(await flash.getAttribute('aria-pressed'), 'true')
+  console.log('Spell swap resets countdown OK', clock(estimate))
   await click('显示计时小窗')
   await live.waitForFunction(() => document.hasFocus())
   assert.equal(app.windows().length, 2)

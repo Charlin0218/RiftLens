@@ -288,11 +288,12 @@ export class TimerMirror {
     }
     const cache = this.abilitiesBook
     if (!cache.itemsLoaded) {
-      cache.itemsLoaded = true
       try {
         cache.data.items = parseItemsCatalog(
           await read('/lol-game-data/assets/v1/items.json'),
         )
+        // Only a successful read locks the catalog; failures retry on the next poll.
+        cache.itemsLoaded = true
       } catch (reason) {
         console.warn(
           '装备急速目录不可用，按 0 估算',
@@ -314,12 +315,14 @@ export class TimerMirror {
     if (missing.length > 0) {
       await Promise.all(
         missing.map(async (id) => {
-          cache.fetchedChampions.add(id)
           try {
             const parsed = parseChampionCatalog(
               await read(`/lol-game-data/assets/v1/champions/${id}.json`),
             )
-            if (parsed) cache.data.champions[id] = parsed
+            if (parsed) {
+              cache.data.champions[id] = parsed
+              cache.fetchedChampions.add(id)
+            }
           } catch (reason) {
             console.warn(
               '英雄技能目录不可用',
@@ -396,7 +399,8 @@ export class TimerMirror {
         ? self.gameName + '#' + self.tagLine
         : undefined
     const next = { game: room.gameId, owner, mode }
-    if (!isDeepStrictEqual(this.scope, next)) {
+    const scopeChanged = !isDeepStrictEqual(this.scope, next)
+    if (scopeChanged) {
       this.round++
       this.scope = next
       this.feed.setScope(next)
@@ -407,9 +411,17 @@ export class TimerMirror {
     }
     if (catalog) this.book = { game: room.gameId, entries: catalog }
     if (abilities) {
+      // abilityCatalog runs just before this call for the same game, so keep its
+      // load state: an empty item table after a failed read must stay retryable.
+      const loaded = this.abilitiesBook
+      const itemsLoaded =
+        Object.keys(abilities.items).length > 0 ||
+        Boolean(
+          loaded && loaded.game === room.gameId && loaded.itemsLoaded,
+        )
       this.abilitiesBook = {
         game: room.gameId,
-        itemsLoaded: true,
+        itemsLoaded,
         fetchedChampions: new Set(
           Object.keys(abilities.champions).map(Number),
         ),
@@ -427,7 +439,9 @@ export class TimerMirror {
       resolve,
       server,
     )
-    if (sameRosterStructure(this.players, fresh)) {
+    // Live level/items belong to one game only: never carry them into a new game,
+    // even when the same enemy, champion, position and spells appear again.
+    if (!scopeChanged && sameRosterStructure(this.players, fresh)) {
       this.players = fresh.map((slot, index) => {
         const live = this.players[index].live
         return {
