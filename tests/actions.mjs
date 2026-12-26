@@ -91,6 +91,8 @@ export async function checkActions(page, app) {
   await button('立即刷新').waitFor()
   await click('自动化')
   await click('自动游戏流程')
+  const status = page.getByRole('status', { name: '方案与授权' })
+  assert.match(await status.innerText(), /本次未授权.*不会自动操作大厅/s)
   assert.equal(await page.getByRole('switch', { checked: true }).count(), 0)
   assert.ok(await button('启用本次大厅操作').isDisabled())
   assert.equal(readFileSync(trace, 'utf8'), '')
@@ -194,9 +196,11 @@ export async function checkActions(page, app) {
       scale: 'css',
       fullPage: true,
     })
+  assert.match(await status.innerText(), /偏好已保存.*本次未授权/s)
   await click('启用本次大厅操作')
   const banner = page.locator('.live-notice')
   await banner.filter({ hasText: '秒后接受' }).waitFor()
+  assert.match(await status.innerText(), /已启用 · 大厅操作.*满足条件后执行/s)
   await click('数据总览')
   await click('停止大厅操作')
   await banner.waitFor({ state: 'hidden' })
@@ -247,6 +251,7 @@ export async function checkActions(page, app) {
   await banner.waitFor({ state: 'hidden' })
   await page.reload()
   await click('自动化')
+  assert.match(await status.innerText(), /偏好已保存.*未连接大厅/s)
   await click('自动游戏流程')
   assert.equal(await page.getByRole('switch', { checked: true }).count(), 0)
   assert.equal(await banner.count(), 0)

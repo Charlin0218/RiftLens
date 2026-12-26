@@ -8,6 +8,8 @@ export async function checkAutomation(page, app) {
   const toggle = (label) =>
     page.getByRole('switch', { name: label, exact: true }).click()
   await click('自动化')
+  const status = page.getByRole('status', { name: '方案与授权' })
+  assert.match(await status.innerText(), /默认偏好.*未连接大厅/s)
   assert.equal(await page.getByRole('switch', { checked: true }).count(), 0)
   assert.equal(
     await page.evaluate(() => window.riftlens.watchFlow([true, false, false])),
@@ -32,6 +34,7 @@ export async function checkAutomation(page, app) {
   )
   await click('传送')
   await click('保存预设')
+  assert.match(await status.innerText(), /偏好已保存.*未连接大厅/s)
   await page.getByText(/当前预设.*电刑.*闪现.*传送/).waitFor()
   await click('大厅提醒')
   await toggle('匹配确认')
@@ -39,6 +42,7 @@ export async function checkAutomation(page, app) {
   await toggle('赛后复盘')
   await page.reload()
   await click('自动化')
+  assert.match(await status.innerText(), /偏好已保存.*未连接大厅/s)
   await click('大厅提醒')
   assert.equal(await page.getByRole('switch', { checked: true }).count(), 3)
   assert.match(await page.locator('.preset').innerText(), /电刑.*闪现.*传送/)
