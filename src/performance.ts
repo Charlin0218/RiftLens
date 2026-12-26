@@ -8,8 +8,36 @@ export const breakdowns = {
   queue: '模式',
   lane: '分路',
   flash: '闪现位置',
+  period: '开局时段',
+  weekday: '星期',
 }
 export type Breakdown = keyof typeof breakdowns
+
+export const weekdays = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
+export const periods = [
+  '00:00–06:00',
+  '06:00–12:00',
+  '12:00–18:00',
+  '18:00–24:00',
+]
+
+// Keep the chart in the same local time as the match rows.
+function slot(match: Match) {
+  const start = new Date(match.creation)
+  return {
+    day: (start.getDay() + 6) % 7,
+    period: Math.floor(start.getHours() / 6),
+  }
+}
+
+function timeGrid(rows: Match[]) {
+  const grid = periods.map(() => weekdays.map((): Match[] => []))
+  for (const match of rows) {
+    const { day, period } = slot(match)
+    grid[period][day].push(match)
+  }
+  return grid.map((cells) => cells.map(summarize))
+}
 
 function flash(match: Match) {
   const first = match.loadout?.spell1Id
@@ -24,6 +52,8 @@ function describe(match: Match, group: Breakdown) {
   if (group === 'champion') return hero(match)
   if (group === 'queue') return match.queueId == null ? null : mode(match)
   if (group === 'lane') return lane(match)
+  if (group === 'period') return periods[slot(match).period]
+  if (group === 'weekday') return weekdays[slot(match).day]
   return flash(match)
 }
 
@@ -72,10 +102,17 @@ export function performance(matches: Match[], group: Breakdown, limit: number) {
         stats: summarize(games),
       }
     })
-    .sort((left, right) => right.count - left.count)
+    .sort((left, right) => {
+      if (group === 'period')
+        return slot(left.first).period - slot(right.first).period
+      if (group === 'weekday')
+        return slot(left.first).day - slot(right.first).day
+      return right.count - left.count
+    })
   return {
     rows,
     items,
+    grid: group === 'period' || group === 'weekday' ? timeGrid(rows) : null,
     excluded: matches.length - all.length,
     total: summarize(rows),
     streaks: streaks(rows),

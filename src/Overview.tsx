@@ -1,9 +1,69 @@
 import { useState } from 'react'
 
 import { fixed, hero, outcome } from './matches.ts'
-import { breakdowns, performance, type Breakdown } from './performance.ts'
+import {
+  breakdowns,
+  performance,
+  periods,
+  weekdays,
+  type Breakdown,
+} from './performance.ts'
 import type { Match } from './review.ts'
 import './overview.css'
+
+function StartTimes({
+  grid,
+}: {
+  grid: NonNullable<ReturnType<typeof performance>['grid']>
+}) {
+  return (
+    <table className="start-times" aria-label="开局时间分布">
+      <caption>按本机时间统计开局，横线表示该时段没有对局。</caption>
+      <thead>
+        <tr>
+          <th scope="col">开局时间</th>
+          {weekdays.map((day) => (
+            <th key={day} scope="col">
+              {day}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {grid.map((cells, index) => (
+          <tr key={periods[index]}>
+            <th scope="row">{periods[index]}</th>
+            {cells.map(({ wins, losses, winRate }, day) => (
+              <td
+                key={weekdays[day]}
+                data-result={
+                  winRate == null
+                    ? 'empty'
+                    : wins > losses
+                      ? 'positive'
+                      : wins < losses
+                        ? 'negative'
+                        : 'even'
+                }
+              >
+                {winRate == null ? (
+                  '—'
+                ) : (
+                  <>
+                    <b>{fixed(winRate, '%')}</b>
+                    <small>
+                      {wins} 胜 {losses} 负
+                    </small>
+                  </>
+                )}
+              </td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
+}
 
 export function Overview({
   matches,
@@ -14,7 +74,7 @@ export function Overview({
 }) {
   const [group, setGroup] = useState<Breakdown>('champion')
   const [limit, setLimit] = useState(0)
-  const { rows, items, streaks, total, excluded } = performance(
+  const { rows, items, grid, streaks, total, excluded } = performance(
     matches,
     group,
     limit,
@@ -22,7 +82,7 @@ export function Overview({
   return (
     <div className="wide overview">
       <div className="line">
-        <h1>数据总览</h1>
+        <h1>个人表现</h1>
         <div className="line">
           <small role="status">
             {rows.length} 局有效 · {total.wins} 胜 {total.losses} 负
@@ -104,6 +164,7 @@ export function Overview({
             ))}
           </div>
         </div>
+        {grid && items.length > 0 && <StartTimes grid={grid} />}
         {items.length ? (
           <table aria-label={breakdowns[group] + '表现'}>
             <thead>

@@ -1,3 +1,11 @@
+.wide.overview {
+  max-width: 1160px;
+  padding-inline: 16px;
+}
+.overview h1 {
+  font-size: 25px;
+  margin: 0;
+}
 .overview .line {
   flex-wrap: wrap;
 }
@@ -34,4 +42,48 @@
   display: block;
   height: 100%;
   background: var(--mint);
+}
+.start-times {
+  border-collapse: separate;
+  border-spacing: 5px;
+  table-layout: fixed;
+  font-variant-numeric: tabular-nums;
+}
+.start-times caption {
+  text-align: left;
+  font-size: 13px;
+  color: var(--dim);
+}
+.start-times th,
+.start-times td {
+  text-align: center;
+  padding: 5px 0;
+  border: none;
+}
+.start-times th:first-child {
+  width: 102px;
+  text-align: left;
+  font-size: 13px;
+}
+.start-times td {
+  height: 53px;
+  background: #213747;
+  border-radius: 5px;
+}
+.start-times [data-result='positive'] {
+  color: var(--mint);
+  background: #153f3c;
+}
+.start-times [data-result='negative'] {
+  color: #ffa2ad;
+  background: #402936;
+}
+.start-times [data-result='empty'] {
+  color: #8197aa;
+  background: #0d1924;
+}
+.start-times small {
+  display: block;
+  font-size: 12px;
+  color: #c7d5df;
 }

@@ -41,6 +41,31 @@ export async function verifyOverview(page) {
     )
     await overview.getByLabel('统计范围').selectOption('10')
     await overview.getByText('10 局有效 · 6 胜 4 负').waitFor()
+    for (const group of ['星期', '开局时段']) {
+      await click(group)
+      const grid = page.getByRole('table', { name: '开局时间分布' })
+      assert.equal(await grid.getByRole('cell').count(), 28)
+      const results = await grid.getByRole('cell').allTextContents()
+      const scores = results
+        .filter((text) => text !== '—')
+        .map((text) =>
+          text
+            .match(/%(\d+) 胜 (\d+) 负/)
+            .slice(1)
+            .map(Number),
+        )
+      assert.equal(
+        scores.reduce((sum, [wins]) => sum + wins, 0),
+        6,
+      )
+      assert.equal(
+        scores.reduce((sum, [, losses]) => sum + losses, 0),
+        4,
+      )
+      assert.ok(
+        await page.evaluate(() => document.body.scrollWidth <= innerWidth),
+      )
+    }
     await click('模式')
     assert.deepEqual(await counts(), [
       ['单双排 #420', 8],

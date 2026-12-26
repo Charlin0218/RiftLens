@@ -5,6 +5,42 @@ import { demo } from './matches.ts'
 import { performance } from './performance.ts'
 import type { Match } from './review.ts'
 
+test('本机开局时间按周一至周日、每六小时分组，午夜归入次日', () => {
+  const games = [
+    [7, 23, 59],
+    [8, 0, 0],
+    [8, 5, 59],
+    [8, 6, 0],
+    [8, 12, 0],
+    [8, 18, 0],
+  ].map(([day, hour, minute], index) => ({
+    ...demo()[index],
+    creation: new Date(2024, 0, day, hour, minute).getTime(),
+    win: index === 1,
+  }))
+  const rows = [...games, games[1], { ...demo()[6], remake: true }]
+  const { items, grid } = performance(rows, 'weekday', 0)
+  assert.deepEqual(
+    items.map(({ label, count }) => [label, count]),
+    [
+      ['周一', 5],
+      ['周日', 1],
+    ],
+  )
+  assert.ok(grid)
+  assert.equal(grid[0][0].winRate, 50)
+  assert.equal(grid[3][6].winRate, 0)
+  assert.equal(grid[0][1].winRate, null)
+  const recent = performance(rows, 'period', 3)
+  assert.deepEqual(
+    recent.items.map((item) => item.label),
+    ['06:00–12:00', '12:00–18:00', '18:00–24:00'],
+  )
+  assert.equal(recent.grid?.[0][0].winRate, null)
+  assert.equal(recent.grid?.[3][6].winRate, null)
+  assert.equal(performance([], 'weekday', 0).grid?.flat().length, 28)
+})
+
 test('仅同一来源内去重并排除冲突、中止和重开，先排序再截样本', () => {
   const [first, second, third, fourth, fifth, sixth] = demo()
   const rows = [
