@@ -19,6 +19,7 @@ import {
   type Read,
 } from './lobby.cjs'
 import { LobbyError } from './lobby-provider.cjs'
+import { readRoomStatus } from './room-status.cjs'
 import type { TimerMirror } from './timer-mirror.cjs'
 
 // Same-region League Client match history and gameflow grouping adapted from
@@ -217,9 +218,14 @@ export function publicTeams(
 async function ongoing(read: Read, selection: Selection, timer?: TimerMirror) {
   const owner = object(await read(current))
   const self = profile(owner)
-  if (!self || !matchesAccount(self, selection))
+  if (
+    !self ||
+    !matchesAccount(self, selection) ||
+    !matchesPlatform(owner, selection.server)
+  )
     return { state: 'changed' } as const
   const session = object(await read(flow))
+  const room = await readRoomStatus(read, session.phase, self, selection.server)
   const raw = session.phase === 'ChampSelect' ? await read(draft) : null
   const game = object(session.gameData)
   const id = rosterId(game.gameId)
@@ -230,8 +236,13 @@ async function ongoing(read: Read, selection: Selection, timer?: TimerMirror) {
     list(game.playerChampionSelections).length
       ? await timer.catalog(read, id)
       : undefined
-  const after = profile(await read(current))
-  if (!sameProfile(self, after)) return { state: 'changed' } as const
+  const after = await read(current)
+  if (
+    !sameProfile(self, profile(after)) ||
+    !matchesPlatform(after, selection.server)
+  )
+    return { state: 'changed' } as const
+  if (room) return { state: 'idle', room } as const
   return { state: 'received', session, raw, self, owner, catalog } as const
 }
 
