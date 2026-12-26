@@ -4,6 +4,21 @@ import { buildReview } from './coach.ts'
 import { date, kda } from './matches.ts'
 import { type Match, priorities, review } from './review.ts'
 
+// Wraps each number (with an optional % sign) so comparison values render bold.
+function emphasizeNumbers(text: string) {
+  return text
+    .split(/(\d+(?:\.\d+)?%?)/)
+    .map((part, index) =>
+      /^\d/.test(part) ? (
+        <b className="fact-num" key={index}>
+          {part}
+        </b>
+      ) : (
+        part
+      ),
+    )
+}
+
 export type ReviewPlan = { facts: string; order: number[] }
 export type PlanProps = {
   plan?: ReviewPlan
@@ -142,8 +157,8 @@ function ReportContent({
           ))}
         </nav>
         <div className="fact">
-          <b>{card.fact}</b>
-          <span>{card.reference}</span>
+          <b>{emphasizeNumbers(card.fact)}</b>
+          <span>{emphasizeNumbers(card.reference)}</span>
         </div>
         <p>{card.tip}</p>
         <details>

@@ -47,7 +47,7 @@
 }
 .skin-comparison {
   margin-top: 16px;
-  background: #0d1a24;
+  background: var(--bg-1);
   border: 1px solid var(--stroke);
   border-radius: 9px;
   padding: 12px 16px;
@@ -63,7 +63,7 @@
   margin: 10px 0;
 }
 .skin-comparison [role='alert'] {
-  color: #ff8290;
+  color: var(--loss);
 }
 .comparison-body {
   display: grid;
@@ -80,7 +80,7 @@
   background: var(--panel);
   color: inherit;
   border: 1px solid var(--stroke);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   padding: 10px;
 }
 .comparison-body ul {
@@ -145,7 +145,7 @@
   color: var(--mint);
 }
 .room-tools [role='alert'] {
-  color: #ffa0a8;
+  color: var(--loss);
 }
 .tag-directory-list {
   list-style: none;
@@ -161,7 +161,7 @@
   padding: 12px 14px;
   border: 1px solid var(--stroke);
   border-radius: 9px;
-  background: #0d1a24;
+  background: var(--bg-1);
 }
 .tag-directory-title,
 .tag-directory-check,
@@ -186,7 +186,7 @@
   flex-wrap: wrap;
 }
 .tag-directory-title [aria-label] {
-  color: #efc777;
+  color: var(--gold);
 }
 .tag-chips span {
   overflow-wrap: anywhere;
@@ -315,7 +315,7 @@
 }
 .replay-hero {
   padding: clamp(18px, 3vw, 38px) 24px;
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   margin: 0 0 20px;
   min-height: 150px;
 }
@@ -331,7 +331,7 @@
   margin: 0;
 }
 .replay-state {
-  background: #0e1925;
+  background: var(--bg-1);
   padding: 16px 18px;
   border-radius: 9px;
   margin: 14px 0;
@@ -367,12 +367,12 @@
   margin-top: 15px;
   padding: 13px 18px;
   gap: 32px;
-  background: #0e1925;
+  background: var(--bg-1);
   border-radius: 8px;
 }
 .tool-totals b {
   font-size: 17px;
-  color: #e7f0f8;
+  color: var(--text);
   margin-left: 10px;
 }
 .loot-table {
@@ -389,7 +389,7 @@
 .loot-table > div:first-child {
   font-size: 13px;
   color: var(--dim);
-  background: #182938;
+  background: var(--bg-3);
   position: sticky;
   top: 0;
 }
@@ -433,7 +433,7 @@
   scrollbar-width: thin;
 }
 .reward-groups article {
-  background: #152736;
+  background: var(--bg-3);
   border: 1px solid var(--stroke);
   border-radius: 8px;
   padding: 14px 18px;

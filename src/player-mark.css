@@ -5,7 +5,7 @@
 }
 button.player-mark.marked,
 .mark-title button[aria-pressed='true'] {
-  color: #ffd37a;
+  color: var(--gold);
   background: #3a3022;
   border-color: #7e6233;
 }
@@ -14,8 +14,8 @@ button.player-mark.marked,
   max-height: 90vh;
   padding: 20px 22px;
   border: 1px solid #395267;
-  border-radius: 14px;
-  background: #101d2a;
+  border-radius: var(--radius-lg);
+  background: var(--bg-2);
   color: inherit;
   box-shadow: 0 20px 65px #0009;
   font-size: 13px;
@@ -58,7 +58,7 @@ button.player-mark.marked,
   width: 100%;
   margin-top: 5px;
   padding: 8px 11px;
-  background: #0c1620;
+  background: var(--bg-0);
   color: inherit;
   border: 1px solid #314758;
   border-radius: 7px;
@@ -70,7 +70,7 @@ button.player-mark.marked,
 }
 .mark-dialog .danger,
 .mark-dialog [role='alert'] {
-  color: #ff9eaa;
+  color: var(--loss);
 }
 .mark-actions {
   justify-content: flex-end;
@@ -110,5 +110,5 @@ button.player-mark.marked,
   color: var(--mint);
 }
 .meetings em.enemy {
-  color: #ffa3ac;
+  color: var(--loss);
 }

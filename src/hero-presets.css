@@ -1,6 +1,6 @@
 .hero-presets {
   --preset-line: #2d4358;
-  --preset-bg: #192a3b;
+  --preset-bg: var(--bg-3);
   display: grid;
   grid-template-columns: clamp(168px, 19%, 244px) minmax(0, 1fr);
   gap: 24px;
@@ -8,7 +8,7 @@
   padding: 18px 22px 18px 16px;
   background: #132232;
   border: 1px solid var(--stroke);
-  border-radius: 10px;
+  border-radius: var(--radius-md);
 }
 .hero-presets button {
   font-size: 14px;
@@ -34,7 +34,7 @@
 }
 .preset-heroes .portrait {
   --icon-size: 27px;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
 }
 .preset-heroes input {
   width: 100%;
@@ -63,7 +63,7 @@
 }
 .preset-hero-list button[aria-pressed='true'],
 .preset-hero-list button:hover {
-  background: #23384b;
+  background: var(--rule);
   color: #fff;
   border-color: transparent;
 }
@@ -184,7 +184,7 @@
 .preset-rune-row button {
   --icon-size: clamp(30px, 4vh, 42px);
   border-radius: 50%;
-  background: #0b1621;
+  background: var(--bg-0);
   box-shadow: 0 0 0 2px #354e63;
 }
 .preset-primary-tree .preset-rune-row:first-child button {
@@ -210,7 +210,7 @@
 .preset-rune-row button[aria-pressed='true'] {
   box-shadow:
     0 0 0 2px var(--mint),
-    0 0 12px #3ee4be5c;
+    0 0 12px color-mix(in srgb, var(--mint) 36%, transparent);
   background: #102439;
   color: inherit;
 }
@@ -242,7 +242,7 @@
 .preset-hotkeys kbd {
   padding: 0 4px;
   border: 1px solid var(--preset-line);
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   font:
     600 14px 'Segoe UI',
     sans-serif;
@@ -250,7 +250,7 @@
 .preset-hotkeys button,
 .preset-spell-grid button {
   --icon-size: 36px;
-  background: #142437;
+  background: var(--bg-3);
   border-color: #365067;
 }
 .preset-spell-grid {
@@ -272,13 +272,13 @@
   color: #b4cde2;
 }
 .preset-actions [role='alert'] {
-  color: #ff9da9;
+  color: var(--loss);
 }
 .preset-discard {
   background: var(--panel);
   color: inherit;
   padding: 22px;
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   border: 1px solid #385770;
 }
 .preset-discard::backdrop {

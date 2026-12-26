@@ -33,7 +33,7 @@
   color: var(--dim);
 }
 .settings-page [role='alert'] {
-  color: #ffa0a8;
+  color: var(--loss);
 }
 .setting-row,
 .preference-actions {
@@ -60,7 +60,7 @@
 .settings-page .tray-toggle {
   padding: 3px;
   width: 42px;
-  border-radius: 14px;
+  border-radius: var(--radius-lg);
 }
 .tray-toggle span {
   display: block;

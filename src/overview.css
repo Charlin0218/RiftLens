@@ -1,5 +1,5 @@
 .wide.overview {
-  max-width: 1160px;
+  max-width: var(--page-max-narrow);
   padding-inline: 16px;
 }
 .overview h1 {
@@ -24,7 +24,7 @@
   color: var(--mint);
 }
 .overview .run-lost {
-  color: #ff99a3;
+  color: var(--loss);
 }
 .overview-rate {
   display: flex;
@@ -35,7 +35,7 @@
   width: clamp(40px, 6vw, 86px);
   height: 6px;
   background: #ae5164;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   overflow: hidden;
 }
 .overview-rate i {
@@ -75,12 +75,12 @@
   background: #153f3c;
 }
 .start-times [data-result='negative'] {
-  color: #ffa2ad;
+  color: var(--loss);
   background: #402936;
 }
 .start-times [data-result='empty'] {
   color: #8197aa;
-  background: #0d1924;
+  background: var(--bg-1);
 }
 .start-times small {
   display: block;

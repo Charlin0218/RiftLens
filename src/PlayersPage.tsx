@@ -295,20 +295,22 @@ export function PlayersPage(props: Props) {
       )}
       {demoMode || bridge ? (
         <>
-          <div
-            className="player-tabs"
-            role="group"
-            aria-label="已打开的玩家"
-            ref={strip}
-          >
-            {workspace.tabs.map((item) => (
-              <TabButton
-                item={item}
-                key={item.key}
-                workspace={workspace}
-                demoMode={demoMode}
-              />
-            ))}
+          <div className="player-tabs-frame">
+            <div
+              className="player-tabs"
+              role="group"
+              aria-label="已打开的玩家"
+              ref={strip}
+            >
+              {workspace.tabs.map((item) => (
+                <TabButton
+                  item={item}
+                  key={item.key}
+                  workspace={workspace}
+                  demoMode={demoMode}
+                />
+              ))}
+            </div>
           </div>
           <Results
             key={[active, workspace.tab.page, revision].join(':')}

@@ -30,7 +30,7 @@
 .report-options select {
   font-size: 13px;
   padding: 5px 10px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
 }
 .report-options select {
   max-width: 100%;
@@ -39,15 +39,17 @@
   flex: 1;
 }
 .metric-group {
-  background: #0b1723;
+  background: var(--bg-1);
   border: 1px solid #203243;
   border-radius: 9px;
   margin: 0 0 10px;
   padding: 0 10px 7px;
 }
+/* Two-team charts use ally blue vs enemy red so mint stays free for
+   self / win highlighting. */
 .is-ally {
-  --side: var(--mint);
-  --wash: #123334;
+  --side: var(--ally);
+  --wash: color-mix(in srgb, var(--ally) 14%, var(--bg-2));
 }
 .is-enemy {
   --side: var(--loss);
@@ -72,10 +74,11 @@
   gap: 12px;
   text-align: right;
   padding: 5px 7px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
 }
 .metric-line.self {
   background: var(--wash);
+  box-shadow: inset 2px 0 var(--mint);
 }
 .metric-line:hover {
   background: #ffffff0a;
@@ -100,7 +103,7 @@
   --icon-size: 26px;
 }
 .metric-track {
-  background: #1a2a39;
+  background: var(--bg-3);
   border-radius: 3px;
   overflow: hidden;
 }
@@ -195,14 +198,14 @@
 .measure-table th[scope='rowgroup'] {
   color: #9eb2c6;
   text-align: left;
-  background: #091521;
+  background: var(--bg-0);
   padding-left: 9px;
 }
 .measure-table tr:hover {
   background: #ffffff08;
 }
 .measure-table .self {
-  background: #143737;
+  background: color-mix(in srgb, var(--mint) 12%, var(--bg-3));
 }
 .measure-table td b {
   color: var(--gold);

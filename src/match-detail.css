@@ -1,5 +1,5 @@
 .match-detail {
-  background: #101d29;
+  background: var(--bg-2);
   border-radius: 0 0 11px 11px;
   border-top: 1px solid var(--stroke);
   overflow-wrap: anywhere;
@@ -10,7 +10,7 @@
   padding: 0 13px;
   gap: 12px;
   border-bottom: 1px solid var(--stroke);
-  background: #0d1824;
+  background: var(--bg-1);
 }
 .match-detail-tabs {
   display: flex;
@@ -43,7 +43,7 @@
 .match-detail .match-detail-ai {
   border: 1px solid #305953;
   background: #123432;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   font-size: 13px;
   padding: 4px 12px;
   color: var(--mint);
@@ -74,7 +74,7 @@
 }
 .match-replay:hover,
 .match-close:hover {
-  background: #152937;
+  background: var(--bg-3);
 }
 .match-detail [role='tabpanel'] > section {
   border: 0;

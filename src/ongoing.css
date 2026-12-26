@@ -9,9 +9,9 @@
   align-items: center;
   min-height: 24px;
   padding: 2px 8px;
-  border: 1px solid color-mix(in srgb, var(--accent, #69b7ff) 42%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent, var(--ally)) 42%, transparent);
   border-radius: 999px;
-  color: var(--accent, #69b7ff);
+  color: var(--accent, var(--ally));
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -70,7 +70,7 @@
   padding: 10px;
   border-radius: 8px;
   list-style: none;
-  background: #101d2a;
+  background: var(--bg-2);
 }
 .live-summary time {
   color: #91c5f5;
@@ -84,7 +84,7 @@
   color: var(--dim);
   margin: 12px 0 0;
   padding: 9px 12px;
-  background: #12202e;
+  background: var(--bg-2);
   border: 1px solid #1e3143;
   border-radius: 8px;
 }
@@ -99,11 +99,11 @@
 .live-side {
   display: flow-root;
   position: relative;
-  --team: #6cbaff;
+  --team: var(--ally);
   min-width: 0;
 }
 .side-other {
-  --team: #fe8696;
+  --team: var(--loss);
 }
 .side-all {
   --team: var(--mint);
@@ -129,7 +129,7 @@
   gap: 9px;
 }
 .live-card {
-  background: #101d2a;
+  background: var(--bg-2);
   border-radius: 9px;
   padding: 12px 10px 10px;
   border: 1px solid #223546;
@@ -138,7 +138,7 @@
 }
 .live-card.is-self {
   border-color: #398276;
-  background: linear-gradient(155deg, #143237, #111e2b 65%);
+  background: linear-gradient(155deg, #143237, var(--bg-2) 65%);
 }
 .live-card .live-player {
   width: 100%;
@@ -202,13 +202,13 @@
 }
 .live-last .portrait {
   --icon-size: 19px;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
 }
 .live-last b {
-  color: #64dbb9;
+  color: var(--mint);
 }
 .live-last.lost b {
-  color: #ff96a0;
+  color: var(--loss);
 }
 .live-last > span:nth-child(3) {
   color: #b1c1d0;

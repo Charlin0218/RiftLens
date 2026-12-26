@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type CSSProperties } from 'react'
 
 import type { MatchTimeline } from '../desktop/timeline.cts'
 import { heroes } from './champions.ts'
@@ -73,8 +73,8 @@ function Graph({ points, active, move, isDiff }: GraphProps) {
           y2={height}
           gradientUnits="userSpaceOnUse"
         >
-          <stop offset="50%" stopColor="#60e3cb" />
-          <stop offset="50%" stopColor="#ff829b" />
+          <stop offset="50%" stopColor="var(--ally)" />
+          <stop offset="50%" stopColor="var(--loss)" />
         </linearGradient>
       </defs>
       {ticks.map((ratio) => {
@@ -90,7 +90,7 @@ function Graph({ points, active, move, isDiff }: GraphProps) {
               x2={width}
               y1={ratio * height}
               y2={ratio * height}
-              stroke={value === 0 ? '#688093' : '#243846'}
+              stroke={value === 0 ? 'var(--dim)' : 'var(--rule)'}
             />
             <text x={ratio * width} y={height + 25} textAnchor="middle">
               {clockText(duration * ratio)}
@@ -102,8 +102,8 @@ function Graph({ points, active, move, isDiff }: GraphProps) {
         const color = isDiff
           ? 'url(#' + id + ')'
           : index === 0
-            ? '#60e3cb'
-            : '#ff829b'
+            ? 'var(--ally)'
+            : 'var(--loss)'
         const segments = lineSegments(points, (i) => points[i][field], x, y)
         return (
           <g key={field}>
@@ -320,6 +320,14 @@ export function TimelineChart({
           <input
             className="frame-slider"
             type="range"
+            style={
+              {
+                '--slider-progress':
+                  (points.length > 1
+                    ? (active * 100) / (points.length - 1)
+                    : 100) + '%',
+              } as CSSProperties
+            }
             aria-label="时间线采样点"
             aria-valuetext={clockText(current.timestamp) + ' ' + lead}
             min={0}

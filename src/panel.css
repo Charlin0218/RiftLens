@@ -58,7 +58,7 @@ main {
   padding: 0 10px 10px;
 }
 section {
-  --tint: #77beff;
+  --tint: var(--ally);
 }
 section.other {
   --tint: var(--loss);
@@ -84,7 +84,7 @@ h2 span {
 }
 article {
   padding: 5px 9px;
-  background: #111f2d;
+  background: var(--bg-2);
   border-bottom: 1px solid #223140;
   text-align: center;
   gap: 5px;
@@ -137,27 +137,10 @@ article small {
 }
 /* Fewer than 5 counted games: desaturate the winrate as a low-sample cue. */
 .rate.low-sample {
-  color: color-mix(in srgb, var(--mint) 40%, var(--dim));
+  color: color-mix(in srgb, var(--mint) 28%, var(--dim));
   font-weight: 500;
 }
-.pin-state {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  flex: none;
-  padding: 1px 6px;
-  border: 1px solid var(--rule);
-  border-radius: 999px;
-  background: var(--bg-3);
-  color: var(--dim);
-  font-size: 12px;
-  white-space: nowrap;
-}
-.pin-state.is-pinned {
-  color: var(--mint);
-  border-color: color-mix(in srgb, var(--mint) 55%, var(--rule));
-  background: color-mix(in srgb, var(--mint) 12%, var(--bg-3));
-}
+/* .pin-state is defined once in tokens.css for both small windows. */
 .empty-pin {
   position: fixed;
   top: 10px;
@@ -174,7 +157,7 @@ article small {
   place-items: center;
   width: 22px;
   height: 22px;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
 }
 .neutral {
   color: #cfdeea;
@@ -208,7 +191,7 @@ article small {
     gap: 3px;
   }
   article div {
-    min-width: 45px;
+    min-width: 52px;
   }
   .streak {
     width: 65px;

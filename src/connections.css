@@ -1,6 +1,6 @@
 .wide.sources {
   padding-inline: 16px;
-  max-width: 1160px;
+  max-width: var(--page-max-narrow);
 }
 .sources-heading h1 {
   font-size: 25px;
@@ -22,7 +22,7 @@
 }
 .diagnostic-export
   :is([data-result='failed'], [data-result='exists'], [data-result='invalid']) {
-  color: #ffa0a8;
+  color: var(--loss);
 }
 .connections {
   display: grid;
@@ -86,7 +86,7 @@
 }
 .connections p {
   margin: 0;
-  color: #aabecf;
+  color: var(--dim);
 }
 .connections section > small {
   margin-top: auto;
@@ -164,7 +164,7 @@
 }
 .connections [role='alert'],
 .signal.problem {
-  color: #ffa0a8;
+  color: var(--loss);
 }
 .sources > p {
   color: var(--dim);

@@ -35,7 +35,7 @@
   color: inherit;
   border: 0;
   border-left: 3px solid var(--accent);
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   width: 100%;
   height: 110px;
   background: linear-gradient(100deg, var(--tint), transparent 45%);
@@ -46,13 +46,13 @@
   --tint: #1c2936;
 }
 .match-row.match-loss {
-  --accent: var(--loss, #ff8290);
+  --accent: var(--loss);
   --tint: #31212c;
 }
 .match-row:hover {
   border-color: var(--accent);
   color: inherit;
-  background: linear-gradient(100deg, var(--tint), #172736 68%);
+  background: linear-gradient(100deg, var(--tint), var(--bg-3) 68%);
 }
 .match-row[aria-expanded='true'] {
   border-radius: 10px 10px 0 0;
@@ -125,7 +125,7 @@
   position: absolute;
   right: -4px;
   bottom: -2px;
-  background: #091421;
+  background: var(--bg-0);
   color: #eef6fc;
   font-size: 12px;
   font-weight: 700;
@@ -182,7 +182,7 @@
   grid-template-columns: 1fr 48px;
   text-align: right;
   font-size: 14px;
-  color: #e5eff8;
+  color: var(--text);
   font-weight: 600;
 }
 .match-metrics .contribution small,
@@ -228,6 +228,12 @@
 .roster-player .portrait {
   --icon-size: 16px;
   border-radius: 3px;
+}
+/* Clickable roster avatars show a subtle mint outline on hover or focus. */
+.match-summary button.roster-player:hover .portrait,
+.match-summary button.roster-player:focus-visible .portrait {
+  outline: 1.5px solid color-mix(in srgb, var(--mint) 65%, transparent);
+  outline-offset: 1px;
 }
 .roster-player.is-self {
   color: var(--mint);

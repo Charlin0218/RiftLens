@@ -19,8 +19,8 @@
   top: 0;
   z-index: 1;
   min-height: 38px;
-  color: #a8baca;
-  background: #182938;
+  color: var(--dim);
+  background: var(--bg-3);
 }
 .friend-name {
   display: flex;

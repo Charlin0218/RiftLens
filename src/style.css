@@ -70,6 +70,11 @@ button[aria-pressed='true'] {
 }
 button:disabled {
   opacity: 0.6;
+  cursor: not-allowed;
+}
+/* Only an explicit busy state shows the progress cursor. */
+button[aria-busy='true'],
+button.is-busy {
   cursor: progress;
 }
 button:focus-visible,
@@ -193,7 +198,7 @@ select {
   text-align: left;
   margin-bottom: 8px;
   padding: 12px;
-  background: #101b27;
+  background: var(--bg-1);
 }
 .list button:hover,
 .list button[aria-pressed='true'] {
@@ -220,17 +225,17 @@ em,
   font-size: 14px;
   min-width: 32px;
   height: 32px;
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   font-weight: 600;
 }
 .win {
   background: #18433e;
-  color: #79eed0;
+  color: var(--mint);
 }
 .loss,
 .danger {
   background: #422831;
-  color: #ffa0a8;
+  color: var(--loss);
 }
 section,
 .model {
@@ -272,10 +277,10 @@ section,
   background:
     linear-gradient(
       90deg,
-      #0c1a28 0%,
-      #0c1a28f0 19%,
-      #0c1a28c9 max(34%, 250px),
-      #0c1a2810 64%,
+      var(--bg-1) 0%,
+      color-mix(in srgb, var(--bg-1) 94%, transparent) 19%,
+      color-mix(in srgb, var(--bg-1) 79%, transparent) max(34%, 250px),
+      color-mix(in srgb, var(--bg-1) 6%, transparent) 64%,
       transparent 86%,
       #07152420
     ),
@@ -283,7 +288,7 @@ section,
 }
 @media (max-width: 760px) {
   .splash::after {
-    background: linear-gradient(90deg, #0c1a28, #0c1a28df 34%, #0c1a2822 78%);
+    background: linear-gradient(90deg, var(--bg-1), color-mix(in srgb, var(--bg-1) 87%, transparent) 34%, color-mix(in srgb, var(--bg-1) 13%, transparent) 78%);
   }
 }
 .hero h1 {
@@ -332,12 +337,23 @@ strong {
 .coach button {
   padding: 6px 14px;
 }
+/* Personal review takeaway: the baseline comparison is the visual anchor. */
 .fact b {
-  font-size: 17px;
+  font-size: 16px;
+  font-weight: 700;
   color: var(--mint);
+  font-variant-numeric: tabular-nums;
 }
 .fact span {
-  font-size: 13px;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.fact .fact-num {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.fact span .fact-num {
+  color: var(--text);
 }
 .coach p {
   color: #cedce7;
@@ -359,7 +375,7 @@ summary {
 }
 .model {
   padding-block: 16px;
-  background: linear-gradient(105deg, #182337, #121e2e);
+  background: linear-gradient(105deg, #182337, var(--bg-2));
 }
 .model summary {
   font-size: 16px;

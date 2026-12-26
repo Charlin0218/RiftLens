@@ -7,7 +7,7 @@
 .pair-card {
   min-width: 0;
   padding: 14px;
-  background: linear-gradient(160deg, var(--wash), #0c1925 73%);
+  background: linear-gradient(160deg, var(--wash), var(--bg-1) 73%);
   border-radius: 9px;
   --icon-size: 27px;
   font-size: 13px;

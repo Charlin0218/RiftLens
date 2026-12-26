@@ -48,13 +48,22 @@
   color: var(--dim);
   font-size: 13px;
 }
-.automation-status > :nth-child(2) {
-  border-inline: 1px solid var(--stroke);
-  padding-inline: 14px;
-  color: #d1dfe8;
+/* Status capsules: inactive / unauthorized states stay neutral outlines,
+   authorized and active states use the mint accent. */
+.automation-status > span {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--dim);
+  white-space: nowrap;
 }
 .automation-status [data-active='true'] {
   color: var(--mint);
+  border-color: color-mix(in srgb, var(--mint) 55%, var(--rule));
+  background: color-mix(in srgb, var(--mint) 12%, var(--bg-2));
 }
 .automation section {
   padding: 22px 24px;
@@ -116,7 +125,7 @@
   font-size: 13px;
 }
 .automation select {
-  color: #e4edf6;
+  color: var(--text);
 }
 .automation .line > select {
   flex: 0 1 155px;
@@ -187,10 +196,10 @@
   background: #345071;
 }
 .automation .runlog {
-  background: #0c1621;
+  background: var(--bg-0);
   padding: 16px;
   margin-top: 18px;
-  border-radius: 10px;
+  border-radius: var(--radius-md);
 }
 .automation .runlog > div {
   padding-top: 10px;
@@ -222,7 +231,7 @@
 }
 .live-notice span {
   flex: 1;
-  color: #e3edf5;
+  color: var(--text);
 }
 .live-actions strong {
   font-size: 14px;
@@ -233,7 +242,7 @@
 .live-actions .execution-status {
   margin: 20px 0 14px;
   padding: 14px;
-  background: #0c1621;
+  background: var(--bg-0);
   border-radius: 8px;
   color: var(--mint);
 }
@@ -257,7 +266,7 @@
 }
 .draft-modes {
   padding: 20px 12px;
-  background: #0d182456;
+  background: color-mix(in srgb, var(--bg-1) 34%, transparent);
   border-right: 1px solid var(--stroke);
 }
 .draft-modes > small {
@@ -284,7 +293,7 @@
   color: #cba961;
 }
 .draft-modes button[aria-pressed='true'] {
-  background: #223c48;
+  background: var(--rule);
   color: var(--mint);
   border-color: transparent;
   box-shadow: inset 3px 0 var(--mint);
@@ -382,8 +391,8 @@
 .draft-picker {
   width: min(700px, 90vw);
   color: inherit;
-  border-radius: 14px;
-  background: #101f2e;
+  border-radius: var(--radius-lg);
+  background: var(--bg-2);
   border: 1px solid #335064;
   padding: 20px;
   box-shadow: 0 18px 64px #02060988;
@@ -404,8 +413,8 @@
   margin-block: 6px;
 }
 .draft-order > span {
-  border-radius: 6px;
-  background: #243b4e;
+  border-radius: var(--radius-sm);
+  background: var(--rule);
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -434,7 +443,7 @@
 }
 .draft-options .portrait {
   --icon-size: 29px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
 }
 .draft-options button {
   padding: 5px;
@@ -461,7 +470,7 @@
   grid-template-columns: 56px minmax(0, 1fr);
   align-items: center;
   border-radius: 8px;
-  background: #0d1824;
+  background: var(--bg-1);
   padding: 10px;
   color: #bfccda;
   font-size: 13px;
@@ -477,11 +486,11 @@
   padding: 10px 18px;
 }
 .draft-launch b {
-  color: #f2ce94;
+  color: var(--gold);
   font-weight: 550;
 }
 .draft-launch b[role='alert'] {
-  color: #ff9d9d;
+  color: var(--loss);
 }
 .draft-launch button {
   flex: none;

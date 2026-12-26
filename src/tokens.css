@@ -18,6 +18,42 @@
   --gold: #f5ce82;
   /* Warnings and states waiting for review. */
   --warn: #ffb35c;
+  /* Ally side in two-team charts and timelines (cool blue, not win/loss). */
+  --ally: #5ea8ff;
   --dim: #a8bccb;
   --text: #e7f1f7;
+  /* 4px spacing grid. */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  /* Corner radii, from small controls to large cards. */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  /* Page content widths. */
+  --page-max-wide: 1460px;
+  --page-max-narrow: 1160px;
+}
+
+/* Pin badge shared by the ongoing panel and the timer window. */
+.pin-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+  padding: 1px 6px;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  background: var(--bg-2);
+  color: var(--dim);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.pin-state.is-pinned {
+  color: var(--mint);
+  border-color: color-mix(in srgb, var(--mint) 55%, var(--rule));
+  background: color-mix(in srgb, var(--mint) 12%, var(--bg-2));
 }

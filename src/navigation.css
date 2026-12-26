@@ -46,7 +46,7 @@ nav.rail {
   white-space: nowrap;
 }
 .rail button:hover {
-  background: #192c3c;
+  background: var(--bg-3);
   color: white;
 }
 .rail button[aria-pressed='true'] {
@@ -133,10 +133,11 @@ nav.rail {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.source-state small + small {
-  flex-shrink: 0;
-  border-left: 1px solid var(--stroke);
-  padding-left: 8px;
+/* Connection, source and sync read as one status line separated by dots. */
+.source-state small + small::before {
+  content: '·';
+  margin-right: 8px;
+  color: var(--dim);
 }
 .source-state > span {
   color: var(--dim);
