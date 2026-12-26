@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { app, BrowserWindow, dialog, ipcMain, Menu } from 'electron'
 
-import { createHasagiProvider } from './hasagi.cjs'
+import { createAutoHasagiProvider, createHasagiProvider } from './hasagi.cjs'
 import { OngoingWindow } from './ongoing-window.cjs'
 import { SessionOperations } from './session-operations.cjs'
 import { operationQuestion } from './operation-question.cjs'
@@ -12,6 +12,7 @@ import { PlayerWorkspace } from './player-workspace.cjs'
 import { PlayerDirectory } from './players.cjs'
 import { TagSession } from './tag-session.cjs'
 import { sameMatch } from './history.cjs'
+import { scheduleHistoryRefresh } from './history-refresh.cjs'
 import {
   waitForLobby,
   type LobbyProvider,
@@ -54,6 +55,7 @@ function registerSources(
   )
   let active: AbortController | undefined
   let linkedId: string | undefined
+  let isHistoryVerified = false
   let connection: LobbyProvider | undefined
   let guarded: LobbyProvider | undefined
   let recent = new Map<string, LobbySelection>()
@@ -89,10 +91,14 @@ function registerSources(
       ? selected
       : undefined
   }
+  // A retry still needs the previous identity, but cannot reuse its grants.
+  function verifiedSelection(game?: string) {
+    return isHistoryVerified ? currentSelection(game) : undefined
+  }
   function createTools() {
     return new ToolSession(
       directory,
-      currentSelection,
+      verifiedSelection,
       async (action, label) => {
         const title = {
           room: '发送房间消息',
@@ -127,7 +133,7 @@ function registerSources(
   }
   let tools = createTools()
   const replies = new ReplySession(
-    currentSelection,
+    verifiedSelection,
     async (text) => {
       if (window.isDestroyed()) return false
       const decision = await dialog.showMessageBox(window, {
@@ -201,7 +207,7 @@ function registerSources(
     return allowed
   }
   const operations = new SessionOperations(
-    currentSelection,
+    verifiedSelection,
     async (input) => {
       if (window.isDestroyed()) return false
       const { response } = await dialog.showMessageBox(window, {
@@ -221,7 +227,8 @@ function registerSources(
     },
     stopForChange,
   )
-  let interval: NodeJS.Timeout | undefined
+  let stopHistory: (() => void) | undefined
+  let isAutomatic = false
   let stopFlow: (() => void) | undefined
   let cancelActions: (() => void) | undefined
   function stopActions() {
@@ -239,15 +246,21 @@ function registerSources(
     stopFlow = undefined
     clearFlash()
   }
-  function stop() {
+  function revokeOperations() {
+    isHistoryVerified = false
     replies.stop()
-    timerWindow.stop()
-    panel.stop()
     operations.close()
     stopActions()
     stopReminders()
-    if (interval) clearInterval(interval)
-    interval = undefined
+    tools.close()
+  }
+  function stop() {
+    revokeOperations()
+    timerWindow.stop()
+    panel.stop()
+    stopHistory?.()
+    stopHistory = undefined
+    isAutomatic = false
     linkedId = undefined
     connection = undefined
     guarded = undefined
@@ -256,7 +269,6 @@ function registerSources(
     boards.clear()
     for (const pending of details.values()) pending.controller.abort()
     details.clear()
-    tools.close()
     tags.close()
     players.close()
     directory.close()
@@ -342,9 +354,9 @@ function registerSources(
       stopActions()
       return true
     }
-    const selection = recent.values().next().value
-    if (cancelActions || !selection || selection.id !== linkedId) return false
-    const plan = parsePlan(input, linkedId)
+    const selection = verifiedSelection()
+    if (cancelActions || !selection) return false
+    const plan = parsePlan(input, selection.id)
     if (!plan) return false
     cancelActions = startActions(selection, plan, (notice) => {
       if (
@@ -365,10 +377,9 @@ function registerSources(
   handle('lobby:watch-flow', (input) => {
     stopReminders()
     if (input === null) return true
-    const selection = recent.values().next().value
+    const selection = verifiedSelection()
     if (
       !selection ||
-      selection.id !== linkedId ||
       !Array.isArray(input) ||
       input.length !== 3 ||
       !input.every((flag) => typeof flag === 'boolean') ||
@@ -398,14 +409,15 @@ function registerSources(
     )
     return true
   })
-  async function sync(start: boolean, pickDirectory = false) {
+  async function sync(mode: 'manual' | 'folder' | 'auto' | 'refresh') {
+    const start = mode !== 'refresh'
+    const pickDirectory = mode === 'folder'
     if (active || (start ? !!connection : !connection))
       return { state: 'unavailable' }
     const controller = new AbortController()
     active = controller
-    const trace = log.start(
-      pickDirectory ? 'folder' : start ? 'auto' : 'refresh',
-    )
+    const trace = log.start(mode)
+    let isSynced = false
     let deadline: NodeJS.Timeout | undefined
     try {
       const signal = controller.signal
@@ -429,7 +441,10 @@ function registerSources(
         trace('picker', 'ok')
         folder = result.filePaths[0]
       }
-      const target = connection ?? createProvider(folder)
+      const target =
+        mode === 'auto'
+          ? createAutoHasagiProvider()
+          : (connection ?? createProvider(folder))
       const syncTimeoutMs = 16000
       deadline = setTimeout(() => controller.abort(), syncTimeoutMs)
       const readHistory = () =>
@@ -442,7 +457,10 @@ function registerSources(
           directory.restrictions,
         )
       const result = await Promise.race([
-        start ? waitForLobby(signal, readHistory) : readHistory(),
+        // Automatic discovery is scheduled by the renderer, once per round.
+        mode === 'manual' || pickDirectory
+          ? waitForLobby(signal, readHistory)
+          : readHistory(),
         new Promise<{ state: 'timeout' }>((resolve) => {
           signal.addEventListener(
             'abort',
@@ -467,10 +485,14 @@ function registerSources(
       if ('disconnect' in result && result.disconnect) stop()
       // A verified profile allows a manual history retry. Do not start a
       // timer, expose any match or enable actions before the first sync.
-      if ('historyPending' in result && result.historyPending)
+      if (
+        result.state === 'ready' ||
+        ('historyPending' in result && result.historyPending)
+      ) {
+        if (start) isAutomatic = mode === 'auto'
         connection = target
+      }
       if (result.state === 'ready') {
-        connection = target
         if (!guarded) {
           const bound = linkedProvider(
             target,
@@ -524,11 +546,19 @@ function registerSources(
         panel.connected()
         timerWindow.connected()
         linkedId = result.id
-        interval = setInterval(() => {
-          if (!window.isDestroyed()) window.webContents.send('lobby:tick')
-        }, 60000)
+        stopHistory = scheduleHistoryRefresh(
+          () => {
+            if (!window.isDestroyed() && !window.webContents.isDestroyed())
+              window.webContents.send('lobby:tick')
+          },
+          isAutomatic ? target : undefined,
+        )
       }
-      if (result.state === 'ready') tagsChanged(tags.recordRecent())
+      if (result.state === 'ready') {
+        tagsChanged(tags.recordRecent())
+        isHistoryVerified = true
+        isSynced = true
+      }
       return result
     } catch (reason) {
       trace('finish', 'failed', reason)
@@ -536,7 +566,13 @@ function registerSources(
       return { state: 'unavailable' }
     } finally {
       clearTimeout(deadline)
-      if (active === controller) active = undefined
+      if (active === controller) {
+        if (!isSynced && isHistoryVerified) {
+          revokeOperations()
+          tools = createTools()
+        }
+        active = undefined
+      }
     }
   }
   handle('lobby:teams', async (gameId) => {
@@ -774,9 +810,10 @@ function registerSources(
     else panel.mirror.history(revision, key, result)
     return result
   })
-  handle('lobby:start', () => sync(true))
-  handle('lobby:folder', () => sync(true, true))
-  handle('lobby:refresh', () => sync(false))
+  handle('lobby:start', () => sync('manual'))
+  handle('lobby:auto', () => sync('auto'))
+  handle('lobby:folder', () => sync('folder'))
+  handle('lobby:refresh', () => sync('refresh'))
   handle('lobby:stop', stop)
   window.on('closed', stop)
   window.webContents.on('render-process-gone', stop)

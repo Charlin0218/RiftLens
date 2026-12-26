@@ -88,6 +88,7 @@ function exposeReview() {
     },
     ongoing: () => ipcRenderer.invoke('lobby:ongoing'),
     connectLobby: () => ipcRenderer.invoke('lobby:start'),
+    autoConnectLobby: () => ipcRenderer.invoke('lobby:auto'),
     chooseLobbyFolder: () => ipcRenderer.invoke('lobby:folder'),
     refreshLobby: () => ipcRenderer.invoke('lobby:refresh'),
     setPreset: (plan: unknown) => ipcRenderer.invoke('lobby:preset', plan),

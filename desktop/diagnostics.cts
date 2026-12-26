@@ -4,6 +4,7 @@ import { extname } from 'node:path'
 
 const labels = {
   auto: '自动连接',
+  manual: '手动连接',
   folder: '目录连接',
   refresh: '刷新战绩',
   attempt: '连接尝试',
@@ -47,7 +48,7 @@ const states = {
   partial: '只取得部分路径，继续核对',
   unknown: '未分类',
   offline: '未发现大厅进程',
-  discovery: '系统进程查询失败',
+  discovery: '未能核实大厅进程',
   clientAccess: '进程信息不可用',
   uxNone: '未检测到',
   uxOne: '仅一个',
@@ -59,7 +60,7 @@ const states = {
   missingPath: '未获得程序目录',
   noSessionClient: '当前 Windows 会话未发现大厅',
   pathUnavailable: '当前会话有大厅进程，但无法取得程序路径',
-  multiple: '多个安装目录',
+  multiple: '多个客户端或安装目录',
   clientDir: 'LeagueClient 子目录',
   installDir: '安装目录候选',
   unconfirmed: '未确认同一安装，已跳过',

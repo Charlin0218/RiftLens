@@ -59,7 +59,7 @@ export async function checkDiagnostics(page, app) {
   assert.match(report, /^\uFEFFRiftLens v/)
   assert.match(
     report,
-    /#1 自动连接 \/ 第3次.*clientAccess.*PROCESS_INFO_UNRECOGNIZED/,
+    /#1 手动连接 \/ 第3次.*clientAccess.*PROCESS_INFO_UNRECOGNIZED/,
   )
   assert.match(report, /#2 目录连接.*folderFormat.*FILE_SCHEMA_UNSUPPORTED/)
   assert.doesNotMatch(
