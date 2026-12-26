@@ -135,7 +135,7 @@ export function LobbyActions({
                 {!plan && <button onClick={edit}>编辑选禁</button>}
               </div>
               {hasDraft ? (
-                <div className="live-summary">
+                <div className="draft-summary">
                   {current.pick && (
                     <p>
                       选择 · {lockStrategies[request.lockMode]}
@@ -176,7 +176,7 @@ export function LobbyActions({
                   </small>
                 </div>
               ) : (
-                <div className="live-summary">
+                <div className="draft-summary">
                   <p>
                     备选席　
                     {names(

@@ -1,6 +1,7 @@
 .automation.wide {
   margin-block: 16px;
   max-width: 1280px;
+  padding-inline: 16px;
 }
 .automation .auto-grid {
   display: grid;
@@ -36,9 +37,23 @@
 }
 .automation-heading {
   margin-bottom: 14px;
+  flex-wrap: wrap;
 }
-.automation-heading > small {
+.automation-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
   margin-left: auto;
+  color: var(--dim);
+  font-size: 13px;
+}
+.automation-status > :nth-child(2) {
+  border-inline: 1px solid var(--stroke);
+  padding-inline: 14px;
+  color: #d1dfe8;
+}
+.automation-status [data-active='true'] {
   color: var(--mint);
 }
 .automation section {
@@ -296,7 +311,7 @@
 }
 .draft-rule small,
 .draft-launch small,
-.live-summary small {
+.draft-summary small {
   display: block;
   font-size: 12px;
 }
@@ -429,11 +444,22 @@
 .draft-picker .line button:first-child {
   margin-right: auto;
 }
+.draft-summary {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+  color: var(--dim);
+  font-size: 13px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.draft-summary > p {
+  margin: 0;
+}
 .draft-summary-row {
   display: grid;
   grid-template-columns: 56px minmax(0, 1fr);
   align-items: center;
-  margin-bottom: 10px;
   border-radius: 8px;
   background: #0d1824;
   padding: 10px;

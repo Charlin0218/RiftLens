@@ -221,6 +221,53 @@ const tabs = {
   practice: '流程演练',
 } as const
 
+function AuthorizationStatus({
+  automation,
+  practice,
+}: {
+  automation: ReturnType<typeof useAutomation>
+  practice: boolean
+}) {
+  const { actions, operations, replies, isSaved, error } = automation
+  const enabled = [
+    actions.plan && '大厅操作',
+    operations.updates.queue?.active && '队列',
+    operations.updates.preset?.active && '英雄配置',
+    replies.active && '离开回复',
+  ].filter(Boolean)
+  const pending =
+    actions.pending ||
+    replies.pending ||
+    Object.values(operations.pending).some(Boolean)
+  const connected = !!operations.account
+  const armed = connected && enabled.length > 0
+  return (
+    <div role="status" aria-label="方案与授权" className="automation-status">
+      <span>{error ? '偏好未保存' : isSaved ? '偏好已保存' : '默认偏好'}</span>
+      <span data-active={armed}>
+        {!connected
+          ? '未连接大厅'
+          : pending
+            ? '正在核对授权'
+            : armed
+              ? '已启用 · ' + enabled.join('、')
+              : '本次未授权'}
+      </span>
+      <span>
+        {practice
+          ? '演练仅在本机运行'
+          : !connected
+            ? '仅可编辑方案'
+            : pending
+              ? '请等待确认'
+              : armed
+                ? '满足条件后执行'
+                : '不会自动操作大厅'}
+      </span>
+    </div>
+  )
+}
+
 export function Automation({
   automation,
   connected,
@@ -259,17 +306,10 @@ export function Automation({
             </select>
           </label>
         )}
-        <small>
-          {active ||
-          operations.updates.queue?.active ||
-          operations.updates.preset?.active
-            ? '本次连接已启用'
-            : tab === 'practice'
-              ? '本地模拟 · 不会操作游戏客户端'
-              : connected
-                ? '已连接 · 只读大厅'
-                : '未连接大厅'}
-        </small>
+        <AuthorizationStatus
+          automation={automation}
+          practice={tab === 'practice'}
+        />
       </div>
       <nav className="review-tabs" aria-label="自动化设置">
         {(Object.keys(tabs) as Array<keyof typeof tabs>).map((key) => (

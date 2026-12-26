@@ -24,8 +24,10 @@ export type FlowBridge = ActionBridge & {
 
 function initialPreferences() {
   try {
+    const stored = localStorage.getItem(preferencesKey)
     return {
-      settings: readSettings(localStorage.getItem(preferencesKey)),
+      settings: readSettings(stored),
+      isSaved: stored !== null,
       error: '',
     }
   } catch (reason) {
@@ -35,6 +37,7 @@ function initialPreferences() {
     )
     return {
       settings: readSettings(null),
+      isSaved: false,
       error: '本机配置无法读取，已使用默认设置。',
     }
   }
@@ -79,7 +82,8 @@ export function useAutomation(
   latest: Match | undefined,
   stop: () => void,
 ) {
-  const [{ settings, error }, setPreferences] = useState(initialPreferences)
+  const [{ settings, isSaved, error }, setPreferences] =
+    useState(initialPreferences)
   const actions = useActions(account, stop)
   const operations = useOperations(account, stop)
   const replies = useReplies(account, stop)
@@ -95,7 +99,7 @@ export function useAutomation(
   function save(next: Settings) {
     try {
       storePreferences(localStorage, next)
-      setPreferences({ settings: next, error: '' })
+      setPreferences({ settings: next, isSaved: true, error: '' })
     } catch (reason) {
       console.warn(
         '自动化配置写入失败',
@@ -103,13 +107,14 @@ export function useAutomation(
       )
       setPreferences({
         settings: next,
+        isSaved: false,
         error: '无法写入本机，本次更改仅在当前窗口有效。',
       })
     }
   }
   function restore(next: Settings) {
     const confirmed = restorePreferences(localStorage, settings, next)
-    setPreferences({ settings: confirmed, error: '' })
+    setPreferences({ settings: confirmed, isSaved: true, error: '' })
   }
   const onInvalid = useEffectEvent(() => {
     stop()
@@ -169,6 +174,7 @@ export function useAutomation(
     replies,
     actions,
     settings,
+    isSaved,
     restore,
     save,
     error,
