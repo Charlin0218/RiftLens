@@ -1,0 +1,526 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RiftLens 灵视 · 离线交互设计稿</title>
+<style>
+:root{color-scheme:dark;--bg:#0C141E;--panel:#101F2B;--text:#E7F1F7;--dim:#A8BCCB;--mint:#56E6C5;--loss:#FF8290;--gold:#f5ce82;--rule:#263a49;--rail:152px;--num:"SFMono-Regular",Consolas,monospace;font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;color:var(--text);background:var(--bg);font-variant-numeric:tabular-nums}
+*{box-sizing:border-box;min-width:0;scrollbar-width:thin;scrollbar-color:#32495a transparent}
+body,h1,h2,h3,p{margin:0}body{display:grid;grid-template-columns:var(--rail) 1fr;grid-template-rows:52px minmax(0,1fr);height:100dvh}
+svg{display:block;flex:none}button,select,input{font:inherit;color:inherit;accent-color:var(--mint)}
+button,select,input[type=search]{font-size:13px;background:#162938;border:1px solid #304657;border-radius:6px;padding:0 11px;min-height:32px;cursor:pointer}
+button,.flex,label,.line,.person,.brand,header,.tabs{display:flex;align-items:center;gap:8px}
+button{justify-content:center;white-space:nowrap}button:hover:enabled,select:hover{background-color:#20394b;border-color:#5a788b}
+button[aria-pressed=true]{background:#153b3c;color:var(--mint);border-color:#287365}
+button:disabled{cursor:default;color:#8da1b1;background:#13212d;border-color:#253645}
+button.primary{background:var(--mint);color:#082820;font-weight:650;border:none}button.primary:hover:enabled{background:#89f4da}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px;z-index:2}
+summary{cursor:pointer;color:var(--mint)}small,.muted,p{color:var(--dim)}small{font-size:12px}h1{font-size:20px;letter-spacing:.3px}h2{font-size:16px}h3{font-size:14px}
+em{font-style:normal;color:var(--mint)}.bad{color:var(--loss)}.gold{color:var(--gold)}.end{margin-left:auto}.line{justify-content:space-between;flex-wrap:wrap}.wrap{flex-wrap:wrap}.mono,time{font-family:var(--num)}
+nav{grid-row:1/3;display:flex;flex-direction:column;gap:5px;padding:0 10px 14px;background:#0d1924;border-right:1px solid var(--rule);overflow:auto}
+.brand{font-size:20px;font-weight:700;height:52px;flex:none;padding-left:8px;letter-spacing:-.6px;margin-bottom:15px}
+nav button{justify-content:flex-start;gap:12px;min-height:42px;font-size:14px;color:var(--dim);background:none;border:0;padding-left:13px}
+nav button[aria-current=page]{background:linear-gradient(90deg,#16413f,#123037);box-shadow:inset 3px 0 var(--mint);color:var(--mint);font-weight:600}
+nav button:nth-child(5){margin-bottom:12px}nav button:nth-child(6){position:relative}nav button:nth-child(6):before{content:"";position:absolute;left:8px;right:8px;top:-9px;border-top:1px solid var(--rule)}
+nav button:nth-last-child(4){margin-top:auto}nav small{padding:12px 0 0;text-align:center;letter-spacing:.5px}
+header{border-bottom:1px solid var(--rule);background:#0e1b26;padding:0 16px;gap:10px}
+.ghost,.person,.icon{background:transparent;border:0;min-height:0;padding:0;border-radius:4px}
+.ghost{color:var(--dim);min-height:32px;padding-inline:4px}.icon{width:30px;height:30px}
+.dot{height:7px;width:7px;border-radius:50%;background:currentColor}.tag{display:inline-flex;align-items:center;gap:7px;padding:3px 8px;border-radius:5px;font-size:12px;background:#253340;color:var(--dim)}
+.demo{background:#302b22;color:var(--gold)}main{padding:14px 16px 18px;overflow:auto;scroll-padding:12px}
+.page{display:grid;gap:14px;width:100%;max-width:1410px;margin:auto}.panel,.card,dialog{background:var(--panel);border:1px solid var(--rule);border-radius:10px}
+.panel{padding:18px;display:grid;align-content:start;gap:16px}.col2,.split{display:grid;gap:14px;grid-template-columns:repeat(2,minmax(0,1fr))}.split{grid-template-columns:minmax(0,1.5fr) minmax(260px,1fr)}
+.sep{border-top:1px solid var(--rule);padding-top:14px}
+.overview{display:grid;align-items:center;grid-template-columns:1.45fr 1fr 1fr 1fr auto;height:90px;padding:0 22px;background:linear-gradient(108deg,#112936,#101f2b 48%)}
+.connection-statuses{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));text-align:left;align-items:center;gap:0}
+.connection-statuses>span{display:grid;gap:2px;padding:12px 18px}.connection-statuses>span+span{border-left:1px solid var(--rule)}
+.connection-statuses b{font-size:16px}.connection-statuses .good{color:var(--mint)}
+header .connection-statuses{color:var(--text);margin-left:12px;padding:0}
+header .connection-statuses>span{padding:0 18px;gap:0}
+header .connection-statuses small{font-size:11px}header .connection-statuses b{font-size:13px}
+.respawn-card{display:flex;align-items:center;gap:12px;padding:6px 10px;border:1px solid #37505e;border-radius:8px;background:#132a35}
+.respawn-card strong{font:700 17px var(--num);color:var(--mint)}.respawn-card progress{flex:1;accent-color:var(--mint);height:8px}
+.static-spells{display:flex;justify-content:center;gap:10px;color:var(--dim);font-size:12px}
+.static-spells span{display:flex;align-items:center;gap:4px}.private{grid-column:1/-1;text-align:center;line-height:30px}
+.overview>div+div{border-left:1px solid #2b404f;padding-left:clamp(16px,2vw,36px)}
+.overview small{display:block;margin-bottom:3px}.overview strong{font-size:21px;letter-spacing:.2px;line-height:1.2}
+.ring{width:62px;height:62px;flex:none;display:grid;place-items:center;border-radius:50%;background:conic-gradient(var(--mint) var(--rate),#324758 0);margin-right:6px}
+.ring b{display:grid;place-items:center;width:52px;height:52px;background:#112633;border-radius:50%;font-size:18px}
+.streak{display:flex;gap:5px}.streak i{font-weight:600;font-size:12px;font-style:normal;background:#173937;color:var(--mint);border-radius:4px;padding:3px 6px}.streak .lost{color:var(--loss);background:#392734}
+.layout{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}.profile{display:none}.records{container-type:inline-size}
+.filters{margin:14px 0 10px;min-height:34px}.filters small{font-weight:500}.match{margin-bottom:9px;--side:var(--mint);--tint:#103333}
+.match.loss{--side:var(--loss);--tint:#342330}.match:hover,.match.open{border-color:#476678}
+.row{display:grid;grid-template-columns:116px 230px 162px minmax(0,1fr) 20px;column-gap:clamp(12px,2cqw,30px);height:110px;position:relative;align-items:center;padding:0 15px 0 18px;background:linear-gradient(94deg,var(--tint),transparent 48%);border-radius:9px;border-left:3px solid var(--side)}
+.open .row{border-radius:9px 9px 0 0}.hit{position:absolute;inset:0;background:transparent;border:none;width:100%;height:100%;border-radius:9px}
+.row .hit:hover:enabled{background:#a9f7ff06}.row .hit:focus-visible{z-index:0}
+.result{display:grid;gap:2px}.result strong{font-size:18px;color:var(--side);margin:1px 0}
+.hero{display:flex;gap:7px;align-items:center;margin-bottom:9px}.face{position:relative;flex:none;pointer-events:none}.face sub{position:absolute;bottom:0;right:0;background:#0b151f;border-radius:50%;border:1px solid #516372;font:600 10px/16px var(--num);width:18px;text-align:center}
+.runes{display:grid;grid-template-columns:auto auto;gap:2px}.kda{font:700 18px/1.4 var(--num);letter-spacing:-.7px}.kda span{font-weight:400;color:#7895a5;font-size:14px;margin:0 3px}
+.gear{display:flex;gap:4px;align-items:center}.gear svg:last-child{border-radius:50%;margin-left:3px}
+.metrics{display:grid;grid-template-columns:1fr 1fr 44px;text-align:right;gap:3px;font-weight:600}
+.metrics small{text-align:left;align-self:center}.metrics span{color:var(--dim);font-size:13px;align-self:center}
+.roster{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;border-left:1px solid #2b404f;padding-left:18px}
+.squad{display:grid;gap:2px}.squad>small{display:none}.person{position:relative;justify-content:flex-start;gap:6px;max-width:100%;font-size:12px;line-height:18px;text-align:left;color:#cbdae5}
+.clip{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.person.self{color:var(--mint);font-weight:600}
+.person sup{color:var(--gold);font-size:10px;line-height:14px;background:#453a27;padding:0 4px;border-radius:3px}
+.hint{display:grid;gap:6px;justify-items:center;text-align:center;color:var(--dim);font-size:13px}.hint svg{color:#829baa}.arrow{color:var(--dim);pointer-events:none}.arrow svg{width:100%}.open .arrow{transform:rotate(180deg);color:var(--mint)}
+.tabs{gap:6px;flex-wrap:wrap;border-bottom:1px solid var(--rule);padding:0 10px;background:#0d1a25}
+.tabs button{border:0;border-radius:0;background:none;color:var(--dim);height:43px;font-weight:550}
+.tabs button[aria-selected=true]{color:var(--mint);box-shadow:inset 0 -2px var(--mint)}
+.detail{padding:12px;display:grid;gap:10px}.teamline,.score{display:grid;grid-template-columns:minmax(135px,1.45fr) 160px 94px 55px repeat(3,1fr) 48px;gap:6px;align-items:center;padding:5px 10px;text-align:right;font-size:13px}
+.teamline{display:flex;gap:16px;background:#163339;border-radius:5px;padding:8px 10px}.teamline.enemy{background:#352530}.score>:nth-child(-n+2){text-align:left}.score .gear{gap:2px}
+.score.mine{background:#143337;border-radius:6px;color:var(--mint)}.score .person{font-size:13px}
+.bar{height:7px;border-radius:3px;background:#263847;overflow:hidden}.bar i{display:block;height:100%;background:var(--mint)}
+dialog{color:var(--text);width:min(460px,96vw);max-height:calc(100dvh - 10px);padding:0;box-shadow:0 24px 92px #000a}
+dialog::backdrop{background:#060e18b8;backdrop-filter:blur(3px)}dialog .panel{border:0}
+.empty{padding:30px;text-align:center;display:grid;justify-items:center;gap:13px}
+@container(width < 952px){
+.row{grid-template-columns:105px 214px 144px minmax(0,1fr) 18px;column-gap:12px;padding-inline:14px}
+.roster{grid-template-columns:1fr;gap:8px;padding-left:12px}.squad{display:flex;align-items:center;gap:5px}.squad>small{display:block;margin-right:3px}.squad .person svg{width:25px;height:25px}.squad .person :is(span,sup){display:none}
+.squad .person.self{outline:1px solid var(--mint)}.overview{padding:0 15px;grid-template-columns:1.4fr .9fr 1fr .9fr auto}.overview>div+div{padding-left:14px}
+}
+@container(max-width:780px){.row{grid-template-columns:90px 210px 130px 1fr 16px;gap:8px;padding:0 9px}.squad .person svg{width:21px;height:21px}.squad{gap:2px}.roster{padding-left:6px}.squad>small{white-space:nowrap;margin-right:0}.squad .person{flex:none}}
+@media(min-width:1360px){.layout{grid-template-columns:188px minmax(0,1fr)}.profile{display:grid;align-self:start}}
+@media(max-width:1119px){:root{--rail:64px}nav button span,.brand span{display:none}nav button,.brand{justify-content:center;padding:0}nav small{font-size:10px}}
+@media(max-width:860px){header .connection-statuses{margin:0}header .connection-statuses>span{padding:0 7px}header .connection-statuses{grid-template-columns:auto auto auto}header button:not(.connection-statuses) span{display:none}header button:not(.connection-statuses){padding:0 8px}}
+@media(max-width:780px) and (max-height:560px){
+ header{padding:0 10px;gap:6px}main{padding:8px 10px 12px}.overview{height:62px;padding:0 10px;grid-template-columns:1.35fr .9fr .95fr .8fr;gap:5px}
+ .overview>div+div{padding-left:7px}.overview>div:last-child{display:none}.overview strong{font-size:16px}.overview small{font-size:11px}.ring{width:44px;height:44px;margin-right:3px}.ring b{width:36px;height:36px;font-size:13px}
+ .filters{margin:7px 0 5px;min-height:28px;gap:5px}.filters h1{font-size:17px}.panel{padding:12px}
+ nav{gap:2px}.brand{height:42px;margin-bottom:5px}nav button{min-height:35px}
+ .page:has(>.connection-statuses){gap:8px}
+ .page:has(>.connection-statuses) .panel{gap:8px}
+ .page:has(>.connection-statuses) .sep{padding-top:6px}
+ .split,.col2{grid-template-columns:1fr}.connection-statuses>span{padding:6px 8px}.connection-statuses b{font-size:13px}
+ .liveTop{flex-wrap:wrap}.liveTop .end{display:none}.autoState{flex-wrap:wrap}.autoState>small{display:none}
+}
+@container(max-width:780px){
+ .metrics{grid-template-columns:32px minmax(46px,1fr) 38px}
+ .score{grid-template-columns:1.5fr 92px 44px repeat(3,1fr) 40px;gap:4px;padding-inline:4px}.score>:nth-child(2){display:none}
+}
+@container(max-width:644px){
+ .row{grid-template-columns:76px 165px 112px minmax(0,1fr) 16px;gap:6px;padding-inline:7px}
+ .result small{font-size:11px}.hero{gap:5px}.row .gear{gap:3px}.row .gear svg{width:20px;height:20px}
+ .runes{display:none}.metrics{grid-template-columns:26px 46px 34px;font-size:13px}.metrics span{font-size:12px}
+ .roster{padding-left:4px;gap:5px}.squad{display:grid;grid-template-columns:repeat(5,18px);gap:2px}.squad>small{font-size:11px;grid-column:1/-1}.squad .person svg{width:18px;height:18px}
+ .filters select{padding-inline:5px}.detail{padding:8px}.score{grid-template-columns:1.6fr 76px 35px repeat(3,1fr) 30px;font-size:12px}
+}
+main .page .page{gap:10px}.liveTop{display:flex;align-items:center;gap:22px;background:linear-gradient(115deg,#16393f,#112532 49%,#101f2b);padding:14px 18px}.liveTop time{display:block;font:bold 30px var(--num)}
+.liveTop b{display:block;font-size:18px}.arena{container-type:inline-size}
+.duel{display:grid;grid-template-columns:1fr 130px 160px 1fr;align-items:center;gap:12px;padding:10px 14px;border-bottom:1px solid var(--rule)}
+.duel:last-child{border:0}.duel.head{padding-block:9px;background:#132735;border-radius:10px 10px 0 0;text-align:center}.duel.head b:first-child{text-align:left}.duel.head b:last-child{text-align:right}
+.duel.mine{background:linear-gradient(90deg,#123535,transparent 54%)}
+.rival{display:flex;gap:10px;align-items:center}.rival.right{flex-direction:row-reverse;text-align:right}.rival .stats{margin-left:auto;text-align:right;flex:none}.right .stats{margin:0 auto 0 0;text-align:left}
+.rival .person{display:block;font-size:14px;font-weight:600}.right .person{margin-left:auto}.rival small{display:block;margin-top:3px}
+.clocks{display:grid;grid-template-columns:1fr 1fr;gap:6px}.clocks button{font:600 13px var(--num);gap:5px;padding:0 4px;min-height:35px}
+.clocks button[aria-pressed=true]{background:#143f3d;box-shadow:inset 0 -2px var(--mint)}
+@container(max-width:850px){
+ .rival{gap:7px}.rival .person{font-size:13px}.duel{gap:8px;padding-inline:10px}.rival .stats{font-size:13px}
+ .duel{grid-template-columns:1fr 112px 154px 1fr}.static-spells{gap:6px}
+}
+@container(max-width:775px){
+ .duel{grid-template-columns:1fr 1fr;padding:5px 9px;column-gap:16px;row-gap:4px}
+ .duel.head{padding-block:6px;row-gap:1px}.duel.head small:nth-child(2){grid-area:2/1;text-align:left}
+ .duel.head small:nth-child(3){grid-area:2/2;text-align:right;color:var(--loss)}
+ .duel .rival .stats b{color:var(--mint)}.duel .right .stats b{color:var(--loss)}
+ .duel .right{grid-area:1/2}.static-spells{grid-area:2/1;justify-content:flex-start;gap:12px;padding-left:32px}
+ .clocks{grid-area:2/2;align-items:center}.clocks button{min-height:29px}.rival .stats{font-size:12px}
+ .rival>svg{height:28px;width:28px}.rival .person{font-size:12px}.rival small{font-size:11px;margin-top:1px}.rival{gap:4px}
+}
+@container(max-width:392px){
+ .duel{padding-inline:5px;column-gap:10px}.static-spells{padding-left:0;gap:10px}.clocks{gap:4px}
+ .clocks button{padding:0 2px;gap:3px;font-size:12px}.duel.head b{font-size:12px}
+}
+dialog.live{width:min(460px,100vw);height:min(650px,100dvh);max-height:100dvh;max-width:100vw}
+.live .panel{padding:9px;gap:8px}.live .line:first-child{position:sticky;top:0;background:var(--panel);z-index:4}.live{scroll-padding:42px 4px 8px}
+.autoState{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;gap:14px;background:linear-gradient(110deg,#112e36,var(--panel))}
+.candidate{padding:10px 0;border-bottom:1px solid var(--rule)}.candidate:last-child{border:0}.shelf{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.shelf button{padding:9px 4px}
+.rune{border-radius:8px;background:#142837;padding:10px;display:flex;gap:10px;align-items:center}
+</style></head><body>
+<nav aria-label="主导航"></nav><header></header><main tabindex="-1"></main><dialog aria-labelledby="dialogTitle"></dialog>
+<script>
+'use strict'
+const $=selector=>document.querySelector(selector)
+const main=$('main'),modal=$('dialog')
+const pages=['战绩中心','对局','玩家查询','数据总览','自动化','工具集','连接与同步','本地档案','设置']
+const paths=[
+'M4 19V9h4v10zm6 0V4h4v15zm6 0v-7h4v7z',
+'M3 3l5 1 12 13-3 3L4 8zM13 18l5-5m-9 1-6 6m1-7 6 6m5-10 4-5 2-1-1 4-3 4',
+'M14 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M3 20c0-6 5-6 8-6m8 2a3 3 0 1 1-6 0 3 3 0 1 1 6 0zm-1 2 3 3',
+'M10 3a9 9 0 1 0 11 11H10zM14 3v7h7a8 8 0 0 0-7-7z',
+'M14 2 4 14h7l-1 8 10-13h-7z',
+'M3 7h18v13H3zM8 7V4h8v3M3 12h18m-11-1v3m4-3v3',
+'M4 11a8 8 0 0 1 14-5l2 3m0-5v5h-5M20 13a8 8 0 0 1-14 5l-2-3m0 5v-5h5',
+'M3 4h18v5H3zM5 9v11h14V9m-9 4h4',
+'M3 6h5m4 0h9M3 12h10m4 0h4M3 18h3m4 0h11M8 4h4v4H8zm5 6h4v4h-4zm-7 6h4v4H6z',
+'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5','M5 3h12l4 4v14H3V3zm3 0v6h8V3M8 20v-6h8v6','m6 9 6 6 6-6','m6 6 12 12M6 18 18 6','M4 4h16v16H4zm8 8h8v8h-8z']
+function icon(index,size=18){return '<svg aria-hidden="true" width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="'+paths[index]+'"/></svg>'}
+const logo='<svg aria-hidden="true" width="30" height="30" viewBox="0 0 32 32"><path fill="#56e6c5" d="M16 0 31 15 21 25l-3-3 7-7-9-9-9 9 9 10 3-3 3 3-6 7L1 15Z"/><path fill="#bbffea" d="m16 10 5 5-5 6-5-6z"/></svg>'
+const colors=['#b89aff','#5dd4ff','#ff9976','#ffce68','#8ac1ee','#57e2c3','#f18bba','#b2d68d','#f68d91','#83a2ff','#e8b986','#8dcecb']
+const crests=['M3 3 13 9 17 7 21 9 31 3 28 18 17 30 6 18Z','M1 11 11 7 17 1 23 7 33 11 29 22 17 31 5 22Z','M4 12 2 1 12 8 17 4 22 8 32 1 30 12 32 20 17 30 2 20Z','M2 4 12 11 17 2 22 11 32 4 27 22 17 31 7 22Z','M1 8 8 9 10 3 17 6 24 3 26 9 33 8 29 19 17 31 5 19Z','M2 15 5 6 17 1 29 6 32 15 27 27 17 31 7 27Z']
+function face(id,size=44){
+ const shade=colors[id%12],crest=crests[id%6]
+ return '<svg aria-hidden="true" width="'+size+'" height="'+size+'" viewBox="0 0 34 34"><circle cx="17" cy="17" r="16" fill="#0a1524" stroke="'+shade+'"/><path fill="'+shade+'" d="'+crest+'"/><path fill="#fff" opacity=".42" d="M4 7 17 14 11 10 17 6 17 24 9 20Z"/><path opacity=".28" d="M17 6 26 13 30 10 25 23 17 30Z"/><path fill="#112137" d="'+(id%3===0?'M4 11 14 14 17 17 20 14 30 11 25 22 20 22 17 28 14 22 9 22Z':id%3===1?'M4 15 9 10 17 15 25 10 30 15 25 23 20 20 17 27 14 20 9 23Z':'M4 13 14 15 17 9 20 15 30 13 23 24 17 27 11 24Z')+'"/><path fill="#fff9d8" d="M8 16l6 2-1 2-3-1zm18 0-6 2 1 2 3-1z"/><path fill="'+shade+'" d="M17 18l2 3-2 3-2-3z"/></svg>'
+}
+const marks=['M13 1 3 13h7l-2 8 11-13h-8Z','M11 1 20 9 11 21 2 9ZM6 9l5 6 5-6-5-4Z','M20 2 16 11 9 15 12 18 10 20 2 12 4 10 7 13 11 6Z','M3 4 11 1 19 4 18 14 11 21 4 14ZM7 6l4 11 4-11-4 2Z','M11 1 14 8 21 11 14 14 11 21 8 14 1 11 8 8Z','M4 1 12 3 9 12 17 11 21 17 3 20Z','M19 4A8 8 0 1 0 20 15Q5 19 19 4Z','M11 1 18 9 17 17 11 21 5 18 3 11 9 15Z']
+function tile(id,size=23){const shade=colors[(id*5+3)%12];return '<svg aria-hidden="true" width="'+size+'" height="'+size+'" viewBox="0 0 22 22"><rect width="22" height="22" rx="4" fill="#08131f"/><rect x=".5" y=".5" width="21" height="21" rx="4" fill="'+shade+'" fill-opacity=".18" stroke="'+shade+'" stroke-opacity=".54"/><path fill="'+shade+'" fill-rule="evenodd" d="'+marks[id%8]+'"/><path fill="#fff" opacity=".46" d="m3 3 8 8L19 3 12 14Z"/></svg>'}
+function gear(id,size){return '<div class="gear" aria-label="最终装备示意">'+[2,5,1,3,6,7,4].map((item,i)=>tile(i===6?4:item+id,size)).join('')+'</div>'}
+
+const heroes=['霜狐','星翎','烬牙','曜冠','夜隼','青卫','绯羽','森语','赤影','月刃','流沙','雨客']
+const names=['北境微光','航线以南','雾港来信','暮色巡游者','点灯人','半山听潮','夜行列车','松林深处的第七座灯塔','折光','无声电台']
+const roles=['上路','打野','中路','下路','辅助']
+const ids=[3,2,0,1,5,10,9,8,6,7]
+const modes=['单双排','灵活组排']
+const matches=[
+[0,0,1,12,3,8,212,16500,32780,18500,'21:00','32:18','ready'],
+[1,0,0,8,7,10,248,15800,29800,15600,'20:12','34:09','wait'],
+[2,1,1,6,4,13,177,12800,19300,26900,'19:23','29:40','local'],
+[0,1,0,4,6,11,198,13700,23700,17200,'18:36','31:52','ready'],
+[1,0,1,14,5,9,270,18400,41300,20400,'17:32','36:12','fail']
+].map(([hero,mode,win,kills,deaths,assists,cs,gold,damage,taken,at,duration,status],index)=>({hero,mode,win,kills,deaths,assists,cs,gold,damage,taken,at,duration,status,index}))
+const sum=(rows,field)=>rows.reduce((total,row)=>total+row[field],0)
+const pct=(value,total)=>total?Math.round(100*value/total)+'%':'—'
+const kilo=value=>(value/1000).toFixed(1)+'k'
+const ratio=row=>((row.kills+row.assists)/Math.max(1,row.deaths)).toFixed(2)
+function team(match){
+ const own=ids.indexOf(match.hero)
+ const lineup=ids.map((hero,i)=>({hero,name:names[(i+match.index)%10],kills:[5,6,4,5,1,5,4,6,6,1][i],assists:[6,9,7,8,16,8,6,4,3,13][i],cs:[227,170,201,235,30,203,159,202,247,26][i],gold:100*[135,124,152,147,86,137,121,142,151,86][i],damage:100*[196,183,242,258,68,231,172,298,261,78][i],taken:100*[305,264,157,151,245,271,216,157,135,190][i],vision:[21,34,23,18,72,18,33,23,15,67][i]}))
+ const swap=lineup.findIndex(row=>row.name===names[2]);lineup[swap].name=lineup[own].name
+ Object.assign(lineup[own],match,{name:names[2],self:true})
+ for(let side=0;side<2;side++){
+  const opponents=lineup.slice(5-5*side,10-5*side)
+  const total=sum(opponents,'kills')-(side?0:match.deaths)
+  const rest=lineup.slice(5*side,5*side+5).filter(row=>!row.self)
+  rest.forEach((row,i)=>row.deaths=Math.floor(total/rest.length)+Number(i<total%rest.length))
+ }
+ return lineup
+}
+const participation=match=>match.status==='ready'?(match.kills+match.assists)/sum(team(match).slice(0,5),'kills'):null
+const action=(id,text,style='',extra='')=>`<button data-do="${id}" class="${style}" ${extra}>${text}</button>`
+const choose=(key,label,list,value)=>`<select aria-label="${label}" data-field="${key}">${list.map((name,i)=>`<option value="${i}" ${value===i?'selected':''}>${name}</option>`).join('')}</select>`
+const segment=(key,list,active)=>`<div class="flex wrap">${list.map((label,i)=>action(key+':'+i,label,'',`aria-pressed="${active===i}"`)).join('')}</div>`
+const tabs=(key,list,active)=>`<div role="tablist" aria-label="内容切换" class="tabs">${list.map((name,i)=>action(key+':'+i,name,'',`role="tab" aria-selected="${active===i}" tabindex="${active===i?0:-1}"`)).join('')}</div>`
+const person=(row,size=18,award=false)=>action('person:'+names.indexOf(row.name),face(row.hero,size)+`<span class="clip">${row.name}</span>`+(award?'<sup>MVP</sup>':''),'person'+(row.self?' self':''),`title="${row.name} · ${heroes[row.hero]}" aria-label="查看 ${row.name} · ${heroes[row.hero]}"`)
+function summary(rows){
+ const wins=sum(rows,'win'),recent=rows.map(participation).filter(value=>value!=null)
+ const rate=pct(wins,rows.length),avg=recent.length?pct(recent.reduce((a,b)=>a+b,0),recent.length):'—'
+ return `<section class="card overview"><div class="flex"><div class="ring" style="--rate:${rows.length?rate:'0%'}"><b>${rate}</b></div><div><small>近期胜率</small><strong><em>${wins} 胜</em>　<span class="bad">${rows.length-wins} 负</span></strong></div></div>
+ ${[['整体 KDA',rows.length?((sum(rows,'kills')+sum(rows,'assists'))/sum(rows,'deaths')).toFixed(2):'—'],['平均参团 · '+recent.length+' 局',avg],['场均补刀',rows.length?Math.round(sum(rows,'cs')/rows.length):'—']].map(([label,value])=>`<div><small>${label}</small><strong>${value}</strong></div>`).join('')}<div><small>最近 ${rows.length} 局</small><div class="streak">${rows.map(row=>row.win?'<i>胜</i>':'<i class="lost">负</i>').join('')||'—'}</div></div></section>`
+}
+let page=0,opened=-1,generation=0,loading=false,filter=[0,0,0],detailTab=[0,0,0,0,0]
+function closeRow(){generation++;loading=false;opened=-1}
+function results(){
+ const rows=matches.filter(row=>(!filter[0]||filter[0]===row.hero+1)&&(!filter[1]||filter[1]===row.mode+1)&&(!filter[2]||row.win===2-filter[2]))
+ if(opened>=0&&!rows.some(row=>row.index===opened))closeRow()
+ return `<div class="layout"><aside class="panel profile">${face(0,66)}<h2>雾港来信</h2><small>离线演示 · 本人</small><h3 class="sep">常用英雄</h3>${heroes.slice(0,3).map((name,i)=>action('hero:'+i,face(i,28)+name+'<small class="end">'+matches.filter(row=>row.hero===i).length+' 局</small>','ghost')).join('')}</aside>
+ <div class="records">${summary(rows)}<div class="line filters"><div class="flex"><h1>最近对局</h1><small>${rows.length} 场</small></div><div class="flex">${filter.some(Boolean)?action('reset','重置','ghost'):''}${choose('f0','英雄',['全部英雄',...heroes.slice(0,3)],filter[0])}${choose('f1','模式',['全部模式',...modes],filter[1])}${choose('f2','结果',['全部胜负','胜利','失败'],filter[2])}</div></div>${rows.map(matchRow).join('')||'<div class="card empty">没有符合条件的对局'+action('reset','清除筛选')+'</div>'}</div></div>`
+}
+function matchRow(row){
+ const {hero,index,win,status}=row,expanded=index===opened,ready=status==='ready',local=status==='local',lineup=team(row)
+ const side=lineup.slice(0,5)
+ const chars=ready?`<div class="roster">${['我方','敌方'].map((label,i)=>`<div class="squad"><small>${label}</small>${lineup.slice(i*5,i*5+5).map(player=>person(player,18,!index&&player.self)).join('')}</div>`).join('')}</div>`:`<div class="hint">${icon(local?7:6,20)}${local?'仅本人战绩':expanded&&loading?'正在读取双方阵容…':status==='error'?'<span class="bad">加载失败 · 可重试</span>':'展开查看双方阵容'}</div>`
+ return `<article class="card match ${win?'':'loss '}${expanded?'open':''}"><div class="row">${action('row:'+index,'','hit',`aria-expanded="${expanded}" aria-label="${expanded?'收起':'展开'} ${row.at} ${heroes[hero]} ${win?'胜利':'失败'}"`)}
+ <div class="result"><b>${modes[row.mode]}</b><strong>${win?'胜利':'失败'}</strong><small>12-22　${row.at}</small><small>${row.duration}</small></div><div><div class="hero"><div class="face">${face(hero)}<sub>${18-index%3}</sub></div>${local?'':'<div class="runes">'+[0,4,7,6].map(id=>tile(id+hero,19)).join('')+'</div>'}<div><div class="kda">${row.kills}<span>/</span><b class="bad">${row.deaths}</b><span>/</span>${row.assists}</div><small>${heroes[hero]} · ${ratio(row)} KDA</small></div></div>${local?'<small>未提供装备与符文</small>':gear(hero,24)}</div>
+ <div class="metrics"><small>参团</small><b></b><span>${ready?pct(participation(row),1):'—'}</span>${['gold','damage','taken'].map((field,i)=>`<small>${['经济','伤害','承伤'][i]}</small><b>${kilo(row[field])}</b><span>${ready?pct(row[field],sum(side,field)):'—'}</span>`).join('')}</div>${chars}<div class="arrow">${icon(11,20)}</div></div>${expanded?detail(row,lineup):''}</article>`
+}
+function chart(rows){
+ const maximum=Math.max(...rows.map(row=>row.damage))
+ return rows.map(row=>`<div><div class="line">${row.name?person(row):heroes[row.hero]+' · '+row.at}${row.damage.toLocaleString('en-US')}</div><div class="bar"><i style="width:${pct(row.damage,maximum)}"></i></div></div>`).join('')
+}
+function detail(row,lineup){
+ const tab=detailTab[row.index],ready=row.status==='ready'
+ let content=''
+ if(tab===2){
+ const minutes=Number(row.duration.slice(0,2))+Number(row.duration.slice(3))/60
+ const sample=matches.filter(other=>row.index<other.index&&other.hero===row.hero&&other.mode===row.mode)
+ content=`<section class="panel"><div class="line"><h2>本人复盘 · ${heroes[row.hero]}</h2><span class="tag">本地规则</span></div><div class="flex">${face(row.hero)}<div><b>${ratio(row)} KDA　 ·　每分钟补刀 ${(row.cs/minutes).toFixed(1)}　 ·　对英雄伤害 ${row.damage.toLocaleString('en-US')}</b><p>复看死亡前的视野和兵线，核对是否有安全撤退的机会。</p></div></div><details><summary>查看依据</summary><p>本局死亡 ${row.deaths} 次，补刀 ${row.cs}，时长 ${row.duration}。此前同英雄同队列 ${sample.length} 局，样本不足，暂不判断趋势。</p></details></section>`
+ }else if(!ready){
+ content=`<div role="status" class="empty">${loading?'正在读取本局结算…':row.status==='local'?'此记录只包含本人数据，无法还原队伍占比。':'<b class="bad">本局读取超时</b>已保留本人记录。'+action('retry','重试本局')}</div>`
+ }else if(tab===1){
+ content=`<section class="panel"><h3>对英雄伤害 · 我方在前，敌方在后</h3>${chart(lineup)}</section>`
+ }else{
+ content=[0,1].map(side=>{
+ const group=lineup.slice(side*5,side*5+5),won=side?!row.win:row.win
+ return `<section><div class="teamline ${side?'enemy':''}"><b>${side?'敌方':'我方'}</b><b class="${won?'':'bad'}">${won?'胜利':'失败'}</b>${sum(group,'kills')} 击杀　${kilo(sum(group,'gold'))} 金币</div><div class="score muted">${['玩家','最终装备','K / D / A','补刀','经济','伤害','承伤','视野'].map(label=>'<small>'+label+'</small>').join('')}</div>${group.map(player=>`<div class="score ${player.self?'mine':''}">${person(player,25)}${gear(player.hero,18)}<b>${player.kills} / <span class="bad">${player.deaths}</span> / ${player.assists}</b>${[player.cs,kilo(player.gold),kilo(player.damage),kilo(player.taken),player.vision].map(value=>'<span>'+value+'</span>').join('')}</div>`).join('')}</section>`}).join('')+'<small>本人以青绿标出 · MVP 为本地评选示意</small>'
+ }
+ return tabs('detail',['计分板',...(ready?['图表']:[]),'个人复盘'],!ready&&tab===2?1:tab)+`<section role="tabpanel" class="detail">${content}</section>`
+}
+
+
+let timerMode=0,timers={},same=false,started=0,respawnAt=0
+function clock(seconds){return [Math.floor(seconds/60),seconds%60].map(value=>String(value).padStart(2,'0')).join(':')}
+function duration(key){return timerMode||key===7?0:key%2?[360,90,180][Math.floor(key/2)]:300}
+function updateTimer(){
+ const stamp=performance.now()
+ document.querySelectorAll('[data-clock]').forEach(node=>{
+ const key=Number(node.dataset.clock),base=duration(key),active=key in timers
+ const value=active?Math.max(0,base?Math.ceil((timers[key]-stamp)/1000):Math.floor((stamp-timers[key])/1000)):base
+ node.textContent=!active&&!base?'正计时':active&&base&&!value?'到时':clock(value)
+ })
+ const elapsed=$('#elapsed')
+ if(elapsed)elapsed.textContent=clock(1122+Math.floor((stamp-started)/1000))
+ const respawn=document.querySelector('[data-respawn]')
+ if(respawn){
+ const remaining=Math.max(0,Math.ceil((respawnAt-stamp)/1000))
+ respawn.textContent=remaining?clock(remaining):'本人存活'
+ modal.querySelector('progress').value=remaining
+ }
+}
+
+const spellNames=['传送','惩戒','引燃','治疗','虚弱']
+const spellIcons=[1,2,7,4,3]
+function competitor(index){
+ const hero=ids[index],name=names[index],rate=[55,60,65,45,50,50,55,60,40,null][index]
+ const isPrivate=rate===null
+ const player=isPrivate?'<span class="muted">匿名玩家</span>':action('person:'+index,name,'person clip '+(index===2?'self':''),'title="'+name+'"')
+ return `<div class="rival ${index>4?'right':''}">${face(hero,36)}<div>${player}<small>${index===2?'我 · ':''}${heroes[hero]} · ${roles[index%5]}</small></div><div class="stats">${isPrivate?'<small>未公开</small>':`<b>${same?Math.round(rate/10)*10:rate}%</b><small>${same?10:20} 局</small>`}</div></div>`
+}
+function spells(position){
+ const ally=`<div class="static-spells" aria-label="我方技能·仅展示"><span>${tile(0,16)}闪现</span><span>${tile(spellIcons[position],16)}${spellNames[position]}</span></div>`
+ const enemy=position===4?'<small class="private">技能未公开</small>':[position*2,position*2+1].map(key=>{
+  const skill=key%2?spellNames[position]:'闪现'
+  const title=`敌方技能·手动记录 · ${roles[position]} ${skill} · ${duration(key)?'估算倒计时':'正计时'}`
+  return action('timer:'+key,tile(key%2?spellIcons[position]:0,17)+`<span data-clock="${key}"></span>`,'',`title="${title}" aria-label="${title}" aria-pressed="${key in timers}"`)
+ }).join('')
+ return ally+`<div class="clocks" aria-label="敌方技能·手动记录">${enemy}</div>`
+}
+function arena(){
+ return `<div class="arena card"><div class="duel head"><b><em>我方</em> · 近期胜率</b><small>我方技能 · 仅展示</small><small>敌方技能·手动记录</small><b><span class="bad">敌方</span> · 近期胜率</b></div>${roles.map((role,i)=>`<div class="duel ${i===2?'mine':''}">${competitor(i)}${spells(i)}${competitor(i+5)}</div>`).join('')}</div>`
+}
+
+function live(compact=false){
+ return `<section class="${compact?'panel':'page'}"><div class="line"><div class="flex"><h1 ${compact?'id="dialogTitle"':''}>${compact?'对局小窗':'对局'}</h1><span class="tag ${compact?'demo':''}">${compact?'离线演示':'单双排 · 对局中'}</span></div>${compact?action('dismiss',icon(12),'icon','aria-label="关闭小窗"'):action('compact',icon(13)+'打开对局小窗')}</div>
+ ${compact?'<div class="respawn-card"><b>本人复活计时</b><progress aria-label="本人复活剩余" max="24"></progress><strong data-respawn></strong></div>':
+`<div class="card liveTop"><div><small>本局时长</small><time id="elapsed"></time></div>${face(0,48)}<div><small>本人 · 中路</small><b>霜狐　Lv. 12</b></div><div><small>击杀 / 死亡 / 助攻</small><b>5 / <span class="bad">2</span> / 7</b></div><div><small>补刀</small><b>136</b></div><div class="end"><small>最近事件 · 18:24</small><b>我方摧毁防御塔</b></div></div>`}
+ <div class="line">${segment('mode',['倒计时','正计时'],timerMode)}<label><input type="checkbox" data-field="same" ${same?'checked':''}>仅同模式</label></div>${arena()}<small>敌方技能·手动记录　再次点击清除，↑ / ↓ 校准 5 秒<br>${timerMode?'点击后正计时。':'冷却按模式估算，缺少基准时正计时。'}切换模式清空本轮。
+</small></section>`
+}
+
+let connection=0
+const steps=[
+  ['未开始','大厅未连接','本稿仅演示连接流程，不访问进程或账号。','模拟连接'],
+  ['等待识别','正在模拟识别…','等待大厅响应，可随时取消。','取消'],
+  ['未开始','未识别到客户端','确认已进入大区主页。手动选择时定位游戏目录，避开启动器。','模拟选择游戏目录'],
+  ['同步失败','战绩未同步','已模拟识别大厅。请先在大厅打开本人战绩页，再重试战绩。','重试战绩'],
+  ['模拟成功','模拟恢复完成','示例战绩已就绪。可模拟一次后续刷新失败，观察旧快照与重试入口。','模拟刷新失败'],
+  ['刷新失败','刷新失败 · 已暂停同步','保留上次成功的演示快照。请核对大厅身份后重试，自动化仍不可执行。','重试刷新']
+]
+function connectionSummary(){
+ const failed=connection===3||connection===5
+ const source=connection===5?'离线演示 · 旧快照':connection===4?'离线演示 · 快照':'离线演示'
+ const lobby=connection===5?'未连接 · 待复核':'未连接大厅'
+ const badge=(label,value,style='')=>`<span class="${style}"><small>${label}</small><b>${value}</b></span>`
+ return badge('数据来源',source,'gold')+badge('大厅连接',lobby)+badge('同步结果',steps[connection][0],failed?'bad':connection===4?'good':'')
+}
+function connect(){
+ const [,title,copy,next]=steps[connection]
+ const code=['','','PROCESS_UNAVAILABLE','HTTP_400','','刷新超时'][connection]
+ const results=[
+  ['未开始','未开始','未开始'],['检测中','等待','等待'],[code,'等待','等待'],
+  ['模拟通过','模拟通过',code],['模拟通过','模拟通过','模拟通过'],['上次通过','需复核',code]
+ ][connection]
+ return `<div class="line"><h1>连接与同步</h1><span class="tag demo">离线演练</span></div>
+ <section class="card connection-statuses" aria-live="polite">${connectionSummary()}</section>
+ <div class="split"><section class="panel"><h2>国服大厅</h2><div role="status"><h2 class="${code?'bad':''}">${title}</h2><p>${copy}</p></div>
+ ${['识别客户端','复核登录身份','同步本人战绩'].map((label,i)=>`<div class="line sep"><b>0${i+1}　${label}</b><span class="${results[i]===code?'bad':''}">${results[i]}</span></div>`).join('')}
+ <div class="flex wrap">${action('connect',next,'primary')}${connection>1?action('again','重新演练'):''}</div></section>
+ <section class="panel"><label><input type="checkbox" disabled>启动时自动连接大厅</label><small>仅预览等待入口。自动连接不授权大厅操作。</small><h2 class="sep">本机对局</h2><p>未开启检测。可离线预览阵容、敌方技能和本人复活计时。</p>${action('nav:1','预览对局')}<h2 class="sep">脱敏诊断</h2><p>仅展示预设步骤与错误码，不导出文件。</p>${action('logs','查看诊断示例')}</section></div>`
+}
+
+let autoTab=0,target=[0,2,0],kind=0,candidates={},presets={},draft=null,changed=false
+const targetKey=()=>target.slice(0,2).join('-')+'-'+kind
+const presetKey=()=>target.join('-')
+const list=()=>candidates[targetKey()]??(target[1]===2||target[1]===5?(kind?[8,9]:[0,1,2]):[])
+const config=()=>presets[presetKey()]??[0,0]
+function resetDraft(){draft=autoTab===2?[...config()]:[...list()];changed=false}
+function automation(){
+ if(!draft)resetDraft()
+ const preset=autoTab===2
+ const locked=changed?'disabled title="先保存或撤销当前修改"':''
+ const controls=`<div class="flex wrap">${(choose('mode','模式',['排位','普通'],target[0])+choose('role','分路',[...roles,'默认'],target[1])+(preset?choose('champ','英雄',heroes,target[2]):'')).replaceAll('<select','<select '+locked)}</div>`
+ const save=`<div class="flex">${action('save','模拟保存','primary',changed?'':'disabled')}${action('undo','撤销修改','',changed?'':'disabled')}</div>`
+ let body=''
+ if(autoTab===1){
+ body=`<div class="line">${controls}${segment('kind',['英雄选择','英雄禁用'],kind).replaceAll('<button','<button '+locked)}</div><div class="col2"><section class="panel"><div class="line"><h2>${kind?'禁用':'选用'}优先级</h2><small>${draft.length} / 5</small></div><div>${draft.map((id,i)=>`<div class="flex candidate"><small>0${i+1}</small>${face(id,34)}<b>${heroes[id]}</b>${action('up:'+i,'上移','end',!i?'disabled':'')}${action('remove:'+i,'移除')}</div>`).join('')||(target[1]===5?'无候选，需手动处理。':'分路留空时沿用本模式默认列表。')}</div>${save}</section><section class="panel"><h2>添加候选</h2><div class="shelf">${heroes.map((hero,i)=>action('add:'+i,face(i,24)+hero,'',draft.includes(i)||draft.length>=5?'disabled':'')).join('')}</div><small>按序跳过不可用英雄。禁用始终避开队友预选。保存不会启用操作。</small></section></div>`
+ }else if(preset){
+ body=`<div class="line">${controls}${save}</div><div class="split"><section class="panel"><div class="flex">${face(target[2])}<h2>${heroes[target[2]]} · 符文预览</h2></div>${segment('rune',['方案一','方案二'],draft[0])}${['主系','副系','碎片'].map((label,i)=>`<div class="rune"><b>${label}</b>${Array.from({length:[4,2,3][i]},(_,j)=>tile(i*3+j+draft[0],32)).join('')}<small class="end">${[['电刑','奥术彗星'][draft[0]],['巫术','主宰'][draft[0]],'属性碎片'][i]}</small></div>`).join('')}<div class="line"><div class="flex">${(draft[1]?['引燃','闪现']:['闪现','引燃']).map((label,i)=>'<b>'+['D','F'][i]+'</b>'+tile(label==='闪现'?0:7)+label).join('')}</div>${action('swap','互换 D / F')}</div></section><section class="panel"><h2>锁定英雄后应用</h2><p>单独授权，按实际英雄与分路匹配。需完整九槽符文或两个不同技能。</p><label><input type="checkbox" disabled>自动符文</label><label><input type="checkbox" disabled>自动技能</label>${action('','授权本次选人','','disabled')}<small>未连接 · 仅预览预设，无法授权。</small></section></div>`
+ }else{
+ body=`<div class="col2"><section class="panel"><h2>自动游戏流程</h2>${['自动接受匹配','自动选择英雄','自动禁用英雄','结算后返回房间'].map(label=>'<div class="line sep">'+label+'<small>关闭</small></div>').join('')}${action('','启用本次大厅操作','','disabled')}</section><section class="panel"><h2>本次计划 · 预览</h2><p>断开、切号或手动接管后停止。已提交的操作无法撤回。</p>${action('auto:1','编辑选禁候选')}${action('auto:2','预览英雄配置')}${action('nav:6','前往连接')}</section></div>`
+ }
+ return `<h1>自动化</h1>${tabs('auto',['自动游戏流程','自动选择 / 禁用','自动英雄配置'],autoTab)}<div class="card autoState"><div><small>方案状态</small><h2>${changed?'未保存':preset&&!presets[presetKey()]?'示例预设 · 未保存':'已保存 · 演示'}</h2></div><div><small>本次授权</small><h2>未启用</h2></div><div><small>当前可执行</small><h2 class="gold">否 · 未连接大厅</h2></div><small>只在当前页面内存中模拟</small></div>${body}`
+}
+function otherPage(){
+ const contents={
+ 2:()=>`<section class="panel"><h2>查询演示玩家</h2><p>仅在下方的虚构名单中筛选。实际玩家查询需要已连接且身份可核验。</p><input type="search" aria-label="筛选演示玩家" placeholder="输入演示昵称，例如「雾港」" autocomplete="off"><div class="col2" id="directory">${directory('')}</div></section>`,
+ 3:()=>`${summary(matches)}<div class="col2"><section class="panel"><h2>对英雄伤害</h2>${chart(matches)}</section><section class="panel"><h2>分组表现</h2>${modes.map((mode,i)=>{const rows=matches.filter(row=>row.mode===i);return `<div class="line sep"><b>${mode}</b>${rows.length} 局<em>${pct(sum(rows,'win'),rows.length)} 胜率</em></div>`}).join('')}${action('nav:0','返回战绩中心')}</section></div>`,
+ 5:()=>`<div class="split"><section class="panel"><h2>大厅工具</h2>${['对局录像','好友近况','战利品与奖励','生涯背景','英雄图鉴','玩家标记','快捷消息'].map(name=>`<div class="line sep">${name}<small>未连接 · 不可用</small></div>`).join('')}</section><section class="panel"><h2>连接大厅后使用</h2><p>工具依赖当前登录的客户端。离线导入的记录无法代替该身份。</p>${action('nav:6','查看连接演练')}</section></div>`,
+ 7:()=>`<section class="panel"><h2>战绩来源</h2><div class="line sep"><b>离线演示 · 5 场合成战绩</b>${action('nav:0','查看示例')}</div><p>演示记录无法保存到本机。</p></section><section class="panel"><h2>已保存档案</h2><p>本稿没有读取个人档案。可预览旧版导入说明。</p>${action('import','查看导入说明')}</section>`,
+ 8:()=>`<div class="col2"><section class="panel"><h2>窗口与数据</h2><label><input type="checkbox" disabled>关闭主窗时最小化到托盘</label><small>原生窗口行为仅在桌面客户端可用。</small>${action('nav:7','管理本地档案')}${action('nav:6','查看诊断')}</section><section class="panel"><h2>自动化配置</h2><p>正式应用可预览配置导入、导出与还原。演示仅保留当前会话内的修改。</p>${action('nav:4','查看配置')}</section></div>`
+ }
+ return `<h1>${pages[page]}</h1>${contents[page]()}`
+}
+function directory(query){
+ return names.map((name,i)=>name.includes(query)?person({name,hero:ids[i],self:i===2},30):'').join('')||'<p>没有匹配的演示玩家。</p>'
+}
+function render(focus=''){
+ $('header .connection-statuses').innerHTML=connectionSummary()
+ const scroll=main.scrollTop
+ main.innerHTML='<div class="page">'+(page===0?results():page===1?live():page===4?automation():page===6?connect():otherPage())+'</div>'
+ main.scrollTop=scroll
+ if(modal.open&&modal.className==='live')modal.innerHTML=live(true)
+ updateTimer()
+ if(focus){
+ const root=modal.open?modal:main
+ const destination=root.querySelector(focus)??root.querySelector('[aria-selected=true]')
+ destination?.focus({preventScroll:true})
+ if(modal.open)destination?.scrollIntoView({block:"nearest"})
+ }
+}
+function navigate(index){
+ closeRow()
+ if(connection===1){clearTimeout(scan);connection=0}
+ page=index
+ if(page===1){started=performance.now();timers={};respawnAt=started+24000}
+ $('nav').innerHTML=`<div class="brand">${logo}<span>RiftLens</span></div>${pages.map((name,i)=>action('nav:'+i,icon(i,19)+`<span>${name}</span>`,'',`title="${name}" aria-label="${name}" ${i===page?'aria-current="page"':''}`)).join('')}<small>v0.4.0</small>`
+ $('header').innerHTML=`<b>${pages[page]}</b>${action('nav:6',connectionSummary(),'connection-statuses ghost','title="连接与同步 · 离线演示"')}${action('import',icon(9,16)+'<span>导入战绩</span>','end','aria-label="导入战绩" title="导入战绩"')}${action('',icon(10,16)+'<span>保存到本机</span>','','disabled aria-label="保存到本机" title="演示战绩不可保存"')}`
+ main.scrollTop=0
+ render()
+}
+function info(title,content){
+ modal.className=''
+ modal.innerHTML=`<section class="panel"><div class="line"><h2 id="dialogTitle">${title}</h2>${action('dismiss',icon(12),'icon','aria-label="关闭"')}</div>${content}</section>`
+ modal.showModal()
+}
+function loadRow(index){
+ const ticket=++generation,row=matches[index]
+ loading=true
+ setTimeout(()=>{
+ if(ticket!==generation||index!==opened||page!==0)return
+ loading=false
+ row.status=row.status==='fail'?'error':'ready'
+ const focused=document.activeElement
+ render(focused.role==='tab'?'[aria-selected=true]':focused.classList.contains('hit')?`[data-do="row:${index}"]`:'')
+ },950)
+}
+function toggle(index){
+ const close=opened===index
+ closeRow()
+ if(!close){
+ opened=index
+ if(['wait','fail'].includes(matches[index].status))loadRow(index)
+ }
+ render(`[data-do="row:${index}"]`)
+ const row=$(`[data-do="row:${index}"]`).parentNode
+ if(!close&&row.getBoundingClientRect().bottom+180>innerHeight)row.scrollIntoView({block:'start'})
+ else row.scrollIntoView({block:'nearest'})
+}
+let scan
+function handle(button){
+ const key=button.dataset.do,[command,value]=key.split(':'),index=Number(value)
+ const focus=`[data-do="${key}"]:not(:disabled)`
+ if(command==='nav'){
+ navigate(index)
+ $('nav [aria-current]').focus()
+ return
+ }
+ if(command==='row')return toggle(index)
+ if(command==='dismiss')return dismissDialog(button.closest('dialog'))
+ if(command==='import')return info('导入战绩 · 离线演示','<p>正式客户端可读取旧版 v1 汇总 JSON，UTF-8，最多 50 MB、100 局。切换来源会停止大厅同步。</p><small>本稿不打开文件选择器，不接触个人档案。</small>')
+ if(command==='logs')return info('脱敏诊断示例','<p>模拟 #01　识别客户端 · PROCESS_UNAVAILABLE</p><p>模拟 #02　获取本人战绩 · HTTP_400</p><small>仅展示固定样例，不读取本机日志。</small>')
+ if(command==='person'){
+ const copy=index===9?'资料未公开，无法查询近期战绩。':index===2?'本人 · 可在战绩中心展开个人复盘。':'同区近期记录 · 合成样例，仅在内存中展示'
+ const details=`<p>${copy}</p>`+(index===9?'':matches.slice(0,3).map((row,i)=>`<div class="line sep">${face(index===2?row.hero:(ids[index]+i)%12,30)}${modes[row.mode]}<b>${index===2?row.kills:4+(index+i)%6} / ${row.deaths} / ${row.assists}</b>${row.win?'<em>胜利</em>':'<span class="bad">失败</span>'}</div>`).join(''))
+ if(modal.open){
+ const child=document.createElement('dialog')
+ child.setAttribute('aria-label',names[index])
+ child.innerHTML='<section class="panel"><h2>'+names[index]+'</h2>'+details+action('dismiss','返回对局')+'</section>'
+ document.body.append(child)
+ child.addEventListener('close',()=>child.remove(),{once:true})
+ child.showModal()
+ return
+ }
+ return info(names[index],details)
+ }
+ if(command==='compact'){
+ modal.className='live';modal.innerHTML=live(true);modal.showModal();updateTimer();return
+ }
+ if(command==='timer'){
+ if(index in timers)delete timers[index]
+ else timers[index]=performance.now()+duration(index)*1000
+ document.querySelectorAll(`[data-do="${key}"]`).forEach(node=>node.setAttribute('aria-pressed',index in timers))
+ return updateTimer()
+ }
+ if(command==='mode'&&timerMode!==index){timerMode=index;timers={}}
+ if(command==='detail')detailTab[opened]=matches[opened].status!=='ready'&&index===1?2:index
+ if(command==='retry'){loadRow(opened);return render('[aria-selected=true]')}
+ if(command==='reset'){filter=[0,0,0];return render('[data-field=f0]')}
+ if(command==='hero')filter[0]=filter[0]===index+1?0:index+1
+ if(command==='again'){connection=0;return render('[data-do=connect]')}
+ if(command==='connect'){
+ clearTimeout(scan)
+ connection=[1,0,3,4,5,4][connection]
+ if(connection===1)scan=setTimeout(()=>{if(connection===1&&page===6){connection=2;render(focus)}},850)
+ }
+ if(command==='auto'&&autoTab!==index){
+ if(changed)return info('当前方案尚未保存','<p>请先模拟保存或撤销修改，再切换配置。</p>')
+ autoTab=index;resetDraft()
+ }
+ if(command==='kind'){kind=index;resetDraft()}
+ if(command==='save'){
+ if(autoTab===2)presets[presetKey()]=[...draft]
+ else candidates[targetKey()]=[...draft]
+ resetDraft()
+ }
+ if(command==='undo')resetDraft()
+ if(command==='add')draft.push(index)
+ if(command==='remove')draft.splice(index,1)
+ if(command==='up')[draft[index-1],draft[index]]=[draft[index],draft[index-1]]
+ if(command==='swap')draft[1]=1-draft[1]
+ if(command==='rune')draft[0]=index
+ if(['add','remove','up','swap','rune'].includes(command))changed=draft.join()!==(autoTab===2?config():list()).join()
+ render(focus)
+}
+document.addEventListener('click',event=>{
+ const button=event.target.closest('button[data-do]')
+ if(button&&!button.disabled)handle(button)
+})
+document.addEventListener('input',event=>{
+ if(event.target.type==='search')$('#directory').innerHTML=directory(event.target.value.trim())
+})
+document.addEventListener('change',event=>{
+ const field=event.target.dataset.field,value=Number(event.target.value)
+ if(!field)return
+ if(field==='same')same=event.target.checked
+ else if(field.startsWith('f'))filter[Number(field[1])]=value
+ else{target[['mode','role','champ'].indexOf(field)]=value;resetDraft()}
+ render(`[data-field="${field}"]`)
+})
+document.addEventListener('keydown',event=>{
+ if(event.key==='Escape'&&!modal.open&&opened>=0){event.preventDefault();toggle(opened);return}
+ const button=event.target.closest('button')
+ if(!button)return
+ if(button.role==='tab'&&['ArrowLeft','ArrowRight','Home','End'].includes(event.key)){
+ event.preventDefault()
+ const buttons=[...button.parentNode.children],count=buttons.length
+ const position=buttons.indexOf(button)
+ buttons[{ArrowLeft:(position+count-1)%count,ArrowRight:(position+1)%count,Home:0,End:count-1}[event.key]].click()
+ }
+ if(button.dataset.do?.startsWith('timer:')&&['ArrowUp','ArrowDown'].includes(event.key)){
+ event.preventDefault()
+ const key=Number(button.dataset.do.split(':')[1])
+ if(!(key in timers))return
+ const adjusted=timers[key]+(event.key==='ArrowUp'?5000:-5000)*(duration(key)?1:-1)
+ timers[key]=duration(key)?Math.max(performance.now(),adjusted):Math.min(performance.now(),adjusted)
+ updateTimer()
+ }
+})
+function dismissDialog(dialog){
+ dialog.close()
+ if(dialog.className==='live')$('[data-do=compact]')?.focus()
+ if(dialog===modal){modal.innerHTML='';modal.className=''}
+}
+modal.addEventListener('cancel',event=>{event.preventDefault();dismissDialog(modal)})
+navigate(0)
+setInterval(()=>{if(page===1)updateTimer()},250)
+
+</script></body></html>
