@@ -234,6 +234,127 @@
   text-align: center;
   padding: 70px 10px;
 }
+.ongoing .room-status {
+  --stage: var(--mint);
+  margin-top: 18px;
+  padding: 0;
+  background: var(--panel);
+  border: 1px solid #284053;
+  border-radius: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.room-status[data-phase='ReadyCheck'] {
+  --stage: #f9cd7a;
+}
+.room-stage {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 24px;
+  border-bottom: 1px solid #294152;
+  border-radius: 12px 12px 0 0;
+  background: linear-gradient(
+    110deg,
+    color-mix(in srgb, var(--stage) 9%, transparent),
+    transparent 65%
+  );
+}
+.room-stage svg,
+.room-stage h2,
+.room-times div:first-child dd {
+  color: var(--stage);
+}
+.room-stage h2 {
+  font-size: 21px;
+}
+.room-status dl {
+  display: grid;
+  margin: 0;
+}
+.room-status .room-times {
+  margin-left: auto;
+  grid-template-columns: repeat(2, minmax(104px, auto));
+  gap: 24px;
+}
+.room-status :is(dt, small, p) {
+  font-size: 13px;
+  color: var(--dim);
+}
+.room-status dd {
+  font-size: 19px;
+  font-weight: 600;
+  margin: 3px 0 0;
+  overflow-wrap: anywhere;
+}
+.room-times dd {
+  font-size: 25px;
+  line-height: 1.2;
+}
+.room-facts {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding: 20px 0;
+}
+.room-facts > div {
+  padding: 0 24px;
+}
+.room-facts > div + div {
+  border-left: 1px solid var(--stroke);
+}
+.room-status p {
+  margin: 0 24px;
+  padding: 12px 0;
+  border-top: 1px solid var(--stroke);
+}
+@container (max-width: 660px) {
+  .ongoing .room-status {
+    margin-top: 10px;
+  }
+  .room-stage {
+    padding: 12px 14px;
+    gap: 10px;
+  }
+  .room-stage svg {
+    width: 40px;
+    height: 40px;
+  }
+  .room-stage h2,
+  .room-status dd {
+    font-size: 16px;
+  }
+  .room-status .room-times {
+    grid-template-columns: repeat(2, minmax(72px, auto));
+    gap: 12px;
+  }
+  .room-times dd {
+    font-size: 20px;
+  }
+  .room-facts {
+    padding: 12px 0;
+  }
+  .room-facts > div {
+    padding: 0 14px;
+  }
+  .room-status p {
+    margin-inline: 14px;
+    font-size: 12px;
+    padding-block: 8px;
+  }
+}
+@container (max-width: 440px) {
+  .room-stage {
+    flex-wrap: wrap;
+  }
+  .room-status .room-times {
+    width: 100%;
+  }
+  .room-facts {
+    grid-template-columns: 1fr 1fr;
+    row-gap: 10px;
+  }
+  .room-facts > div:nth-child(3) {
+    border: 0;
+  }
+}
 @container (max-width:970px) {
   .live-teams {
     display: grid;

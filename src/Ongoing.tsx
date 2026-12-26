@@ -158,6 +158,95 @@ function clock(time: number) {
   )
 }
 
+type Room = Extract<Session, { room: unknown }>['room']
+
+function RoomStatus({ room }: { room: Room }) {
+  const title = {
+    None: '等待加入房间',
+    Lobby: '房间准备中',
+    Matchmaking: '正在匹配',
+    ReadyCheck: '等待对局确认',
+  }[room.phase]
+  const role = room.isLeader == null ? '—' : room.isLeader ? '房主' : '队员'
+  return (
+    <section
+      className="room-status"
+      aria-label="房间状态"
+      data-phase={room.phase}
+    >
+      <div className="room-stage">
+        <svg
+          width="58"
+          height="58"
+          viewBox="0 0 60 60"
+          aria-hidden="true"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.6"
+        >
+          <circle cx="30" cy="30" r="24" opacity=".25" />
+          <path d="M30 1v9m0 40v9M1 30h9m40 0h9M8 21A24 24 0 0 1 21 8m18 44a24 24 0 0 0 13-13" />
+          <path
+            d="M30 13 46 30 30 47 14 30Z"
+            fill="currentColor"
+            fillOpacity=".09"
+          />
+          {room.phase === 'ReadyCheck' ? (
+            <path d="m22 30 5 5 11-11" strokeWidth="2.5" />
+          ) : (
+            <path d="m30 20 2 8 6 2-6 2-2 8-2-8-6-2 6-2Z" fill="currentColor" />
+          )}
+        </svg>
+        <div>
+          <small>
+            {room.queueId == null
+              ? '国服大厅'
+              : mode({ queueId: room.queueId })}
+          </small>
+          <h2 role="status">{title}</h2>
+        </div>
+        {room.phase === 'Matchmaking' && (
+          <dl className="room-times">
+            <div>
+              <dt>已等待</dt>
+              <dd>
+                {room.timeInQueue == null ? '—' : clock(room.timeInQueue)}
+              </dd>
+            </div>
+            <div>
+              <dt>预计总时长</dt>
+              <dd>
+                {room.estimatedQueueTime == null
+                  ? '—'
+                  : clock(room.estimatedQueueTime)}
+              </dd>
+            </div>
+          </dl>
+        )}
+      </div>
+      <dl className="room-facts">
+        <div>
+          <dt>房间人数</dt>
+          <dd>{room.memberCount == null ? '—' : room.memberCount + ' 人'}</dd>
+        </div>
+        <div>
+          <dt>我的身份</dt>
+          <dd>{role}</dd>
+        </div>
+        <div>
+          <dt>发出的邀请</dt>
+          <dd>{room.sentCount ?? '—'}</dd>
+        </div>
+        <div>
+          <dt>收到的邀请</dt>
+          <dd>{room.receivedCount ?? '—'}</dd>
+        </div>
+      </dl>
+      <p>仅统计待回应的邀请。约每 5 秒更新，横线表示暂时无法确认。</p>
+    </section>
+  )
+}
+
 function LiveSummary({ tick }: { tick: LiveTick }) {
   if (tick.state !== 'ready')
     return (
@@ -557,6 +646,8 @@ export function Ongoing(props: Props) {
       {props.active && respawn && <LiveSummary tick={respawn} />}
       {session?.state === 'ready' ? (
         <Teams key={session.gameId} game={session} options={props} />
+      ) : session && 'room' in session && session.room ? (
+        <RoomStatus room={session.room} />
       ) : (
         <section className="live-empty" role="status">
           <h2>

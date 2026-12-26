@@ -9,6 +9,7 @@ import { _electron } from 'playwright-core'
 
 import { checkActions } from './actions.mjs'
 import { verifyAdvancedFilters } from './advanced-filters.mjs'
+import { verifyAutoConnect } from './auto-connect.mjs'
 import { checkAutomation } from './automation.mjs'
 import { verifyConnections } from './connections.mjs'
 import { checkDiagnostics } from './diagnostics.mjs'
@@ -26,6 +27,7 @@ import { verifyPlayerSession } from './player-session.mjs'
 import { verifyPractice } from './practice.mjs'
 import { verifyReplies } from './reply.mjs'
 import { verifyRoomTools } from './room-tools.mjs'
+import { verifyRoomStatus } from './room-status.mjs'
 import { verifyRosterHandoff } from './roster-handoff.mjs'
 import { verifyRosters } from './rosters.mjs'
 import { verifySessionControls } from './session-controls.mjs'
@@ -196,6 +198,7 @@ async function verifyDesktop() {
     // Only the two archive windows above intentionally reuse userData. The
     // remaining scenarios may persist marks, preferences and window positions.
     const scenarios = [
+      verifyAutoConnect,
       verifyLongList,
       verifyAdvancedFilters,
       verifyRosters,
@@ -215,6 +218,7 @@ async function verifyDesktop() {
       verifySessionControls,
       verifyReplies,
       verifyRoomTools,
+      verifyRoomStatus,
       verifyOverview,
       checkAutomation,
       checkActions,
