@@ -71,9 +71,10 @@ export function createWindow(layout: WindowLayout, kind: WindowKind) {
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   if (!main && (process.platform === 'darwin' || process.platform === 'win32'))
     window.setMaximizable(false)
+  let syncFullScreen: (() => void) | undefined
   if (main) {
     // Full screen hides the macOS traffic lights; the page drops their inset.
-    const syncFullScreen = () => {
+    syncFullScreen = () => {
       if (window.isDestroyed() || window.webContents.isDestroyed()) return
       window.webContents.send('window:fullscreen', window.isFullScreen())
     }
@@ -117,6 +118,11 @@ export function createWindow(layout: WindowLayout, kind: WindowKind) {
     }
   })
   window.once('closed', () => {
+    if (syncFullScreen) {
+      window.removeListener('enter-full-screen', syncFullScreen)
+      window.removeListener('leave-full-screen', syncFullScreen)
+      window.webContents.removeListener('did-finish-load', syncFullScreen)
+    }
     screen.removeListener('display-removed', relocate)
     screen.removeListener('display-metrics-changed', relocate)
   })
