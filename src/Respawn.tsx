@@ -18,23 +18,17 @@ declare global {
 
 const lanes = ['上路', '打野', '中路', '下路', '辅助', '对手']
 function rows(snapshot: TimerSnapshot) {
-  if (snapshot.players.length) return snapshot.players
-  const demo = snapshot.state === 'demo'
+  if (snapshot.state !== 'demo') return snapshot.players
   return [86, 64, 103, 22, 40].map((championId, position) => ({
     position,
-    championId: demo ? championId : 0,
-    spells: demo
-      ? [
-          { id: 4, seconds: 300 },
-          {
-            id: [12, 11, 14, 7, 3][position],
-            seconds: [360, 90, 180, 240, 240][position],
-          },
-        ]
-      : [
-          { id: 0, seconds: null },
-          { id: 0, seconds: null },
-        ],
+    championId,
+    spells: [
+      { id: 4, seconds: 300 },
+      {
+        id: [12, 11, 14, 7, 3][position],
+        seconds: [360, 90, 180, 240, 240][position],
+      },
+    ],
   }))
 }
 
@@ -79,9 +73,11 @@ function Clocks({
       }
     })
   }
-  const adjustFromWheel = useEffectEvent((key: string, delta: number, down: boolean) => {
-    adjust(key, delta, down)
-  })
+  const adjustFromWheel = useEffectEvent(
+    (key: string, delta: number, down: boolean) => {
+      adjust(key, delta, down)
+    },
+  )
   useEffect(() => {
     const section = sectionRef.current
     if (!section) return
@@ -89,7 +85,9 @@ function Clocks({
       if (!event.deltaY) return
       const target = event.target
       if (!(target instanceof Element)) return
-      const button = target.closest<HTMLButtonElement>('button[aria-pressed="true"]')
+      const button = target.closest<HTMLButtonElement>(
+        'button[aria-pressed="true"]',
+      )
       if (!button || !section.contains(button)) return
       const key = button.dataset.timerKey
       const down = button.dataset.timerDown === 'true'
@@ -105,16 +103,14 @@ function Clocks({
     <>
       <section ref={sectionRef} aria-label="召唤师技能">
         {rows(snapshot).map(({ championId, position, spells }, index) => {
-          const name = championId
-            ? (heroes[championId] ?? '英雄 ' + championId)
-            : lanes[position]
+          const name = heroes[championId] ?? '英雄 ' + championId
           return (
             <article key={index}>
               <div>
-                {championId ? <Portrait id={championId} /> : <i>{index + 1}</i>}
+                <Portrait id={championId} />
                 <span>
                   {name}
-                  <small>{championId ? lanes[position] : '手动记录'}</small>
+                  <small>{lanes[position]}</small>
                 </span>
               </div>
               {spells.map((spell, slot) => {
@@ -129,13 +125,10 @@ function Clocks({
                       Math.ceil((start - now) / 1000) * (down ? 1 : -1),
                     )
                   : Math.ceil(duration ?? 0)
-                const label = spell.id
-                  ? (icons.spells[
-                      String(spell.id) as keyof typeof icons.spells
-                    ]?.[0] ?? '技能 ' + spell.id)
-                  : slot
-                    ? 'F'
-                    : 'D'
+                const label =
+                  icons.spells[
+                    String(spell.id) as keyof typeof icons.spells
+                  ]?.[0] ?? '技能 ' + spell.id
                 return (
                   <button
                     key={key}
@@ -162,11 +155,7 @@ function Clocks({
                       adjust(key, event.key === 'ArrowUp' ? 5 : -5, down)
                     }}
                   >
-                    {spell.id ? (
-                      <Icon kind="spells" id={spell.id} />
-                    ) : (
-                      <b>{label}</b>
-                    )}
+                    <Icon kind="spells" id={spell.id} />
                     <span>
                       {running && seconds === 0 && down
                         ? '到时'
@@ -238,6 +227,7 @@ function TimerWindow() {
       </main>
     )
   const clock = snapshot.respawn
+  const hasSpells = snapshot.state === 'demo' || snapshot.players.length > 0
   const manual =
     snapshot.state !== 'demo' &&
     !snapshot.players.some((row) =>
@@ -246,14 +236,14 @@ function TimerWindow() {
   return (
     <main>
       <header>
-        <strong>技能计时</strong>
+        <strong>敌方技能 · 手动记录</strong>
         <span role="status">
           {snapshot.state === 'demo'
-            ? '演示 · 手动计时'
+            ? '离线演示'
             : snapshot.state === 'waiting'
               ? '等待对局'
               : clock?.isDead
-                ? '复活倒计时 ' + Math.ceil(clock.timeLeft) + ' 秒'
+                ? '本人复活倒计时 ' + Math.ceil(clock.timeLeft) + ' 秒'
                 : clock
                   ? '本人存活'
                   : '对局中'}
@@ -266,31 +256,41 @@ function TimerWindow() {
           value={clock.timeLeft}
         />
       )}
-      <nav>
-        {[true, false].map((value) => (
-          <button
-            key={String(value)}
-            disabled={manual && value}
-            aria-pressed={(manual ? false : countdown) === value}
-            onClick={() => setCountdown(value)}
-            title="切换模式会清空本轮计时"
-          >
-            {value ? '倒计时' : '正计时'}
-          </button>
-        ))}
-        <small>
-          {manual
-            ? '缺少基准，使用正计时'
-            : countdown
-              ? '按模式估算，缺值正计时'
-              : '点击后开始计时'}
-        </small>
-      </nav>
-      <Clocks
-        key={snapshot.round + '-' + countdown}
-        snapshot={snapshot}
-        countdown={!manual && countdown}
-      />
+      {!hasSpells ? (
+        <section className="timer-empty" aria-label="召唤师技能">
+          {snapshot.state === 'waiting'
+            ? '进入对局后显示公开的敌方技能。'
+            : '暂无可核实的敌方技能。'}
+        </section>
+      ) : (
+        <>
+          <nav>
+            {[true, false].map((value) => (
+              <button
+                key={String(value)}
+                disabled={manual && value}
+                aria-pressed={(manual ? false : countdown) === value}
+                onClick={() => setCountdown(value)}
+                title="切换模式会清空本轮计时"
+              >
+                {value ? '倒计时' : '正计时'}
+              </button>
+            ))}
+            <small>
+              {manual
+                ? '缺少基准，使用正计时'
+                : countdown
+                  ? '按模式估算，缺值正计时'
+                  : '点击后开始计时'}
+            </small>
+          </nav>
+          <Clocks
+            key={snapshot.round + '-' + countdown}
+            snapshot={snapshot}
+            countdown={!manual && countdown}
+          />
+        </>
+      )}
     </main>
   )
 }

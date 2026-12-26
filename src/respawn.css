@@ -109,15 +109,16 @@ article div > span:last-child {
 article small {
   display: block;
 }
-article .portrait,
-article i {
+article .portrait {
   --icon-size: 32px;
 }
-article i {
-  border-radius: 50%;
-  background: #253951;
-  padding: 4px 8px;
-  font-style: normal;
+.timer-empty {
+  margin-top: 12px;
+  padding: 24px 10px;
+  background: #122131;
+  color: var(--dim);
+  border-radius: 8px;
+  text-align: center;
 }
 article button {
   --icon-size: 24px;
@@ -126,10 +127,6 @@ article button {
   justify-content: space-between;
   background: #0c1824;
 }
-article button b {
-  color: #89c2fa;
-  padding-left: 4px;
-}
 article button span:last-child {
   font-weight: 650;
 }
@@ -137,6 +134,9 @@ footer {
   margin-top: 10px;
 }
 @media (max-width: 335px) {
+  header strong {
+    font-size: 14px;
+  }
   main {
     padding: 8px;
   }

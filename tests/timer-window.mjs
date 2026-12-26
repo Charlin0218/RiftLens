@@ -26,6 +26,7 @@ export async function verifyTimerWindow(page, app) {
     const view = await opening
     view.setDefaultTimeout(7500)
     await view.getByRole('region', { name: '召唤师技能' }).waitFor()
+    await view.getByText('敌方技能 · 手动记录').waitFor()
     return view
   }
   await page.setViewportSize({ width: 920, height: 660 })
@@ -174,6 +175,8 @@ export async function verifyTimerWindow(page, app) {
     name: /闪现 (?:开始|清除)倒计时/,
   })
   await flash.waitFor()
+  assert.equal(await live.getByRole('article').count(), 1)
+  assert.equal(await live.getByRole('article').getByRole('button').count(), 2)
   assert.equal(await flash.innerText(), '2:57')
   await freezeElapsed(live)
   await flash.click()
@@ -225,6 +228,7 @@ export async function verifyTimerWindow(page, app) {
     await live.getByText('等待对局').waitFor()
     const waiting = await live.evaluate(() => window.respawnTimer.read())
     assert.deepEqual(waiting.players, [])
+    assert.equal(await live.getByRole('button').count(), 0)
     assert.equal(waiting.respawn, null)
     await app.evaluate(({ app }) => app.sampleClock.release())
   }
@@ -236,12 +240,16 @@ export async function verifyTimerWindow(page, app) {
   await live.getByText('复活倒计时 9 秒').waitFor()
   assert.equal(await live.getByRole('progressbar').getAttribute('max'), '9')
   const next = await live.evaluate(() => window.respawnTimer.read())
-  assert.deepEqual(next.players.map((player) => player.championId), [157])
+  assert.deepEqual(
+    next.players.map((player) => player.championId),
+    [157],
+  )
   await app.evaluate(({ app }) => {
     app.sampleClock.stage = 'Lobby'
   })
   await click('刷新阵容')
   await live.getByText('等待对局').waitFor()
+  assert.equal(await live.getByRole('button').count(), 0)
   assert.equal(
     await live.locator('article button[aria-pressed=true]').count(),
     0,
