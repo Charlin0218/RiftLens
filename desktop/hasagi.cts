@@ -1,4 +1,8 @@
 import { HasagiClient } from '@hasagi/core'
+import {
+  getCredentialsByProcessId,
+  getLeagueClientUxProcesses,
+} from '@hasagi/core/credentials'
 
 import { clientRequest } from './client-commands.cjs'
 import {
@@ -8,9 +12,11 @@ import {
   type ConnectionTarget,
 } from './connection.cjs'
 import type { Move } from './decisions.cjs'
+import type { Trace } from './diagnostics.cjs'
 import {
   LOBBY_READ_TIMEOUT_MS,
   LobbyError,
+  type LobbyProvider,
   type LobbyProviderFactory,
   type LobbySession,
   type LobbyIssue,
@@ -51,6 +57,7 @@ function command(move: Move) {
 }
 
 function translate(reason: unknown, isConnecting = false): LobbyError {
+  if (isConnecting && reason instanceof LobbyError) return reason
   const { errorCode, statusCode } = (reason ?? {}) as {
     errorCode?: string
     statusCode?: number
@@ -75,38 +82,97 @@ function translate(reason: unknown, isConnecting = false): LobbyError {
   return new LobbyError(issue, reason, elevation)
 }
 
-function connectTarget(
+type Connect = (
   client: HasagiClient,
-  target: ConnectionTarget,
-  useWebSocket = false,
-) {
-  const options = {
+  signal: AbortSignal,
+  useWebSocket: boolean,
+  trace?: Trace,
+) => Promise<void>
+
+function connectionOptions(useWebSocket: boolean) {
+  return {
     useWebSocket,
     ...(useWebSocket ? { webSocketTimeoutMs: 4000 } : {}),
     readinessCheck: false as const,
     maxConnectionAttempts: 1,
   }
+}
+
+function connectTarget(
+  client: HasagiClient,
+  target: ConnectionTarget,
+  useWebSocket: boolean,
+) {
+  const settings = connectionOptions(useWebSocket)
   return target.kind === 'process'
-    ? client.connect({ ...options, authenticationStrategy: 'process' })
+    ? client.connect({ ...settings, authenticationStrategy: 'process' })
     : client.connect({
-        ...options,
+        ...settings,
         authenticationStrategy: 'lockfile',
         lockfile: target.path,
       })
 }
 
-function createSession(
-  discovery: LobbyConnection,
-  signal: AbortSignal,
-): LobbySession {
+async function uniqueProcess(signal: AbortSignal) {
+  signal.throwIfAborted()
+  const candidates = await getLeagueClientUxProcesses().catch((reason) => {
+    throw new LobbyError('discovery', reason)
+  })
+  signal.throwIfAborted()
+  if (!Array.isArray(candidates)) throw new LobbyError('discovery')
+  if (!candidates.length) throw new LobbyError('offline')
+  if (candidates.length > 1) throw new LobbyError('multiple')
+  const [pid] = candidates
+  if (!Number.isSafeInteger(pid) || pid <= 0) throw new LobbyError('discovery')
+  return pid
+}
+
+// The SDK's process strategy picks the first UX. Automatic sessions and event
+// streams must stay on one verified instance, without a lockfile fallback.
+export const createAutoHasagiProvider: LobbyProviderFactory = () => {
+  let bound: { pid: number; port: number } | undefined
+  return createProvider(async (client, signal, useWebSocket, trace) => {
+    trace?.('process', 'begin')
+    const pid = await uniqueProcess(signal)
+    signal.throwIfAborted()
+    if (bound && bound.pid !== pid) throw new LobbyError('discovery')
+    const credentials = await getCredentialsByProcessId(pid).catch((reason) => {
+      throw new LobbyError('clientAccess', reason)
+    })
+    signal.throwIfAborted()
+    if (
+      credentials?.processId !== pid ||
+      !Number.isInteger(credentials.port) ||
+      credentials.port < 1 ||
+      credentials.port > 65535 ||
+      typeof credentials.password !== 'string' ||
+      !credentials.password.trim()
+    )
+      throw new LobbyError('discovery')
+    // Recheck after the asynchronous lookup, then pass this exact endpoint.
+    if ((await uniqueProcess(signal)) !== pid) throw new LobbyError('discovery')
+    signal.throwIfAborted()
+    bound ??= { pid, port: credentials.port }
+    if (bound.pid !== pid || bound.port !== credentials.port)
+      throw new LobbyError('discovery')
+    await client.connect({
+      ...connectionOptions(useWebSocket),
+      authenticationStrategy: 'manual',
+      credentials,
+    })
+    signal.throwIfAborted()
+    if (client.getProcessId() !== bound.pid || client.getPort() !== bound.port)
+      throw new LobbyError('discovery')
+    trace?.('process', 'ok')
+  })
+}
+
+function createSession(connect: Connect, signal: AbortSignal): LobbySession {
   const client = new HasagiClient()
-  const connector = {
-    connect: (target: ConnectionTarget) => connectTarget(client, target),
-  }
   return {
     async connect(trace) {
       try {
-        await discovery.connect(connector, signal, trace)
+        await connect(client, signal, false, trace)
       } catch (reason) {
         throw translate(reason, true)
       }
@@ -190,7 +256,7 @@ function createSession(
 }
 
 async function observe(
-  discovery: LobbyConnection,
+  connect: Connect,
   signal: AbortSignal,
   listen: (client: HasagiClient) => void,
   disconnected: () => void,
@@ -207,10 +273,7 @@ async function observe(
   listen(client)
   signal.addEventListener('abort', stop, { once: true })
   try {
-    await discovery.connect(
-      { connect: (target) => connectTarget(client, target, true) },
-      signal,
-    )
+    await connect(client, signal, true)
     signal.throwIfAborted()
     client.once('disconnected', lost)
     client.once('websocket-error', lost)
@@ -223,14 +286,29 @@ async function observe(
 
 export const createHasagiProvider: LobbyProviderFactory = (directory) => {
   const discovery = new LobbyConnection(directory)
+  return createProvider(
+    (client, signal, useWebSocket, trace) =>
+      discovery.connect(
+        { connect: (target) => connectTarget(client, target, useWebSocket) },
+        signal,
+        trace,
+      ),
+    () => discovery.viaFolder,
+  )
+}
+
+function createProvider(
+  connect: Connect,
+  viaFolder = () => false,
+): LobbyProvider {
   return {
     get viaFolder() {
-      return discovery.viaFolder
+      return viaFolder()
     },
-    createSession: (signal) => createSession(discovery, signal),
+    createSession: (signal) => createSession(connect, signal),
     observePhases(signal, changed, disconnected, bench) {
       return observe(
-        discovery,
+        connect,
         signal,
         (client) => {
           if (bench) {
@@ -269,7 +347,7 @@ export const createHasagiProvider: LobbyProviderFactory = (directory) => {
     },
     observeBackground(signal, invalidate) {
       return observe(
-        discovery,
+        connect,
         signal,
         (client) => {
           client.addLCUEventListener({
@@ -284,7 +362,7 @@ export const createHasagiProvider: LobbyProviderFactory = (directory) => {
     },
     observeMessages(signal, receive, disconnected) {
       return observe(
-        discovery,
+        connect,
         signal,
         (client) => {
           client.addLCUEventListener({
