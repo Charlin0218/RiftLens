@@ -3,8 +3,95 @@ import { useState } from 'react'
 import { heroes } from './champions.ts'
 import { Portrait } from './MatchIcons.tsx'
 import { RewardTools } from './RewardTools.tsx'
+import { compareSkins, type OwnedSkin } from './skinComparison.ts'
 import { toolText, type ToolAccess } from './toolQueries.ts'
 import { useToolAction, useToolRead } from './useTools.ts'
+
+function SkinComparison({ skins }: { skins: OwnedSkin[] }) {
+  const [text, setText] = useState('')
+  const [filter, setFilter] = useState('all')
+  const result = compareSkins(text, skins)
+  const rows = result.rows?.filter(
+    (row) => filter === 'all' || (filter === 'owned') === !!row.skin,
+  )
+  return (
+    <details
+      className="skin-comparison"
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape') return
+        event.currentTarget.open = false
+        event.currentTarget.querySelector('summary')?.focus()
+      }}
+    >
+      <summary>对照皮肤清单</summary>
+      <p id="skin-help">
+        每行粘贴一个完整名称，最多 100
+        个。仅在本页对照已拥有的背景候选，未匹配的皮肤仍可能已拥有。
+      </p>
+      <div className="comparison-body">
+        <textarea
+          aria-label="皮肤名称清单"
+          aria-describedby="skin-help"
+          spellCheck={false}
+          placeholder={'高丽风情 阿狸\n暗影妖狐 阿狸'}
+          value={text}
+          onChange={(event) => {
+            setText(event.target.value)
+            setFilter('all')
+          }}
+        />
+        <div>
+          <div className="tool-line">
+            <select
+              aria-label="对照结果筛选"
+              value={filter}
+              onChange={(event) => setFilter(event.target.value)}
+            >
+              <option value="all">全部结果</option>
+              <option value="owned">已确认拥有</option>
+              <option value="unknown">待核对</option>
+            </select>
+            <button
+              className="tool-push"
+              disabled={!text}
+              onClick={() => {
+                setText('')
+                setFilter('all')
+              }}
+            >
+              清空清单
+            </button>
+          </div>
+          {result.error ? (
+            <p role="alert">{result.error}</p>
+          ) : (
+            <p role="status">
+              已确认 {result.confirmed} 项 · 待核对{' '}
+              {result.rows.length - result.confirmed} 项
+            </p>
+          )}
+          {!!rows?.length && (
+            <ul aria-label="清单对照结果">
+              {rows.map(({ label, skin, isAmbiguous }) => (
+                <li key={label}>
+                  <span>{label}</span>
+                  {skin ? (
+                    <b>已拥有 · #{skin.skinId}</b>
+                  ) : (
+                    <small>{isAmbiguous ? '重名待核对' : '未匹配'}</small>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+          {!!result.rows?.length && !rows?.length && (
+            <small>当前筛选没有结果</small>
+          )}
+        </div>
+      </div>
+    </details>
+  )
+}
 
 export function BackgroundTools({ access }: { access: ToolAccess }) {
   const { result, reload } = useToolRead(() =>
@@ -38,6 +125,7 @@ export function BackgroundTools({ access }: { access: ToolAccess }) {
         <p role="status">{toolText(result?.state ?? 'loading')}</p>
       ) : (
         <>
+          <SkinComparison skins={skins} />
           <div className="tool-line tool-filter">
             <input
               type="search"

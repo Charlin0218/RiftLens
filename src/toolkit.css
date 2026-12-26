@@ -45,6 +45,65 @@
 .toolkit button:disabled {
   cursor: not-allowed;
 }
+.skin-comparison {
+  margin-top: 16px;
+  background: #0d1a24;
+  border: 1px solid var(--stroke);
+  border-radius: 9px;
+  padding: 12px 16px;
+  font-size: 13px;
+}
+.skin-comparison summary {
+  color: var(--mint);
+  cursor: pointer;
+  font-weight: 600;
+}
+.skin-comparison p {
+  color: var(--dim);
+  margin: 10px 0;
+}
+.skin-comparison [role='alert'] {
+  color: #ff8290;
+}
+.comparison-body {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr));
+  align-items: start;
+  gap: 16px;
+}
+.comparison-body textarea {
+  min-height: 150px;
+  width: 100%;
+  resize: vertical;
+  font: inherit;
+  line-height: 1.8;
+  background: var(--panel);
+  color: inherit;
+  border: 1px solid var(--stroke);
+  border-radius: 6px;
+  padding: 10px;
+}
+.comparison-body ul {
+  padding: 0;
+  margin: 0;
+  max-height: 180px;
+  overflow: auto;
+}
+.comparison-body li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  border-top: 1px solid var(--stroke);
+  padding: 7px 0;
+  overflow-wrap: anywhere;
+}
+.comparison-body li b {
+  color: var(--mint);
+}
+.comparison-body li :is(b, small) {
+  white-space: nowrap;
+}
 .room-layout {
   display: grid;
   grid-template-columns: minmax(155px, 32%) minmax(0, 1fr);
