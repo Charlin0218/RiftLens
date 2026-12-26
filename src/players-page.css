@@ -74,7 +74,7 @@
   background: none;
   font-size: 13px;
   white-space: nowrap;
-  max-width: 154px;
+  max-width: clamp(154px, 22vw, 280px);
   overflow: hidden;
   text-overflow: ellipsis;
 }

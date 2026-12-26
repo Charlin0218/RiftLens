@@ -11,6 +11,37 @@ import icons from './loadout.json' with { type: 'json' }
 import { Icon, Portrait } from './MatchIcons.tsx'
 import './respawn.css'
 
+type PinnedSnapshot = { pinned?: boolean }
+
+function PinState({ pinned }: { pinned: boolean }) {
+  return (
+    <span
+      className={'pin-state' + (pinned ? ' is-pinned' : '')}
+      title={
+        pinned
+          ? '已置顶：小窗保持在其他窗口上方'
+          : '未置顶：可在主窗「对局」页切换置顶'
+      }
+    >
+      <svg
+        aria-hidden="true"
+        width="12"
+        height="12"
+        viewBox="0 0 24 24"
+        fill={pinned ? 'currentColor' : 'none'}
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <path d="M9 3h6l-1 7 4 3v2H6v-2l4-3-1-7Z" />
+        <path d="M12 15v6" />
+      </svg>
+      {pinned ? '已置顶' : '未置顶'}
+    </span>
+  )
+}
+
 declare global {
   interface Window {
     respawnTimer?: {
@@ -419,6 +450,9 @@ function Clocks({
                       type="button"
                       key={key}
                       className="clock-btn"
+                      data-timer-state={
+                        !running ? 'idle' : soon ? 'soon' : 'running'
+                      }
                       data-timer-key={key}
                       data-timer-down={down}
                       data-timer-soon={soon ? 'true' : undefined}
@@ -499,6 +533,9 @@ function Clocks({
                       type="button"
                       key={key}
                       className="clock-btn ult-btn"
+                      data-timer-state={
+                        !running ? 'idle' : soon ? 'soon' : 'running'
+                      }
                       disabled={unlearned}
                       data-timer-key={key}
                       data-timer-down={down}
@@ -579,7 +616,7 @@ function Clocks({
 }
 
 function TimerWindow() {
-  const [snapshot, setSnapshot] = useState<TimerSnapshot>()
+  const [snapshot, setSnapshot] = useState<TimerSnapshot & PinnedSnapshot>()
   const [failed, setFailed] = useState(false)
   const [countdown, setCountdown] = useState(true)
   useEffect(() => {
@@ -635,24 +672,43 @@ function TimerWindow() {
     <main>
       <header>
         <strong>敌方技能 · 智能估算</strong>
-        <span role="status">
-          {snapshot.state === 'demo'
-            ? '离线演示'
-            : snapshot.state === 'waiting'
-              ? '等待对局'
-              : clock?.isDead
-                ? '本人复活倒计时 ' + Math.ceil(clock.timeLeft) + ' 秒'
-                : clock
-                  ? '本人存活'
-                  : '对局中'}
+        <span className="header-state">
+          <span
+            role="status"
+            className={
+              'self-state' + (clock?.isDead ? ' is-dead' : '')
+            }
+          >
+            {snapshot.state === 'demo'
+              ? '离线演示'
+              : snapshot.state === 'waiting'
+                ? '等待对局'
+                : clock?.isDead
+                  ? '本人阵亡'
+                  : clock
+                    ? '本人存活'
+                    : '对局中'}
+          </span>
+          <PinState pinned={snapshot.pinned === true} />
         </span>
       </header>
-      {clock?.isDead && clock.totalTime > 0 && (
-        <progress
-          aria-label="复活剩余"
-          max={clock.totalTime}
-          value={clock.timeLeft}
-        />
+      {clock?.isDead && (
+        <section className="self-death" aria-label="本人复活倒计时">
+          <div className="self-death-readout">
+            <small>本人复活倒计时 </small>
+            <strong>
+              {Math.ceil(clock.timeLeft)}
+              <span> 秒</span>
+            </strong>
+          </div>
+          {clock.totalTime > 0 && (
+            <progress
+              aria-label="复活剩余"
+              max={clock.totalTime}
+              value={clock.timeLeft}
+            />
+          )}
+        </section>
       )}
       {!hasSpells ? (
         <section className="timer-empty" aria-label="召唤师技能">

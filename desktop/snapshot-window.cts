@@ -39,7 +39,7 @@ export class SnapshotWindow {
         event.senderFrame.url !== pathToFileURL(this.page).href
       )
         throw new Error('非法窗口')
-      return this.snapshot(this.demo)
+      return this.frame()
     })
     owner.once('closed', () => {
       this.stop()
@@ -60,16 +60,21 @@ export class SnapshotWindow {
     if (alive(this.owner))
       this.owner.webContents.send(this.channel + ':status', this.status())
   }
+  /** Adds the window's own always-on-top state for the in-window indicator. */
+  private frame() {
+    const snapshot = this.snapshot(this.demo)
+    const pinned = alive(this.panel) && this.panel.isAlwaysOnTop()
+    return snapshot && typeof snapshot === 'object'
+      ? { ...snapshot, pinned }
+      : snapshot
+  }
   refresh() {
     if (
       alive(this.panel) &&
       !this.panel.webContents.isLoadingMainFrame() &&
       this.panel.webContents.getURL() === pathToFileURL(this.page).href
     )
-      this.panel.webContents.send(
-        this.channel + ':frame',
-        this.snapshot(this.demo),
-      )
+      this.panel.webContents.send(this.channel + ':frame', this.frame())
   }
   private close() {
     const previous = this.panel
@@ -137,6 +142,7 @@ export class SnapshotWindow {
     else if ((action === 'pin' || action === 'unpin') && alive(this.panel)) {
       this.panel.setAlwaysOnTop(action === 'pin')
       this.notice()
+      this.refresh()
     }
     return this.status()
   }

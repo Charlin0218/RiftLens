@@ -74,10 +74,10 @@
   white-space: nowrap;
 }
 .match-player {
-  position: relative;
   display: grid;
   gap: 10px;
-  justify-items: start;
+  justify-items: stretch;
+  min-width: 0;
 }
 .match-player-info {
   display: flex;
@@ -98,10 +98,16 @@
 .match-player-copy b {
   font-weight: 500;
 }
+/* Items and the lane label share one normal-flow row, so the label follows
+   the item icons at every width and zoom level instead of a fixed offset. */
+.player-loadout {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
 .player-position {
-  position: absolute;
-  bottom: 0;
-  left: 196px;
+  flex: none;
   color: var(--dim);
   font-size: 12px;
   line-height: 24px;
@@ -130,18 +136,34 @@
 }
 .score-kda {
   white-space: nowrap;
+  font-family:
+    'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+}
+/* Equal-width number segments keep the slashes aligned across rows. */
+.score-kda .kda-num {
+  display: inline-block;
+  min-width: 2ch;
+  font-weight: inherit;
+  text-align: center;
 }
 .score-kda span {
   color: var(--dim);
   font-weight: 400;
   font-size: 0.88em;
 }
+/* Deaths use the normal text color; only heavy death counts stand out. */
 .score-kda em {
-  display: inline;
+  display: inline-block;
+  height: auto;
   font-size: inherit;
   font-weight: inherit;
-  color: #ff8190;
+  color: inherit;
   font-style: normal;
+  border-radius: 0;
+}
+.score-kda em.many-deaths {
+  color: var(--loss);
 }
 .match-row .score-kda {
   font-size: 18px;
@@ -152,7 +174,7 @@
   grid-template-columns: 34px 1fr;
   align-items: center;
   color: var(--dim);
-  font-size: 13px;
+  font-size: 12px;
   gap: 1px;
 }
 .match-metrics .contribution {
@@ -169,6 +191,12 @@
   text-align: right;
   font-size: 14px;
   font-weight: 600;
+}
+/* Secondary team-share percentages stay small and dim beside the values. */
+.match-metrics .contribution small {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--dim);
 }
 .match-roster {
   display: grid;
@@ -309,10 +337,6 @@
     --icon-size: 20px;
     gap: 2px;
   }
-  .player-position {
-    left: auto;
-    right: 0;
-  }
   .match-metrics {
     grid-template-columns: 26px minmax(0, 1fr);
     font-size: 12px;
@@ -328,6 +352,8 @@
   .match-roster {
     gap: 4px;
     justify-content: start;
+    /* Breathing room between metric values and the 我方 / 敌方 labels. */
+    margin-left: 4px;
   }
   .roster-team {
     gap: 2px;

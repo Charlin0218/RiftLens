@@ -168,8 +168,8 @@ export function MetricTable({ board }: { board: BoardSummary }) {
         </select>
         <small>高亮为该行全场最大值，缺失项显示为 —</small>
       </div>
+      <div className="measure-frame" key={section}>
       <div
-        key={section}
         className="measure-scroll"
         onFocus={(event) => {
           const region = event.currentTarget
@@ -258,6 +258,7 @@ export function MetricTable({ board }: { board: BoardSummary }) {
             </tbody>
           ))}
         </table>
+      </div>
       </div>
     </div>
   )

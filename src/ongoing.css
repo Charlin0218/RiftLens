@@ -163,7 +163,7 @@
 }
 .live-mark {
   margin-left: 6px;
-  color: #f3c778;
+  color: var(--gold);
 }
 .live-numbers {
   margin: 11px 0;

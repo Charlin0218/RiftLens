@@ -35,7 +35,7 @@ header {
   padding: 0 3.5%;
   min-height: 74px;
   border-bottom: 1px solid var(--stroke);
-  background: #0d1722;
+  background: var(--bg-1);
 }
 .brand {
   font-weight: 700;
@@ -97,6 +97,18 @@ header nav button:hover {
 header small,
 .entry b {
   margin-left: auto;
+}
+/* Secondary top-bar actions such as 导入战绩 stay outlined; the solid
+   accent is reserved for recovery actions such as 重试刷新. */
+header > button.secondary {
+  background: transparent;
+  border-color: color-mix(in srgb, var(--mint) 45%, var(--rule));
+  color: var(--text);
+}
+header > button.secondary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--mint) 12%, transparent);
+  border-color: var(--mint);
+  color: var(--mint);
 }
 .primary {
   color: #062920;
@@ -412,7 +424,7 @@ th:last-child {
   padding: 0 9px;
 }
 [role='alert'] {
-  color: #ff9fa8;
+  color: var(--loss);
 }
 .empty button {
   margin-left: 12px;

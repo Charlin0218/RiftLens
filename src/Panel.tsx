@@ -14,6 +14,37 @@ import { demo, mode, outcome } from './matches.ts'
 import { exampleHistory } from './playerHistory.ts'
 import './panel.css'
 
+type PinnedSnapshot = { pinned?: boolean }
+
+function PinState({ pinned }: { pinned: boolean }) {
+  return (
+    <span
+      className={'pin-state' + (pinned ? ' is-pinned' : '')}
+      title={
+        pinned
+          ? '已置顶：小窗保持在其他窗口上方'
+          : '未置顶：可在主窗「对局」页切换置顶'
+      }
+    >
+      <svg
+        aria-hidden="true"
+        width="12"
+        height="12"
+        viewBox="0 0 24 24"
+        fill={pinned ? 'currentColor' : 'none'}
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <path d="M9 3h6l-1 7 4 3v2H6v-2l4-3-1-7Z" />
+        <path d="M12 15v6" />
+      </svg>
+      {pinned ? '已置顶' : '未置顶'}
+    </span>
+  )
+}
+
 declare global {
   interface Window {
     rosterView?: {
@@ -88,7 +119,16 @@ function Row({ player }: { player: PreviewPlayer }) {
       </div>
       {player.recent.length ? (
         <>
-          <div className="rate">
+          <div
+            className={
+              'rate' + (count > 0 && count < 5 ? ' low-sample' : '')
+            }
+            title={
+              count > 0 && count < 5
+                ? '样本不足 5 局，胜率仅供参考'
+                : undefined
+            }
+          >
             {winRate}
             <small>{count} 局</small>
           </div>
@@ -96,11 +136,20 @@ function Row({ player }: { player: PreviewPlayer }) {
             {kda}
             <small>KDA</small>
           </div>
-          <div className="streak" aria-label="近期胜负">
+          <div
+            className="streak"
+            aria-label={
+              '近期胜负 ' +
+              player.recent
+                .slice(0, 3)
+                .map((match) => outcome(match).short)
+                .join(' ')
+            }
+          >
             {player.recent.slice(0, 3).map((match, index) => (
               <span
                 key={index}
-                className={outcome(match).style}
+                className={'streak-block ' + outcome(match).style}
                 title={
                   (outcome(match).counted ? '' : outcome(match).label + ' · ') +
                   (heroes[match.championId] ?? '英雄') +
@@ -130,18 +179,24 @@ function Row({ player }: { player: PreviewPlayer }) {
 }
 
 function Panel() {
-  const [state, setState] = useState<RosterSnapshot & { demo: boolean }>()
+  const [state, setState] =
+    useState<RosterSnapshot & PinnedSnapshot & { demo: boolean }>()
   const [sameQueue, filter] = useState(false)
 
   useEffect(() => {
     const bridge = window.rosterView
     if (!bridge) return
     let active = true
-    function apply(incoming: RosterSnapshot) {
+    function apply(frame: RosterSnapshot) {
       if (!active) return
+      const incoming = frame as RosterSnapshot & PinnedSnapshot
       const view = incoming.view.state === 'demo' ? sample() : incoming.view
       setState((previous) =>
-        !previous || previous.sequence < incoming.sequence
+        !previous ||
+        previous.sequence < incoming.sequence ||
+        // Pin changes reuse the current sequence.
+        (previous.sequence === incoming.sequence &&
+          previous.pinned !== incoming.pinned)
           ? { ...incoming, view, demo: incoming.view.state === 'demo' }
           : previous,
       )
@@ -164,9 +219,11 @@ function Panel() {
   }, [])
   const isDemo = state?.demo
   const game = state?.view
+  const pin = <PinState pinned={state?.pinned === true} />
   if (!game || game.state !== 'ready')
     return (
       <div className="empty" role="status">
+        <div className="empty-pin">{pin}</div>
         <img src="./lens.svg" alt="" width="40" />
         <h1>对局小窗</h1>
         <span>
@@ -204,6 +261,7 @@ function Panel() {
           />
           仅同模式
         </label>
+        {pin}
       </header>
       <main>
         {sides.map((side) => {

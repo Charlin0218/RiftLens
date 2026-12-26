@@ -28,8 +28,10 @@ function Player({ match }: { match: Match }) {
           </small>
         </span>
       </span>
-      <Items loadout={match.loadout} />
-      {position && <span className="player-position">{position}</span>}
+      <span className="player-loadout">
+        <Items loadout={match.loadout} />
+        {position && <span className="player-position">{position}</span>}
+      </span>
     </span>
   )
 }

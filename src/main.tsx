@@ -339,7 +339,7 @@ function App() {
           )}
         <button
           type="button"
-          className="primary"
+          className="secondary"
           disabled={busy}
           onClick={() => fileInput.current?.click()}
         >

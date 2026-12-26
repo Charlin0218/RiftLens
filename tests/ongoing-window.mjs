@@ -37,8 +37,10 @@ export async function verifyPanelWindow(page, app) {
     [['onSnapshot', 'read'], 'undefined', 'undefined', 'undefined'],
   )
   await click('显示小窗')
+  await demo.locator('.pin-state').getByText('未置顶').waitFor()
   await click('置顶小窗')
   await page.getByRole('button', { name: '取消置顶' }).waitFor()
+  await demo.locator('.pin-state.is-pinned').getByText('已置顶').waitFor()
   assert.equal(app.windows().length, 2)
   const pinned = () =>
     app.evaluate(({ BrowserWindow }) =>
@@ -49,6 +51,7 @@ export async function verifyPanelWindow(page, app) {
   assert.equal(await pinned(), true)
   await click('取消置顶')
   await page.getByRole('button', { name: '置顶小窗' }).waitFor()
+  await demo.locator('.pin-state').getByText('未置顶').waitFor()
   assert.equal(await pinned(), false)
   if (process.env.RIFTLENS_MINI)
     await demo.screenshot({ path: process.env.RIFTLENS_MINI })

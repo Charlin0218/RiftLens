@@ -51,10 +51,16 @@
   flex: none;
   align-items: center;
   justify-content: center;
-  border: 1px solid #c8912b;
+  border: 1px solid color-mix(in srgb, var(--gold) 62%, #6b4a12);
   background:
-    linear-gradient(120deg, #ffd46526, #a15b111a 65%, #f5c45131), #362810;
-  color: #ffda74;
+    linear-gradient(
+      120deg,
+      color-mix(in srgb, var(--gold) 15%, transparent),
+      #a15b111a 65%,
+      color-mix(in srgb, var(--gold) 19%, transparent)
+    ),
+    #362810;
+  color: color-mix(in srgb, var(--gold) 82%, white);
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.025em;
@@ -65,8 +71,8 @@
   height: 20px;
   overflow: hidden;
   box-shadow:
-    inset 0 1px #ffecaf40,
-    0 0 9px #e5961c26;
+    inset 0 1px color-mix(in srgb, var(--gold) 25%, transparent),
+    0 0 9px color-mix(in srgb, var(--gold) 15%, transparent);
 }
 .mvp-mini {
   font-size: 10px;
@@ -86,8 +92,8 @@
     background: linear-gradient(
       110deg,
       transparent 20%,
-      #ffcd4b66 43%,
-      #fff4c3a6 50%,
+      color-mix(in srgb, var(--gold) 40%, transparent) 43%,
+      color-mix(in srgb, var(--gold) 65%, white) 50%,
       transparent 69%
     );
     animation: mvp-light 620ms 100ms ease-out both;

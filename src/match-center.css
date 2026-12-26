@@ -11,7 +11,6 @@ main.match-center {
   margin: 16px auto 24px;
   padding: 0 16px;
   max-width: 1460px;
-  --loss: #ff8290;
 }
 .match-center .won {
   color: var(--mint);

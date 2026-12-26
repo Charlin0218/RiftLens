@@ -21,7 +21,7 @@ nav.rail {
   z-index: 3;
   padding: 0 9px 16px;
   border-right: 1px solid var(--stroke);
-  background: #0e1a26;
+  background: var(--bg-1);
 }
 .rail .brand {
   flex: 0 0 var(--topbar);
@@ -157,6 +157,9 @@ nav.rail {
 #root main.match-center {
   padding-inline: 16px;
 }
+.rail .nav-short {
+  display: none;
+}
 @media (max-width: 1119px) {
   #root {
     --rail: 64px;
@@ -174,6 +177,13 @@ nav.rail {
   }
   .rail .brand span {
     display: none;
+  }
+  .rail .nav-label {
+    display: none;
+  }
+  .rail .nav-short {
+    display: inline;
+    white-space: nowrap;
   }
   .rail > small {
     font-size: 10px;
@@ -218,6 +228,10 @@ nav.rail {
   }
 }
 @media (max-width: 1119px) and (max-height: 490px) {
+  /* Very short windows show icons only; title and aria-label keep the name. */
+  .rail .nav-short {
+    display: none;
+  }
   .rail button,
   .rail button[aria-pressed] {
     padding-block: 1px;

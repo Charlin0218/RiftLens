@@ -16,8 +16,18 @@ export function Kda({
 }) {
   return (
     <span className="score-kda">
-      {stats.kills ?? '—'} <span>/</span> <em>{stats.deaths ?? '—'}</em>{' '}
-      <span>/</span> {stats.assists ?? '—'}
+      <span className="kda-num">{stats.kills ?? '—'}</span>{' '}
+      <span>/</span>{' '}
+      <em
+        className={
+          'kda-num' +
+          (stats.deaths != null && stats.deaths >= 8 ? ' many-deaths' : '')
+        }
+      >
+        {stats.deaths ?? '—'}
+      </em>{' '}
+      <span>/</span>{' '}
+      <span className="kda-num">{stats.assists ?? '—'}</span>
     </span>
   )
 }

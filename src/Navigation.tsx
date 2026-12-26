@@ -13,6 +13,15 @@ const pages = {
   本地档案: 'M3 4h18v5H3zM5 9v11h14V9m-10 4h6',
   设置: 'M4 6h8m4 0h4M4 12h2m4 0h10M4 18h9m4 0h3M12 4h4v4h-4zM6 10h4v4H6zM13 16h4v4h-4z',
 }
+/* Short labels keep the 64px narrow rail on one line per item. */
+const shortNames: Record<string, string> = {
+  战绩中心: '战绩',
+  玩家查询: '玩家',
+  数据总览: '总览',
+  连接与同步: '连接',
+  本地档案: '档案',
+}
+
 export function Navigation({
   current,
   busy,
@@ -83,7 +92,10 @@ export function Navigation({
           >
             <path d={path} />
           </svg>
-          <span>{name}</span>
+          <span className="nav-label">{name}</span>
+          <span className="nav-short" aria-hidden="true">
+            {shortNames[name] ?? name}
+          </span>
         </button>
       ))}
       <small>v{version}</small>

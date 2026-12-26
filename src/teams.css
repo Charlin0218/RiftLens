@@ -199,5 +199,5 @@
   border-radius: 4px;
 }
 .summoner-copy small .score-first {
-  color: #f5c578;
+  color: var(--gold);
 }

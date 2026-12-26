@@ -43,16 +43,84 @@ footer,
 header strong {
   font-size: 16px;
 }
-header span {
-  color: var(--mint);
-  font-size: 13px;
+header .header-state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
 }
-progress {
+/* Alive, waiting and demo states stay subtle in the header. */
+header .self-state {
+  color: var(--dim);
+  font-size: 12px;
+  white-space: nowrap;
+}
+header .self-state.is-dead {
+  color: var(--loss);
+}
+.pin-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  background: var(--bg-1);
+  color: var(--dim);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.pin-state.is-pinned {
+  color: var(--mint);
+  border-color: color-mix(in srgb, var(--mint) 55%, var(--rule));
+  background: color-mix(in srgb, var(--mint) 12%, var(--bg-1));
+}
+/* Dedicated self-death countdown, shown only while the player is dead. */
+.self-death {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--mint) 35%, var(--rule));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--mint) 7%, var(--bg-2));
+}
+.self-death-readout {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.self-death-readout small {
+  color: var(--dim);
+  font-size: 12px;
+}
+.self-death-readout strong {
+  color: var(--mint);
+  font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.self-death-readout strong span {
+  font-family: system-ui, 'Microsoft YaHei', sans-serif;
+  font-size: 13px;
+  font-weight: 500;
+}
+.self-death progress {
   width: 100%;
-  height: 4px;
+  height: 6px;
   display: block;
-  margin-top: 4px;
   accent-color: var(--mint);
+}
+.self-death progress::-webkit-progress-bar {
+  background: var(--bg-3);
+  border-radius: 3px;
+}
+.self-death progress::-webkit-progress-value {
+  background: var(--mint);
+  border-radius: 3px;
 }
 nav {
   margin: 10px 0;
@@ -175,10 +243,20 @@ article .portrait {
   background: color-mix(in srgb, var(--warn) 12%, var(--bg-0));
 }
 .clock-time {
-  font-family: 'SFMono-Regular', Consolas, monospace;
-  font-size: 14px;
+  font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+  font-size: 17px;
   font-weight: 650;
   font-variant-numeric: tabular-nums;
+}
+/* Three timer states: idle, running and almost ready. */
+.clock-btn[data-timer-state='idle'] .clock-time {
+  color: var(--dim);
+}
+.clock-btn[data-timer-state='running'] .clock-time {
+  color: var(--mint);
+}
+.clock-btn[data-timer-state='soon'] .clock-time {
+  color: var(--warn);
 }
 .ability-badge {
   display: inline-flex;
@@ -268,7 +346,13 @@ footer {
     gap: 4px;
   }
   .clock-time {
-    font-size: 13px;
+    font-size: 16px;
+  }
+  .self-death-readout strong {
+    font-size: 28px;
+  }
+  header .header-state {
+    gap: 5px;
   }
   .ability-badge {
     width: 18px;

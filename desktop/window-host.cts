@@ -26,7 +26,7 @@ export function createWindow(layout: WindowLayout, kind: WindowKind) {
     ...restored.bounds,
     minWidth: Math.min(restored.bounds.width, minimum.width),
     minHeight: Math.min(restored.bounds.height, minimum.height),
-    backgroundColor: '#0c131b',
+    backgroundColor: '#0c141e',
     show: main,
     autoHideMenuBar: true,
     webPreferences: {

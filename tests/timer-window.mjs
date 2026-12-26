@@ -83,8 +83,14 @@ export async function verifyTimerWindow(page, app) {
   assert.equal(await qweBtn.getAttribute('aria-expanded'), 'false')
   await click('显示计时小窗')
   assert.equal(app.windows().length, 2)
+  await demo.locator('.pin-state').getByText('未置顶').waitFor()
+  assert.equal(await demo.locator('.self-death').count(), 0)
+  const idleFlash = demo.getByRole('article').first().getByRole('button', { name: /闪现/ })
+  assert.equal(await idleFlash.getAttribute('data-timer-state'), 'idle')
   await click('置顶计时')
+  await demo.locator('.pin-state.is-pinned').getByText('已置顶').waitFor()
   await click('取消计时置顶')
+  await demo.locator('.pin-state').getByText('未置顶').waitFor()
   if (process.env.RIFTLENS_TIMER)
     await demo.screenshot({ path: process.env.RIFTLENS_TIMER })
   await demo.setViewportSize({ width: 304, height: 308 })
@@ -226,6 +232,18 @@ export async function verifyTimerWindow(page, app) {
   )
   await click('战绩中心')
   await live.getByText('复活倒计时 13 秒').waitFor()
+  await live.locator('.self-death').waitFor()
+  assert.equal(await live.locator('.self-state').innerText(), '本人阵亡')
+  const deathSize = await live
+    .locator('.self-death-readout strong')
+    .evaluate((node) => parseFloat(getComputedStyle(node).fontSize))
+  assert.ok(deathSize >= 28 && deathSize <= 32, 'death readout ' + deathSize)
+  assert.equal(
+    await live
+      .locator('.self-death progress')
+      .evaluate((node) => node.getBoundingClientRect().height),
+    6,
+  )
   await app.evaluate(({ app }) => {
     app.sampleClock.timeLeft = 6
   })
@@ -272,6 +290,11 @@ export async function verifyTimerWindow(page, app) {
     next.players.map((player) => player.championId),
     [157],
   )
+  await app.evaluate(({ app }) => {
+    app.sampleClock.timeLeft = 0
+  })
+  await live.getByText('本人存活').waitFor()
+  await live.locator('.self-death').waitFor({ state: 'detached' })
   await app.evaluate(({ app }) => {
     app.sampleClock.stage = 'Lobby'
   })
