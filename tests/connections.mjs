@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict'
+
+import {
+  historyFor,
+  profile as parseProfile,
+} from '../desktop-build/history.cjs'
 import { game, profile, history } from './lobby.fixture.mjs'
 
 export async function verifyConnections(page, app) {
+  const status = page.getByRole('banner').getByRole('status')
+  assert.match(await status.innerText(), /未连接.*演示数据.*未同步/s)
   await page.getByLabel('模式筛选').selectOption({ label: '极地大乱斗' })
   assert.equal(await page.locator('.match-row').count(), 2)
   await page.getByLabel('英雄筛选').selectOption('103')
@@ -29,6 +36,7 @@ export async function verifyConnections(page, app) {
           if (method !== 'get' || proxy !== false || maxRedirects !== 0)
             throw new Error('invalid options')
           if (url === '/lol-summoner/v1/current-summoner') return profile
+          if (url === '/lol-gameflow/v1/gameflow-phase') return 'Lobby'
           const page = '/lol-match-history/v1/products/lol/'
           if (
             url ===
@@ -71,6 +79,29 @@ export async function verifyConnections(page, app) {
     )
   }
   const button = (name) => page.getByRole('button', { name, exact: true })
+  async function checkRetry(name) {
+    for (const [width, height] of [
+      [736, 502],
+      [613, 419],
+    ]) {
+      await page.setViewportSize({ width, height })
+      await page.evaluate(() => window.scrollTo(0, 0))
+      const box = await button(name).boundingBox()
+      assert.ok(
+        box.y >= 52 && box.y + box.height <= height,
+        name + ' at ' + width,
+      )
+      assert.ok(
+        await page.evaluate(() => document.body.scrollWidth <= innerWidth),
+      )
+    }
+    if (name === '重试刷新' && process.env.RIFTLENS_RETRY_SCREEN)
+      await page.screenshot({
+        path: process.env.RIFTLENS_RETRY_SCREEN,
+        scale: 'css',
+      })
+    await page.setViewportSize({ width: 1250, height: 830 })
+  }
   await button('连接与同步').click()
   await page.getByText('检测未开启').waitFor()
   await button('开启对局检测').click()
@@ -83,7 +114,9 @@ export async function verifyConnections(page, app) {
   await respond(raw, false, 'both')
   await button('连接国服大厅').click()
   await page.getByText('已识别大厅 · 战绩未同步').waitFor()
+  assert.match(await status.innerText(), /已识别.*演示数据.*同步失败/s)
   await page.getByText(/战绩请求返回 HTTP 400/).waitFor()
+  await checkRetry('重试战绩')
   assert.equal(await button('选择游戏目录').count(), 0)
   assert.equal(await button('查看复盘').count(), 0)
   assert.equal(await page.getByText('未连接大厅').count(), 0)
@@ -193,14 +226,54 @@ export async function verifyConnections(page, app) {
   assert.equal(await page.getByLabel('英雄筛选').inputValue(), '157')
   await page.getByLabel('英雄筛选').selectOption('0')
   await button('连接与同步').click()
+  const plan = {
+    account: historyFor(raw, parseProfile(profile)).id,
+    profile: 'normal',
+    accept: false,
+    delay: 0,
+    pick: [103],
+    ban: [],
+    playAgain: false,
+  }
+  const enable = () =>
+    page.evaluate((input) => window.riftlens.setActions(input), plan)
+  assert.equal(await enable(), true)
+  assert.equal(await enable(), false, '已有授权时拒绝重复启用')
   await respond({})
   await button('立即刷新').click()
   await page.locator('.connections [role=alert]').waitFor()
+  assert.match(await status.innerText(), /待复核.*旧快照.*刷新失败/s)
+  assert.doesNotMatch(await status.innerText(), /已连接|本人|HN10/)
+  await checkRetry('重试刷新')
+  assert.equal(await enable(), false)
+  assert.deepEqual(
+    await page.evaluate(async () => {
+      const bridge = window.riftlens
+      return [
+        await bridge.watchFlow([true, false, false]),
+        await bridge.setQueue({}),
+        await bridge.setPreset({}),
+        (await bridge.manageReply({})).state,
+      ]
+    }),
+    [false, 'offline', 'offline', 'offline'],
+  )
+  await button('查看复盘').click()
+  assert.equal(await page.locator('.match-row').count(), 2)
+  await status.getByRole('button').click()
   await respond(raw)
-  await button('立即刷新').click()
+  await button('重试刷新').click()
+  await status.getByText('已同步', { exact: true }).waitFor()
   await page.locator('.connections [role=alert]').waitFor({ state: 'hidden' })
-  await respond(history([game(16, 64, 'HN1')], 'HN1'))
+  assert.match(await status.innerText(), /已连接.*HN10.*已同步/s)
+  assert.equal(await enable(), true, '刷新失败时应已撤销原授权')
+  await page.evaluate(() => window.riftlens.setActions(null))
+  await respond(raw, false, 'both')
   await button('立即刷新').click()
+  await button('重试刷新').waitFor()
+  assert.equal(await enable(), false, '待复核时不能重新授权')
+  await respond(history([game(16, 64, 'HN1')], 'HN1'))
+  await button('重试刷新').click()
   await page
     .locator('.connections [role=alert]')
     .filter({ hasText: '账号或大区已改变' })
@@ -213,10 +286,24 @@ export async function verifyConnections(page, app) {
   )
   await button('战绩中心').click()
   assert.equal(await page.locator('.match-row').count(), 2)
-  await button('连接与同步').click()
+  assert.match(await status.innerText(), /未连接.*离线快照/s)
+  assert.doesNotMatch(await status.innerText(), /HN10|本人/)
+  assert.equal(await page.locator('.roster-name').count(), 0)
+  await status.getByRole('button').press('Enter')
   await button('连接国服大厅').click()
   await page.getByText(/HN1 · 已同步/).waitFor()
+  assert.match(await status.innerText(), /已连接.*HN1 · 本人/s)
+  assert.ok(
+    await status
+      .getByText(/HN1 · 本人/)
+      .evaluate((label) => label.scrollWidth <= label.clientWidth),
+  )
+  await button('战绩中心').click()
+  assert.equal(await page.locator('.match-row').count(), 1)
+  assert.equal(await page.locator('[data-game-id="16"]').count(), 1)
+  await status.getByRole('button').click()
   await button('断开连接').click()
+  assert.match(await status.innerText(), /未连接.*离线快照/s)
   assert.equal(
     await page.evaluate(async () => (await window.riftlens.teams('16')).state),
     'missing',

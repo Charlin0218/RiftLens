@@ -30,15 +30,44 @@ export function Navigation({
         <img src="./lens.svg" width="30" alt="" />
         <span>RiftLens</span>
       </div>
-      {Object.entries(pages).map(([name, path]) => (
+      {Object.entries(pages).map(([name, path], index) => (
         <button
           key={name}
-          className={name === '连接与同步' ? 'bottom-nav' : ''}
+          className={[
+            name === '连接与同步' ? 'bottom-nav nav-section-start' : '',
+            name === '自动化' ? 'nav-section-start' : '',
+          ]
+            .filter(Boolean)
+            .join(' ')}
           type="button"
           aria-label={name}
           title={name}
           disabled={busy}
+          aria-current={current === name ? 'page' : undefined}
           aria-pressed={current === name}
+          onKeyDown={(event) => {
+            if (
+              event.altKey ||
+              event.ctrlKey ||
+              event.metaKey ||
+              event.shiftKey
+            )
+              return
+            const names = Object.keys(pages)
+            const targets: Record<string, number> = {
+              ArrowDown: (index + 1) % names.length,
+              ArrowUp: (index + names.length - 1) % names.length,
+              Home: 0,
+              End: names.length - 1,
+              Escape: names.indexOf(current),
+            }
+            if (!Object.hasOwn(targets, event.key)) return
+            event.preventDefault()
+            event.currentTarget
+              .closest('nav')
+              ?.querySelectorAll('button')
+              [targets[event.key]]?.focus()
+          }}
           onClick={() => select(name)}
         >
           <svg

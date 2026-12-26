@@ -1,10 +1,20 @@
+html:has(nav.rail) {
+  --topbar: 52px;
+  --base: #0c141e;
+  --panel: #101f2b;
+  --dim: #a8bccb;
+  --mint: #56e6c5;
+  color: #e7f1f7;
+  scroll-padding-top: calc(var(--topbar) + 8px);
+}
 #root {
-  --rail: 146px;
+  --rail: 152px;
   padding-left: var(--rail);
 }
 nav.rail {
   display: flex;
   flex-direction: column;
+  flex-wrap: nowrap;
   align-items: stretch;
   gap: 5px;
   width: var(--rail);
@@ -15,11 +25,12 @@ nav.rail {
   inset: 0 auto auto 0;
   z-index: 3;
   padding: 0 9px 16px;
-  border-right: 1px solid #1d2b3b;
-  background: #0c1621;
+  border-right: 1px solid var(--stroke);
+  background: #0e1a26;
 }
 .rail .brand {
-  height: 62px;
+  flex: 0 0 var(--topbar);
+  border-bottom: 1px solid var(--stroke);
   margin: 0 0 8px;
   justify-content: center;
   font-size: 18px;
@@ -34,65 +45,122 @@ nav.rail {
   padding: 11px 12px;
   text-align: left;
   background: none;
-  color: #a7bbcc;
+  color: var(--dim);
   border: 0;
   font-weight: 500;
   white-space: nowrap;
 }
-.rail button:hover,
-.rail button[aria-pressed='true'] {
-  background: #153238;
-  color: #79f0d4;
+.rail button:hover {
+  background: #192c3c;
+  color: white;
 }
 .rail button[aria-pressed='true'] {
+  background: linear-gradient(95deg, #15423f, #123037);
+  color: var(--mint);
+  font-weight: 650;
   box-shadow: inset 3px 0 var(--mint);
 }
-.bottom-nav {
+.rail button:focus-visible {
+  outline-offset: -2px;
+}
+.rail .bottom-nav {
   margin-top: auto;
+}
+.nav-section-start {
+  position: relative;
+  margin-top: 12px;
+}
+.nav-section-start::before {
+  content: '';
+  position: absolute;
+  inset: -9px 4px auto;
+  border-top: 1px solid var(--stroke);
+}
+.rail button:has(+ .bottom-nav) {
+  margin-bottom: 12px;
 }
 .rail > small {
   text-align: center;
-  margin-top: 10px;
+  border-top: 1px solid var(--stroke);
+  padding-top: 10px;
   font-size: 11px;
   color: #8197aa;
 }
 #root > header {
-  min-height: 50px;
-  padding: 0 20px;
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  min-height: var(--topbar);
+  padding: 0 16px;
+  flex-wrap: nowrap;
+  white-space: nowrap;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
 }
-#root > header > button,
-#root > header > .primary {
+#root > .live-notice {
+  top: var(--topbar);
+}
+#root > header > b {
+  font-size: 16px;
+  padding-right: 14px;
+  border-right: 1px solid #334859;
+}
+#root > header > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   padding: 6px 12px;
   font-size: 13px;
 }
-#root > header > small {
-  margin: 0 auto 0 0;
-  max-width: none;
+.source-state,
+.source-state > span {
   display: flex;
   align-items: center;
   gap: 8px;
+  font-size: 13px;
 }
-#root > header > small::before {
+.source-indicator {
+  flex: 1;
+  min-width: 0;
+}
+.source-state {
+  padding: 6px;
+  margin-left: -6px;
+  max-width: 100%;
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--dim);
+}
+.source-state svg {
+  flex-shrink: 0;
+}
+.source-state small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.source-state small + small {
+  flex-shrink: 0;
+  border-left: 1px solid var(--stroke);
+  padding-left: 8px;
+}
+.source-state > span {
+  color: var(--dim);
+}
+.source-state > span::before {
   content: '';
-  background: #8398aa;
+  background: currentColor;
   width: 7px;
   height: 7px;
   border-radius: 50%;
 }
-#root > header > small.connected::before {
-  background: var(--mint);
-  box-shadow: 0 0 8px #65f7cd66;
+.source-state .connected {
+  color: var(--mint);
+}
+.source-state .waiting {
+  color: #f9cd7a;
 }
 #root main.match-center {
   padding-inline: 16px;
-}
-@media (min-width: 1180px) and (max-width: 1360px) {
-  #root main.match-center {
-    grid-template-columns: 166px minmax(0, 1fr);
-    gap: 12px;
-  }
 }
 @media (max-width: 1119px) {
   #root {
@@ -100,14 +168,72 @@ nav.rail {
   }
   .rail button,
   .rail button[aria-pressed] {
-    padding: 12px 0;
+    padding: 5px 0;
+    flex-direction: column;
+    gap: 3px;
+    font-size: 11px;
     justify-content: center;
   }
-  .rail .brand span,
-  .rail button span {
+  nav.rail {
+    padding-inline: 3px;
+  }
+  .rail .brand span {
     display: none;
   }
   .rail > small {
     font-size: 10px;
+  }
+}
+@media (max-width: 780px) {
+  #root > header {
+    gap: 7px;
+    padding-inline: 10px;
+  }
+  #root > header > b {
+    padding-right: 8px;
+    font-size: 14px;
+  }
+  #root > header > button {
+    padding-inline: 7px;
+  }
+  .source-state,
+  .source-state > span {
+    gap: 5px;
+  }
+  .source-state small {
+    font-size: 12px;
+  }
+}
+@media (max-width: 1119px) and (max-height: 610px) {
+  nav.rail {
+    gap: 3px;
+    padding-bottom: 6px;
+  }
+  .rail button,
+  .rail button[aria-pressed] {
+    padding-block: 3px;
+    gap: 0;
+    line-height: 14px;
+  }
+  .rail .brand {
+    margin-bottom: 0;
+  }
+  .rail > small {
+    padding-top: 3px;
+  }
+}
+@media (max-width: 1119px) and (max-height: 490px) {
+  .rail button,
+  .rail button[aria-pressed] {
+    padding-block: 1px;
+  }
+  .rail button svg {
+    height: 16px;
+  }
+  .rail .brand {
+    flex-basis: 38px;
+  }
+  .rail > small {
+    display: none;
   }
 }

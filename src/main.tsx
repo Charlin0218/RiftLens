@@ -73,6 +73,7 @@ function shortId(id: string) {
 
 function App() {
   const [source, setSource] = useState(sample)
+  const fileInput = useRef<HTMLInputElement>(null)
   const playedAwards = useRef(new Set<string>())
   const [entries, setEntries] = useState<Entry[]>([])
   const [replayId, setReplayId] = useState<string>()
@@ -131,8 +132,9 @@ function App() {
     revision + '-' + (sync.link?.id ?? source.kind),
     source.kind === '演示数据',
   )
+  const verifiedAccount = sync.error ? undefined : sync.link?.id
   const automation = useAutomation(
-    sync.link?.id,
+    verifiedAccount,
     source.matches.find((row) => outcome(row).counted),
     sync.stop,
   )
@@ -140,7 +142,8 @@ function App() {
     source.matches,
     source.kind === '演示数据' ? source.boards : sync.link?.boards,
   )
-  const visibleMessage = source.kind === '大厅快照' && !sync.link ? '' : message
+  const visibleMessage =
+    source.kind === '大厅快照' && !verifiedAccount ? '' : message
   useEffect(() => {
     bridge
       ?.list()
@@ -251,6 +254,35 @@ function App() {
     },
   }
   const sessionKey = revision + '-' + (sync.link?.id ?? source.kind)
+  const { isWaiting } = sync
+  const region = sync.link?.server?.trim() || '区服待确认'
+  const isStale = !!sync.link && !!sync.error
+  const connection = isStale
+    ? '待复核'
+    : verifiedAccount
+      ? '已连接'
+      : isWaiting
+        ? '等待大厅'
+        : sync.pendingSource
+          ? '已识别'
+          : '未连接'
+  const syncResult =
+    sync.busy && !isWaiting
+      ? '同步中'
+      : isStale
+        ? '刷新失败'
+        : verifiedAccount
+          ? '已同步'
+          : sync.pendingSource
+            ? '同步失败'
+            : '未同步'
+  const sourceText = verifiedAccount
+    ? region + ' · 本人 ' + shortId(verifiedAccount)
+    : isStale
+      ? '旧快照'
+      : source.kind === '大厅快照'
+        ? '离线快照'
+        : source.kind + (source.id ? ' · ' + shortId(source.id) : '')
   return (
     <PlayerAccess account={sync.link?.id}>
       <Navigation
@@ -260,10 +292,44 @@ function App() {
         version={version}
       />
       <header>
-        <small className={sync.link ? 'connected' : ''}>
-          {sync.link ? sync.link.server + ' 大厅' : source.kind}
-          {source.id ? ' · ' + shortId(source.id) : ''}
-        </small>
+        <b>{page}</b>
+        <div className="source-indicator" role="status">
+          <button
+            type="button"
+            className="source-state"
+            title="查看连接状态与诊断"
+            aria-label="查看连接状态与诊断"
+            disabled={busy}
+            onClick={() => changePage('连接与同步')}
+          >
+            <span
+              className={
+                verifiedAccount
+                  ? 'connected'
+                  : isWaiting || isStale
+                    ? 'waiting'
+                    : ''
+              }
+            >
+              {connection}
+            </span>
+            <small title={sourceText}>{sourceText}</small>
+            <small className={isStale ? 'waiting' : ''}>{syncResult}</small>
+            <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+              <path
+                d="m4 2 4 4-4 4"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                fill="none"
+              />
+            </svg>
+          </button>
+        </div>
+        {isWaiting && (
+          <button type="button" onClick={sync.stop}>
+            取消等待
+          </button>
+        )}
         {['临时导入', '大厅快照'].includes(source.kind) &&
           source.id &&
           bridge && (
@@ -271,26 +337,38 @@ function App() {
               {page === '玩家查询' ? '保存本人战绩' : '保存到本机'}
             </button>
           )}
-        <label
+        <button
+          type="button"
           className="primary"
-          tabIndex={0}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') event.currentTarget.click()
-          }}
+          disabled={busy}
+          onClick={() => fileInput.current?.click()}
         >
-          {busy ? '处理中…' : '＋ 导入战绩'}
-          <input
-            hidden
-            type="file"
-            accept=".json"
-            disabled={busy}
-            onChange={(event) => {
-              const file = event.target.files?.[0]
-              event.target.value = ''
-              if (file) void importFile(file)
-            }}
-          />
-        </label>
+          <svg
+            aria-hidden="true"
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+          >
+            <path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5" />
+          </svg>
+          {busy ? '处理中…' : '导入战绩'}
+        </button>
+        <input
+          ref={fileInput}
+          hidden
+          type="file"
+          accept=".json"
+          disabled={busy}
+          onChange={(event) => {
+            const file = event.target.files?.[0]
+            event.target.value = ''
+            if (file) void importFile(file)
+          }}
+        />
       </header>
       <OperationNotices operations={automation.operations} />
       {automation.replies.warning && (
@@ -379,13 +457,15 @@ function App() {
               ? ' · ' + game.current.player.name
               : ''}
             {game.enabled && (sync.link || sync.error) ? '　/　' : ''}
-            {sync.error ||
-              (sync.link
-                ? '大厅同步中 · ' + source.matches.length + ' 局'
-                : '')}
+            {isStale
+              ? '正在显示旧快照。大厅操作已停止，刷新成功后需重新授权。'
+              : sync.error ||
+                (sync.link
+                  ? '大厅同步中 · ' + source.matches.length + ' 局'
+                  : '')}
           </small>
           <button disabled={busy} onClick={() => changePage('连接与同步')}>
-            管理连接 →
+            {isStale ? '查看并重试 →' : '管理连接 →'}
           </button>
         </div>
       )}
@@ -440,7 +520,9 @@ function App() {
                     }
                   : { kind: 'offline' }
             }
-            sourceLabel={sync.link ? sync.link.server + ' · 大厅' : source.kind}
+            sourceLabel={
+              isStale ? '旧快照' : sync.link ? region + ' · 大厅' : source.kind
+            }
             games={games}
             initial={initial}
             reviewLatest={reviewLatest}
@@ -449,14 +531,16 @@ function App() {
       ) : page === '自动化' ? (
         <Automation
           automation={automation}
-          connected={!!sync.link}
+          connected={!!verifiedAccount}
           connect={() => changePage('连接与同步')}
         />
       ) : page === '工具集' ? (
         <Toolkit
-          key={revision + '-' + (sync.link?.id ?? source.kind)}
+          key={revision + '-' + (verifiedAccount ?? source.kind)}
           access={
-            sync.link && bridge ? { bridge, account: sync.link.id } : undefined
+            verifiedAccount && bridge
+              ? { bridge, account: verifiedAccount }
+              : undefined
           }
           matches={source.matches}
           initial={replayId}
