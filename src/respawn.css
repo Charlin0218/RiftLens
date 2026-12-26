@@ -350,3 +350,7 @@ footer {
     padding: 5px 7px;
   }
 }
+html[data-platform] header button,
+html[data-platform] nav button {
+  -webkit-app-region: no-drag;
+}

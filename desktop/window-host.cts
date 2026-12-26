@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 
-import { BrowserWindow, screen } from 'electron'
+import { BrowserWindow, nativeTheme, screen } from 'electron'
 
 import {
   fitWindow,
@@ -9,6 +9,37 @@ import {
   type WindowLayout,
   type WindowKind,
 } from './window-layout.cjs'
+
+/** Keeps native chrome, menus and scrollbars dark before any window exists. */
+export function useDarkChrome() {
+  nativeTheme.themeSource = 'dark'
+}
+
+/**
+ * Native immersive title bar: the page paints the title area itself, so the
+ * system never draws a light title strip above the dark UI. Other platforms
+ * keep their default frame.
+ */
+function immersiveTitleBar(main: boolean): Electron.BrowserWindowConstructorOptions {
+  const small = main ? {} : { maximizable: false }
+  if (process.platform === 'darwin')
+    return {
+      ...small,
+      titleBarStyle: 'hidden',
+      trafficLightPosition: main ? { x: 14, y: 14 } : { x: 10, y: 8 },
+    }
+  if (process.platform === 'win32')
+    return {
+      ...small,
+      titleBarStyle: 'hidden',
+      titleBarOverlay: {
+        color: '#0e1a26',
+        symbolColor: '#a8bccb',
+        height: main ? 36 : 30,
+      },
+    }
+  return {}
+}
 
 function workAreas() {
   const primary = screen.getPrimaryDisplay()
@@ -27,6 +58,7 @@ export function createWindow(layout: WindowLayout, kind: WindowKind) {
     minWidth: Math.min(restored.bounds.width, minimum.width),
     minHeight: Math.min(restored.bounds.height, minimum.height),
     backgroundColor: '#0c141e',
+    ...immersiveTitleBar(main),
     show: main,
     autoHideMenuBar: true,
     webPreferences: {
@@ -37,6 +69,18 @@ export function createWindow(layout: WindowLayout, kind: WindowKind) {
     },
   })
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  if (!main && (process.platform === 'darwin' || process.platform === 'win32'))
+    window.setMaximizable(false)
+  if (main) {
+    // Full screen hides the macOS traffic lights; the page drops their inset.
+    const syncFullScreen = () => {
+      if (window.isDestroyed() || window.webContents.isDestroyed()) return
+      window.webContents.send('window:fullscreen', window.isFullScreen())
+    }
+    window.on('enter-full-screen', syncFullScreen)
+    window.on('leave-full-screen', syncFullScreen)
+    window.webContents.on('did-finish-load', syncFullScreen)
+  }
   window.webContents.on('will-navigate', (event) => event.preventDefault())
   if (restored.maximized) window.maximize()
   const relocate = () => {

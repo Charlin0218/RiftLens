@@ -247,3 +247,68 @@ nav.rail {
     display: none;
   }
 }
+
+/* Immersive title bar: the top bar and the rail top double as the drag area. */
+html[data-platform] #root > header {
+  -webkit-app-region: drag;
+  user-select: none;
+}
+html[data-platform] #root > header :is(button, a, input, label, select, summary, [role='button']),
+html[data-platform] nav.rail :is(button, a, input, label, select, summary, [role='button']) {
+  -webkit-app-region: no-drag;
+}
+/* macOS wide window: traffic lights sit in the top of the rail, the brand
+   moves below them. */
+@media (min-width: 1120px) {
+  html[data-platform='darwin']:not([data-fullscreen='true']) nav.rail::before {
+    content: '';
+    flex: 0 0 38px;
+    margin: 0 -9px -5px;
+    -webkit-app-region: drag;
+  }
+}
+/* macOS narrow window: the 64px rail is too narrow for the traffic lights,
+   so the top bar spans the full width and the rail starts below it. */
+@media (max-width: 1119px) {
+  html[data-platform='darwin']:not([data-fullscreen='true']) #root > header {
+    margin-left: calc(-1 * var(--rail));
+    padding-left: 78px;
+  }
+  html[data-platform='darwin']:not([data-fullscreen='true']) nav.rail {
+    top: var(--topbar);
+    height: calc(100vh - var(--topbar));
+    border-top: 1px solid var(--stroke);
+  }
+  /* The rail loses the top-bar height, so tighten it to keep every entry
+     visible in short windows (736x502, 613x419). */
+  html[data-platform='darwin']:not([data-fullscreen='true']) nav.rail {
+    gap: 2px;
+    padding-bottom: 4px;
+  }
+  html[data-platform='darwin']:not([data-fullscreen='true']) .rail .brand {
+    flex-basis: 34px;
+    margin-bottom: 2px;
+  }
+  html[data-platform='darwin']:not([data-fullscreen='true']) .rail button,
+  html[data-platform='darwin']:not([data-fullscreen='true']) .rail button[aria-pressed] {
+    padding-block: 2px;
+    gap: 1px;
+    line-height: 14px;
+  }
+  html[data-platform='darwin']:not([data-fullscreen='true']) .rail .nav-section-start {
+    margin-top: 6px;
+  }
+  html[data-platform='darwin']:not([data-fullscreen='true']) .rail .nav-section-start::before {
+    top: -4px;
+  }
+  html[data-platform='darwin']:not([data-fullscreen='true']) .rail button:has(+ .bottom-nav) {
+    margin-bottom: 6px;
+  }
+  html[data-platform='darwin']:not([data-fullscreen='true']) .rail > small {
+    padding-top: 3px;
+  }
+}
+/* Windows: keep the right-side actions clear of the overlay caption buttons. */
+html[data-platform='win32'] #root > header {
+  padding-right: 140px;
+}

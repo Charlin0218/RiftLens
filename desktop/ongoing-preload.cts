@@ -18,3 +18,19 @@ function exposeRoster() {
   })
 }
 exposeRoster()
+
+// Lets CSS reserve space for the native window controls of each platform.
+function markPlatform() {
+  const root = document.documentElement
+  if (root) root.dataset.platform = process.platform
+  else
+    document.addEventListener(
+      'readystatechange',
+      () => {
+        if (document.documentElement)
+          document.documentElement.dataset.platform = process.platform
+      },
+      { once: true },
+    )
+}
+markPlatform()

@@ -34,6 +34,7 @@ import { verifySessionControls } from './session-controls.mjs'
 import { verifySettings } from './settings.mjs'
 import { verifyTagDirectory, verifyToolkit } from './toolkit.mjs'
 import { verifyTimerWindow } from './timer-window.mjs'
+import { verifyTitleBar } from './titlebar.mjs'
 import { verifyTimelineIPC } from './timeline-ipc.mjs'
 
 async function withWindow(directory, verify) {
@@ -208,6 +209,7 @@ async function verifyDesktop() {
       verifyPlayers,
       verifyPanelWindow,
       verifyTimerWindow,
+      verifyTitleBar,
       verifyScaledKdaSpacing,
       verifyPlayerPage,
       verifyPlayerSession,

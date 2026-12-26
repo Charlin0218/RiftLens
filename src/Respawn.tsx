@@ -676,9 +676,12 @@ function TimerWindow() {
   }, [])
   if (!snapshot)
     return (
-      <main role="status">
-        {failed ? '暂时无法读取，请重新打开小窗' : '正在读取对局…'}
-      </main>
+      <>
+        <div className="window-drag" />
+        <main role="status">
+          {failed ? '暂时无法读取，请重新打开小窗' : '正在读取对局…'}
+        </main>
+      </>
     )
   const clock = snapshot.respawn
   const hasSpells = snapshot.state === 'demo' || snapshot.players.length > 0
@@ -690,6 +693,10 @@ function TimerWindow() {
         (row.ultimate != null && row.ultimate.seconds != null),
     )
   return (
+    <>
+    <div className="window-drag">
+      <PinState pinned={snapshot.pinned === true} />
+    </div>
     <main>
       <header>
         <strong>敌方技能 · 智能估算</strong>
@@ -710,7 +717,6 @@ function TimerWindow() {
                     ? '本人存活'
                     : '对局中'}
           </span>
-          <PinState pinned={snapshot.pinned === true} />
         </span>
       </header>
       {clock?.isDead && (
@@ -768,6 +774,7 @@ function TimerWindow() {
         </>
       )}
     </main>
+    </>
   )
 }
 

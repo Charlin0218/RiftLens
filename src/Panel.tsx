@@ -220,10 +220,12 @@ function Panel() {
   const isDemo = state?.demo
   const game = state?.view
   const pin = <PinState pinned={state?.pinned === true} />
+  const dragBar = <div className="window-drag">{pin}</div>
   if (!game || game.state !== 'ready')
     return (
+      <>
+      {dragBar}
       <div className="empty" role="status">
-        <div className="empty-pin">{pin}</div>
         <img src="./lens.svg" alt="" width="40" />
         <h1>对局小窗</h1>
         <span>
@@ -236,10 +238,12 @@ function Panel() {
                 : '等待选人或游戏开始'}
         </span>
       </div>
+      </>
     )
   const sides = ['own', 'other', 'all'] as const
   return (
     <>
+      {dragBar}
       <header>
         <img src="./lens.svg" alt="" width="23" />
         <strong>
@@ -261,7 +265,6 @@ function Panel() {
           />
           仅同模式
         </label>
-        {pin}
       </header>
       <main>
         {sides.map((side) => {

@@ -57,3 +57,32 @@
   border-color: color-mix(in srgb, var(--mint) 55%, var(--rule));
   background: color-mix(in srgb, var(--mint) 12%, var(--bg-2));
 }
+
+/* Integrated drag bar above the business header of both small windows. It
+   replaces the native title strip and hosts the read-only pin badge. */
+.window-drag {
+  display: none;
+}
+html[data-platform] .window-drag {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  height: 28px;
+  padding: 0 10px 0 68px;
+  background: var(--bg-1);
+  -webkit-app-region: drag;
+  user-select: none;
+}
+html[data-platform='win32'] .window-drag {
+  height: 30px;
+  justify-content: flex-start;
+  padding: 0 96px 0 10px;
+}
+.window-drag .pin-state {
+  height: 20px;
+  padding-block: 0;
+  -webkit-app-region: no-drag;
+}

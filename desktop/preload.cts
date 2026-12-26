@@ -149,3 +149,31 @@ function exposeReview() {
   })
 }
 exposeReview()
+
+// Lets CSS reserve space for the native window controls of each platform.
+function markPlatform() {
+  const root = document.documentElement
+  if (root) root.dataset.platform = process.platform
+  else
+    document.addEventListener(
+      'readystatechange',
+      () => {
+        if (document.documentElement)
+          document.documentElement.dataset.platform = process.platform
+      },
+      { once: true },
+    )
+}
+markPlatform()
+
+ipcRenderer.on('window:fullscreen', (_event, full: unknown) => {
+  const apply = () => {
+    const root = document.documentElement
+    if (!root) return false
+    if (full === true) root.dataset.fullscreen = 'true'
+    else delete root.dataset.fullscreen
+    return true
+  }
+  if (!apply())
+    document.addEventListener('readystatechange', () => apply(), { once: true })
+})

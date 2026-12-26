@@ -33,7 +33,7 @@ import { observeFlow } from './flow.cjs'
 import { parsePlan } from './decisions.cjs'
 import { startActions } from './execute.cjs'
 import { Diagnostics, saveReport } from './diagnostics.cjs'
-import { createWindow } from './window-host.cjs'
+import { createWindow, useDarkChrome } from './window-host.cjs'
 import { WindowLayout } from './window-layout.cjs'
 import { registerTray } from './tray-host.cjs'
 import { ReplySession } from './reply-session.cjs'
@@ -913,6 +913,7 @@ function launch() {
   app
     .whenReady()
     .then(() => {
+      useDarkChrome()
       if (process.platform !== 'darwin') Menu.setApplicationMenu(null)
       const layout = new WindowLayout(
         join(app.getPath('userData'), 'window-layout.json'),

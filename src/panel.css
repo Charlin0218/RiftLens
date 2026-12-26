@@ -141,11 +141,6 @@ article small {
   font-weight: 500;
 }
 /* .pin-state is defined once in tokens.css for both small windows. */
-.empty-pin {
-  position: fixed;
-  top: 10px;
-  right: 12px;
-}
 .streak {
   width: 76px;
   gap: 3px;
@@ -234,4 +229,15 @@ article small {
   .rate small {
     margin-left: 3px;
   }
+}
+/* The business header sticks below the integrated drag bar. */
+html[data-platform] header {
+  top: 28px;
+}
+html[data-platform='win32'] header {
+  top: 30px;
+}
+html[data-platform] header,
+html[data-platform] header label {
+  -webkit-app-region: no-drag;
 }
