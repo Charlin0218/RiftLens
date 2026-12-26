@@ -85,16 +85,80 @@ export function stateText(game: Game) {
   return game.current ? labels[game.current.state] : '检测中…'
 }
 
-function lobbyStatus({ link, busy, pendingSource, error }: Sync) {
+function lobbyStatus({
+  link,
+  busy,
+  pendingSource,
+  error,
+  isWaiting,
+  waitingFor,
+  attempt,
+}: Sync) {
+  if (isWaiting) {
+    if (busy || attempt === 1) return '正在检查本机大厅…'
+    if (waitingFor === 'starting') return '等待大厅初始化'
+    return waitingFor === 'login' ? '等待账号登录' : '等待客户端启动'
+  }
   if (busy)
     return link || pendingSource
       ? '正在同步战绩…'
       : '正在识别大厅，未就绪时将自动重试…'
   if (link)
     return error
-      ? '战绩刷新失败'
-      : link.server + ' · 已同步 ' + link.count + ' 局'
+      ? '待复核 · 战绩刷新失败'
+      : (link.server.trim() || '区服待确认') + ' · 已同步 ' + link.count + ' 局'
   return pendingSource ? '已识别大厅 · 战绩未同步' : '未连接大厅'
+}
+
+function SourceTitle({ isLive = false }: { isLive?: boolean }) {
+  return (
+    <div className="source-title">
+      <svg
+        aria-hidden="true"
+        width="22"
+        height="22"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.7"
+        strokeLinejoin="round"
+      >
+        <path
+          d={
+            isLive
+              ? 'M1 12h5l3-9 5 18 3-9h6'
+              : 'M3 4h18v13H3zM8 21h8m-4-4v4M3 13h18'
+          }
+        />
+      </svg>
+      <h2>{isLive ? '本机对局' : '国服大厅'}</h2>
+      <small>{isLive ? 'LIVE CLIENT' : 'LEAGUE CLIENT'}</small>
+    </div>
+  )
+}
+
+function AutoConnect({ sync }: { sync: Sync }) {
+  return (
+    <div className="auto-connect">
+      <label>
+        启动时自动连接大厅
+        <input
+          type="checkbox"
+          role="switch"
+          checked={sync.autoConnect}
+          disabled={!window.riftlens || (sync.busy && !sync.isWaiting)}
+          onChange={(event) => sync.changeAutoConnect(event.target.checked)}
+          aria-describedby="auto-connect-note"
+        />
+      </label>
+      <small id="auto-connect-note">
+        {sync.autoConnect
+          ? '取消等待或断开后，本次不再自动连接。下次启动仍会尝试。'
+          : '开启后立即尝试，今后启动时也会连接。仅同步战绩，不启用大厅操作。'}
+      </small>
+      {sync.settingError && <p role="alert">{sync.settingError}</p>}
+    </div>
+  )
 }
 
 export function Connections({
@@ -109,33 +173,51 @@ export function Connections({
   const current = game.current
   const live = current?.state === 'live' ? current : null
   const link = sync.link
+  const isStale = !!link && !!sync.error
+  const checking = sync.busy || sync.attempt === 1
   const hasLobby = !!link || !!sync.pendingSource
   const loaded = link ? Object.keys(link.boards).length : 0
   const failed = link ? Object.values(link.errors).filter(Boolean).length : 0
   return (
     <div className="wide sources">
       <div className="line sources-heading">
-        <h1>连接与同步</h1>
+        <h1>本机数据源</h1>
         {window.riftlens && (
           <DiagnosticExport isSyncing={sync.busy} bridge={window.riftlens} />
         )}
       </div>
-      <p>先在本机登录英雄联盟国服。大厅战绩和对局检测可分别开启。</p>
+      <p>登录英雄联盟国服后即可同步战绩。对局检测可单独开启。</p>
       {!window.riftlens && (
         <p role="alert">
           浏览器预览仅支持手动导入，请使用 RiftLens 桌面版连接本机。
         </p>
       )}
       <div className="connections">
-        <section>
-          <div className="line">
-            <h2>国服大厅</h2>
-            <small>LEAGUE CLIENT</small>
-          </div>
-          <h3 className={link && !sync.error ? 'active' : ''}>
+        <section aria-label="国服大厅">
+          <SourceTitle />
+          <h3
+            role="status"
+            className={
+              sync.isWaiting || isStale ? 'waiting' : link ? 'active' : ''
+            }
+          >
             {lobbyStatus(sync)}
           </h3>
-          {link ? (
+          {sync.isWaiting ? (
+            <p>
+              {checking
+                ? '正在核对客户端和登录状态。'
+                : '请保持大厅开启并进入大区主页。'}
+              每轮结束后间隔 {sync.retrySeconds} 秒，
+              {checking ? '当前' : '下次'}为第 {sync.attempt} /{' '}
+              {sync.maxAttempts} 次检查。
+            </p>
+          ) : link && isStale ? (
+            <p>
+              当前为 {clock(link.updated)}{' '}
+              的旧快照。大厅操作已停止，刷新成功后需重新授权。
+            </p>
+          ) : link ? (
             <p>
               {link.viaFolder ? '游戏目录连接' : '进程连接'} · 上次成功{' '}
               {clock(link.updated)}，跳过 {link.skipped}{' '}
@@ -144,20 +226,25 @@ export function Connections({
           ) : sync.pendingSource ? (
             <p>
               {sync.pendingSource === 'folder' ? '游戏目录连接' : '进程连接'} ·
-              已读取本人资料。 同步成功前不会启用大厅自动操作。
+              已读取本人资料，战绩和大区尚未完成核对。
             </p>
           ) : !sync.error && !sync.busy ? (
             <p>
-              进入大区主页后连接，读取当前账号最近 20 局。
-              自动连接会检查正在运行的大厅和对应的游戏目录，无需预先绑定文件夹。
+              进入大区主页后连接，读取本人最近 20 局，自动补齐双方阵容。
+              如未找到大厅，可选择游戏目录。
             </p>
           ) : null}
-          {link && (
-            <p>
+          {link && !isStale && (
+            <div className="roster-progress">
               双方阵容 {loaded} / {link.count} 局
               {loaded + failed < link.count ? ' · 正在自动补齐' : ''}
               {failed > 0 ? ' · ' + failed + ' 局未取得，可在计分板重试' : ''}
-            </p>
+              <progress
+                aria-label="双方阵容加载进度"
+                value={loaded}
+                max={link.count}
+              />
+            </div>
           )}
           {sync.error && !sync.busy && <p role="alert">{sync.error}</p>}
           <small>
@@ -167,17 +254,19 @@ export function Connections({
           </small>
           <div className="actions">
             {link && (
-              <button onClick={open} className="primary">
+              <button onClick={open} className={isStale ? '' : 'primary'}>
                 查看复盘
               </button>
             )}
             <button
               disabled={sync.busy || !window.riftlens}
-              className={link ? '' : 'primary'}
+              className={link && !isStale ? '' : 'primary'}
               onClick={() => void sync.refresh()}
             >
               {link
-                ? '立即刷新'
+                ? isStale
+                  ? '重试刷新'
+                  : '立即刷新'
                 : sync.pendingSource
                   ? '重试战绩'
                   : '连接国服大厅'}
@@ -190,17 +279,22 @@ export function Connections({
                 选择游戏目录
               </button>
             )}
-            {(hasLobby || sync.busy) && (
+            {(hasLobby || (sync.busy && !sync.isWaiting)) && (
               <button onClick={sync.stop}>断开连接</button>
             )}
+            {sync.autoConnect && !hasLobby && !sync.isWaiting && (
+              <button onClick={sync.startWaiting} disabled={sync.busy}>
+                重新等待
+              </button>
+            )}
           </div>
+          <AutoConnect sync={sync} />
         </section>
-        <section>
-          <div className="line">
-            <h2>本机对局</h2>
-            <small>LIVE CLIENT</small>
-          </div>
-          <h3 className={live ? 'active' : ''}>{stateText(game)}</h3>
+        <section aria-label="本机对局">
+          <SourceTitle isLive />
+          <h3 role="status" className={live ? 'active' : ''}>
+            {stateText(game)}
+          </h3>
           {live ? (
             <div>
               <b>
@@ -215,7 +309,7 @@ export function Connections({
           ) : (
             <p>
               每 5
-              秒检查本机游戏接口。进入实际对局后显示本人名称、等级、游戏模式和时间。大厅、选人阶段可能显示等待。
+              秒检查一次。进入游戏后显示本人名称、等级、模式和对局时间。匹配和选人时会保持等待。
             </p>
           )}
           <small>
@@ -229,7 +323,7 @@ export function Connections({
         </section>
       </div>
       <footer>
-        关闭应用、切换数据源或保存当前快照后停止大厅同步。断开连接会保留已读取的列表，可在「本地档案」清除。
+        退出应用、切换数据源或保存快照后，大厅同步会停止。断开后保留离线快照，可在「本地档案」清除。
       </footer>
     </div>
   )
