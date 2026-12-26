@@ -1,43 +1,26 @@
-body:has(.match-center) header {
-  min-height: 56px;
-  padding-inline: clamp(18px, 2vw, 32px);
-  padding-block: 0;
-}
-body:has(.match-center) header nav button[aria-pressed] {
-  padding-block: 16px;
-}
-body:has(.match-center) header .primary,
-body:has(.match-center) header > button {
-  padding-block: 6px;
-}
-body:has(.match-center) header small {
-  max-width: 22vw;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
 body:has(.match-center) .notice {
   padding-inline: 24px;
   margin: 9px auto 0;
 }
 main.match-center {
+  container: center / inline-size;
   display: grid;
-  grid-template-columns: 198px minmax(0, 1fr);
+  grid-template-columns: clamp(166px, 100% - 966px, 198px) minmax(0, 1fr);
   align-items: start;
   gap: 14px;
-  margin: 15px auto 24px;
-  padding: 0 24px;
+  margin: 16px auto 24px;
+  padding: 0 16px;
   max-width: 1460px;
-  color: #eaf4fc;
+  --loss: #ff8290;
 }
 .match-center .won {
-  color: #57edcb;
+  color: var(--mint);
 }
 .match-center .lost {
-  color: #ff8797;
+  color: var(--loss);
 }
 .match-profile {
-  top: 15px;
+  top: calc(var(--topbar) + 16px);
   min-width: 0;
 }
 .match-profile-art,
@@ -45,7 +28,7 @@ main.match-center {
 .match-overview,
 .match-item {
   border: 1px solid #263a4b;
-  background: #111e2b;
+  background: var(--panel);
   border-radius: 12px;
 }
 .match-profile-art {
@@ -79,6 +62,9 @@ main.match-center {
 .match-profile-art b {
   font-size: 18px;
   text-shadow: 0 1px 4px #040d16;
+}
+.match-profile-art small {
+  color: #d5e4ee;
 }
 .match-profile-art b,
 .match-profile-art small,
@@ -138,7 +124,8 @@ main.match-center {
 }
 .match-overview {
   display: grid;
-  grid-template-columns: 1.35fr 0.9fr 1.1fr 0.9fr auto;
+  grid-template-columns: 1.55fr 1fr 1.2fr 1fr auto;
+  background: linear-gradient(105deg, #123037, var(--panel) 36%);
   align-items: center;
   padding: 0 20px;
   height: 90px;
@@ -159,9 +146,9 @@ main.match-center {
 .match-overview small {
   display: block;
   font-size: 12px;
-  color: #a8bece;
+  color: var(--dim);
 }
-.overview-rate {
+.match-rate {
   display: flex;
   align-items: center;
   gap: 11px;
@@ -172,14 +159,14 @@ main.match-center {
   width: 64px;
   height: 64px;
   border-radius: 50%;
-  background: conic-gradient(#5be9cb var(--rate), #2a3c4f var(--rate));
+  background: conic-gradient(var(--mint) var(--rate), #2a3c4f var(--rate));
 }
 .overview-ring b {
   display: grid;
   place-items: center;
   font-size: 17px;
   border-radius: 50%;
-  background: #111e2b;
+  background: var(--panel);
   width: 52px;
   height: 52px;
 }
@@ -187,19 +174,28 @@ main.match-center {
   min-width: 158px;
 }
 .overview-recent b {
-  gap: 6px;
-  font-size: 18px;
+  margin-top: 3px;
+  gap: 4px;
+  font-size: 13px;
+}
+.overview-recent span {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 5px;
+  background: color-mix(in srgb, currentColor 12%, transparent);
 }
 .match-list-heading,
 .match-filters {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 9px;
 }
 .match-list-heading {
   justify-content: space-between;
   margin: 12px 0 9px;
-  flex-wrap: wrap;
 }
 .match-list-heading h1 {
   margin: 0;
@@ -223,6 +219,16 @@ main.match-center {
 .match-filters select:hover {
   border-color: #5b788c;
 }
+.match-filters select[data-active='true'] {
+  color: var(--mint);
+  border-color: #39796d;
+  background-color: #143338;
+}
+.match-filters .reset-filters {
+  color: var(--mint);
+  padding: 5px 8px;
+  font-size: 13px;
+}
 .match-list {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -236,7 +242,17 @@ main.match-center {
   border-color: #446075;
 }
 .match-center .empty {
+  grid-column: 1 / -1;
   text-align: center;
+  padding: 40px 16px;
+  background: var(--panel);
+  border: 1px dashed #375367;
+}
+.match-center .empty p {
+  color: var(--dim);
+}
+.match-center .empty button {
+  margin: 0;
 }
 @media (max-height: 819px) {
   main.match-center {
@@ -252,28 +268,13 @@ main.match-center {
     gap: 7px;
   }
 }
-@media (max-width: 1179px) {
-  main.match-center {
-    grid-template-columns: minmax(0, 1fr);
-    padding: 0 18px;
+/* Keep 952px for both rosters before spending 166px + 14px on the profile. */
+@container center (width < 1132px) {
+  .match-center-content {
+    grid-column: 1 / -1;
   }
   .match-profile {
     display: none;
-  }
-  body:has(.match-center) header {
-    gap: 6px;
-  }
-  body:has(.match-center) header nav {
-    gap: 4px;
-  }
-}
-@media (max-width: 1000px) {
-  body:has(.match-center) header {
-    font-size: 13px;
-  }
-  body:has(.match-center) header small {
-    max-width: 154px;
-    font-size: 12px;
   }
 }
 @container results (max-width:800px) {
@@ -283,7 +284,7 @@ main.match-center {
     padding: 12px;
     gap: 8px;
   }
-  .overview-rate {
+  .match-rate {
     grid-row: span 2;
   }
   .match-overview > div + div {
@@ -292,16 +293,88 @@ main.match-center {
 }
 @container results (max-width:560px) {
   .match-overview {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: 1.4fr 1fr 1fr;
+    padding: 8px;
+    gap: 4px;
   }
-  .overview-rate {
-    grid-row: auto;
-    grid-column: span 2;
+  .match-rate {
+    grid-row: span 2;
+    grid-column: auto;
+  }
+  .match-overview b {
+    font-size: 16px;
+    line-height: 1.25;
+  }
+  .overview-ring {
+    width: 52px;
+    height: 52px;
+  }
+  .overview-ring b {
+    width: 42px;
+    height: 42px;
+    font-size: 14px;
+  }
+  .overview-recent {
+    min-width: 0;
+  }
+  .overview-recent span {
+    width: 20px;
+    height: 20px;
   }
   .match-center .match-filters {
     gap: 3px;
   }
   .match-filters select {
     width: 96px;
+  }
+}
+@media (max-height: 560px) and (max-width: 780px) {
+  main.match-center {
+    margin-top: 8px;
+  }
+  .match-list-heading {
+    margin: 7px 0 5px;
+  }
+  .match-list-heading h1 {
+    font-size: 16px;
+  }
+  .match-list-heading h1 small {
+    margin-left: 6px;
+  }
+  .match-filters select {
+    width: 92px;
+    padding-inline: 6px;
+    font-size: 13px;
+  }
+  .match-filters .open-filters {
+    padding-inline: 8px;
+  }
+  @container results (min-width: 500px) {
+    .match-overview {
+      height: 62px;
+      padding: 4px 9px;
+      gap: 4px;
+      grid-template-columns: 1.7fr 1fr 1.25fr 1fr;
+    }
+    .match-rate {
+      grid-row: auto;
+      gap: 6px;
+    }
+    .match-overview b {
+      font-size: 16px;
+      gap: 5px;
+    }
+    .overview-ring {
+      flex: 0 0 46px;
+      height: 46px;
+    }
+    .overview-ring b {
+      width: 38px;
+      height: 38px;
+      font-size: 13px;
+    }
+    .overview-recent {
+      display: none;
+    }
   }
 }

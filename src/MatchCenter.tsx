@@ -18,7 +18,7 @@ function Overview({ matches }: { matches: Match[] }) {
   const summary = recentSummary(matches)
   return (
     <section className="match-overview" aria-label="近期战绩概览">
-      <div className="overview-rate">
+      <div className="match-rate">
         <span
           className="overview-ring"
           style={{ '--rate': (summary.winRate ?? 0) + '%' } as CSSProperties}
@@ -119,7 +119,7 @@ function useDisclosure(initial: string | null) {
     const { row, top } = clicked
     const bounds = row.getBoundingClientRect()
     const target = Math.max(
-      8,
+      parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 8,
       Math.min(top, window.innerHeight - bounds.height - (expandedId ? 82 : 8)),
     )
     window.scrollBy(0, bounds.top - target)
@@ -149,6 +149,7 @@ export function MatchCenter({
   const latest = reviewable ? String(reviewable.gameId) : null
   const { expandedId, currentRow, close, toggle, clear } = useDisclosure(latest)
   const [champion, setChampion] = useState(initial)
+  const championSelect = useRef<HTMLSelectElement>(null)
   const [advanced, setAdvanced] = useState<HistoryFilter>({
     combine: 'all',
     rules: [],
@@ -173,16 +174,34 @@ export function MatchCenter({
   const active = rows.find((row) => row.id === expandedId)
   if (expandedId && !active) clear()
   const featured = active ?? rows[0] ?? games[0]
+  if (!featured)
+    return (
+      <main className="match-center">
+        <section className="empty" role="status">
+          <h1>暂无对局</h1>
+          <p>导入战绩，或前往「连接与同步」读取最近对局。</p>
+        </section>
+      </main>
+    )
   const championId = featured.match.championId
+  const isFiltered =
+    !!champion || !!queue || result !== '全部' || !!advanced.rules.length
+  function resetFilters() {
+    setChampion(0)
+    setQueue('')
+    setResult('全部')
+    setAdvanced({ combine: 'all', rules: [] })
+    championSelect.current?.focus()
+  }
   return (
     <main className="match-center">
       <aside className="match-profile" aria-label="账号摘要">
         <div className="match-profile-art">
           <ChampionArt key={championId} championId={championId} />
-          <b title={featured.board?.self.name ?? hero(featured.match)}>
-            {featured.board?.self.name ?? hero(featured.match)}
+          <b title={featured.board?.self.name ?? undefined}>
+            {featured.board?.self.name ?? '本人战绩'}
           </b>
-          <small>{sourceLabel}</small>
+          <small title={sourceLabel}>{sourceLabel}</small>
         </div>
         <section className="match-common">
           <h2>常用英雄</h2>
@@ -212,11 +231,16 @@ export function MatchCenter({
         <Overview matches={rows.map((row) => row.match)} />
         <div className="match-list-heading">
           <h1>
-            最近对局 <small>{rows.length} 局</small>
+            最近对局
+            <small role="status" aria-atomic="true">
+              {isFiltered ? rows.length + ' / ' + games.length : rows.length} 局
+            </small>
           </h1>
           <div className="match-filters">
             <select
+              ref={championSelect}
               aria-label="英雄筛选"
+              data-active={!!champion}
               value={champion}
               onChange={(event) => setChampion(Number(event.target.value))}
             >
@@ -229,6 +253,7 @@ export function MatchCenter({
             </select>
             <select
               aria-label="模式筛选"
+              data-active={!!queue}
               value={queue}
               onChange={(event) => setQueue(event.target.value)}
             >
@@ -239,6 +264,7 @@ export function MatchCenter({
             </select>
             <select
               aria-label="胜负筛选"
+              data-active={result !== '全部'}
               value={result}
               onChange={(event) => setResult(event.target.value)}
             >
@@ -253,6 +279,11 @@ export function MatchCenter({
               filter={advanced}
               apply={setAdvanced}
             />
+            {isFiltered && rows.length > 0 && (
+              <button className="reset-filters" onClick={resetFilters}>
+                重置筛选
+              </button>
+            )}
           </div>
         </div>
         <div className="match-list">
@@ -324,15 +355,9 @@ export function MatchCenter({
         </div>
         {!rows.length && (
           <section className="empty">
-            <p>没有符合条件的对局。</p>
-            <button
-              onClick={() => {
-                setChampion(0)
-                setQueue('')
-                setResult('全部')
-                setAdvanced({ combine: 'all', rules: [] })
-              }}
-            >
+            <h2>没有符合条件的对局。</h2>
+            <p>试试放宽条件，或重置筛选查看全部 {games.length} 局。</p>
+            <button className="primary" onClick={resetFilters}>
               重置筛选
             </button>
           </section>

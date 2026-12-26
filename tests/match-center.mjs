@@ -125,11 +125,25 @@ async function checkFocusAndReplay(page, row) {
 
 async function checkSize(page, width, height) {
   await page.setViewportSize({ width, height })
-  assert.equal(await page.locator('.match-profile').isVisible(), width >= 1180)
+  const hasProfile = await page.locator('.match-profile').isVisible()
+  const available = await page.getByRole('main').evaluate((main) => {
+    const style = getComputedStyle(main)
+    return (
+      main.clientWidth -
+      parseFloat(style.paddingLeft) -
+      parseFloat(style.paddingRight)
+    )
+  })
+  assert.equal(hasProfile, available >= 1132)
+  const list = await page.locator('.match-list').boundingBox()
+  if (hasProfile || width === 1250) assert.ok(list.width >= 952)
   assert.equal(
     await page.locator('.roster-name').first().isVisible(),
-    width >= 1000,
+    list.width >= 952,
   )
+  const navigation = page.getByRole('navigation', { name: '主导航' })
+  assert.equal((await navigation.boundingBox()).width, width >= 1120 ? 152 : 64)
+  assert.equal((await page.getByRole('banner').boundingBox()).height, 52)
   const fits = await page.evaluate(
     () =>
       document.body.scrollWidth <= innerWidth &&
@@ -143,7 +157,90 @@ async function checkSize(page, width, height) {
   assert.ok(await page.locator('.mvp-badge').isVisible())
 }
 
+async function checkShell(page) {
+  const navigation = page.getByRole('navigation', { name: '主导航' })
+  const center = navigation.getByRole('button', { name: '战绩中心' })
+  const focused = () => page.evaluate(() => document.activeElement.ariaLabel)
+  await center.press('ArrowDown')
+  assert.equal(await focused(), '对局')
+  assert.equal(await center.getAttribute('aria-current'), 'page')
+  await page.keyboard.press('End')
+  assert.equal(await focused(), '设置')
+  await page.keyboard.press('Escape')
+  assert.equal(await focused(), '战绩中心')
+
+  const overview = page.getByRole('region', { name: '近期战绩概览' })
+  for (const text of ['58%', '7 胜', '5 负']) {
+    const bounds = await overview.getByText(text, { exact: true }).boundingBox()
+    assert.ok(bounds.height >= 18, text + ' 应完整可见')
+  }
+  const hero = page.getByLabel('英雄筛选')
+  await hero.selectOption('103')
+  const count = page.getByRole('heading', { name: /最近对局/ })
+  assert.match(await count.textContent(), /5 \/ 12 局/)
+  const reset = page.getByRole('button', { name: '重置筛选' })
+  await reset.press('Enter')
+  assert.equal(await hero.inputValue(), '0')
+  assert.ok(
+    await hero.evaluate((element) => document.activeElement === element),
+  )
+  await page.getByLabel('胜负筛选').selectOption('重开')
+  await page.getByText('没有符合条件的对局。').waitFor()
+  await reset.press('Space')
+  assert.equal(await page.getByLabel('胜负筛选').inputValue(), '全部')
+}
+
 export async function verifyMatchCenter(page) {
+  await page.setViewportSize({ width: 1250, height: 830 })
+  await checkShell(page)
+  for (const [width, height] of [
+    [736, 528],
+    [736, 502],
+    [613, 419],
+  ]) {
+    await page.setViewportSize({ width, height })
+    const navigation = page.getByRole('navigation', { name: '主导航' })
+    const entries = navigation.getByRole('button')
+    assert.equal(await entries.count(), 9)
+    assert.ok(
+      await entries.evaluateAll((buttons) =>
+        buttons.every((button) => {
+          const box = button.getBoundingClientRect()
+          return box.top >= 0 && box.bottom <= innerHeight
+        }),
+      ),
+    )
+    const first = page.getByRole('article').first()
+    const bounds = await first.boundingBox()
+    assert.equal(bounds.height, 112)
+    assert.ok(bounds.y >= 52 && bounds.y + bounds.height <= height)
+    const overview = page.getByRole('region', { name: '近期战绩概览' })
+    assert.equal((await overview.boundingBox()).height, 62)
+    assert.ok(
+      await overview.evaluate((element) =>
+        [...element.querySelectorAll('b,small')].every(
+          (label) => label.scrollWidth <= label.clientWidth + 1,
+        ),
+      ),
+    )
+    const portraits = first.locator('.match-roster .portrait:visible')
+    assert.equal(await portraits.count(), 10)
+    assert.ok(
+      await portraits.evaluateAll((items) =>
+        items.every((item) => {
+          const box = item.getBoundingClientRect()
+          return (
+            box.top >= 52 &&
+            box.bottom <= innerHeight &&
+            box.right <= innerWidth
+          )
+        }),
+      ),
+    )
+    assert.ok(
+      await page.evaluate(() => document.body.scrollWidth <= innerWidth),
+    )
+  }
   await page.setViewportSize({ width: 1250, height: 830 })
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   const rows = page.locator('.match-row')
@@ -159,6 +256,8 @@ export async function verifyMatchCenter(page) {
         .length,
   )
   assert.ok(visible >= 5)
+  assert.ok(await page.locator('.roster-name').first().isVisible())
+  await page.setViewportSize({ width: 1336, height: 830 })
   const common = page.locator('.match-common button b')
   assert.equal(await common.count(), 3)
   assert.ok(
@@ -180,6 +279,7 @@ export async function verifyMatchCenter(page) {
   if (process.env.RIFTLENS_SCREEN)
     await page.screenshot({ path: process.env.RIFTLENS_SCREEN, scale: 'css' })
 
+  await page.setViewportSize({ width: 1440, height: 900 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await rows.nth(1).click()
   await checkAnimation(page, false)
@@ -188,6 +288,7 @@ export async function verifyMatchCenter(page) {
   await splash.dispatchEvent('error')
   await page.locator('.match-profile-art .art svg').waitFor()
   await rows.nth(1).click()
+  await page.setViewportSize({ width: 1250, height: 830 })
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await checkKeys(page, rows.first())
   await checkFocusAndReplay(page, rows.first())
@@ -219,7 +320,12 @@ export async function verifyMatchCenter(page) {
   await checkSize(page, 920, 660)
   await checkSize(page, 980, 680)
   await checkSize(page, 1000, 720)
+  await checkSize(page, 1047, 720)
+  await checkSize(page, 1048, 720)
+  await checkSize(page, 1120, 750)
   await checkSize(page, 1180, 750)
+  await checkSize(page, 1315, 830)
+  await checkSize(page, 1316, 830)
   await checkSize(page, 1440, 900)
   await checkSize(page, 1250, 830)
   await page.getByRole('tab', { name: '个人复盘' }).click()

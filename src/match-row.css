@@ -15,11 +15,15 @@
   pointer-events: auto;
   overflow: visible;
 }
+/* Keep the player's full title available over the champion portrait. */
+.match-summary button.roster-player .portrait {
+  pointer-events: none;
+}
 .match-chevron {
   grid-column: -2;
 }
 .match-row {
-  --accent: #57edcb;
+  --accent: var(--mint);
   --tint: #10312f;
   display: grid;
   grid-column: 1/-1;
@@ -42,7 +46,7 @@
   --tint: #1c2936;
 }
 .match-row.match-loss {
-  --accent: #ff8797;
+  --accent: var(--loss, #ff8290);
   --tint: #31212c;
 }
 .match-row:hover {
@@ -216,7 +220,7 @@
   transform: translateY(2px) rotate(225deg);
   color: var(--mint);
 }
-@media (max-width: 999px) {
+@container results (width < 952px) {
   .match-summary {
     grid-template-columns: 118px 226px 160px minmax(0, 1fr) 29px;
     gap: 12px;
@@ -272,19 +276,30 @@
 }
 @container results (max-width:700px) {
   .match-summary {
-    grid-template-columns: 1fr 224px 1fr 29px;
+    grid-template-columns: 96px 222px 126px minmax(0, 1fr) 28px;
+    gap: 6px;
   }
-  .match-roster,
-  .roster-hint {
+  .roster-player .portrait {
+    --icon-size: 18px;
+  }
+}
+@container results (max-width:635px) {
+  .match-summary {
+    grid-template-columns: 96px 222px minmax(0, 1fr) 28px;
+  }
+  .match-summary > :is(.match-roster, .roster-hint) {
+    grid-column: 3;
+  }
+  .match-metrics {
     display: none;
   }
 }
-@container results (max-width:550px) {
+@container results (width < 510px) {
   .match-summary {
     grid-template-columns: 1fr 224px 29px;
-    padding-inline: 10px;
   }
-  .match-metrics {
+  .match-roster,
+  .roster-hint {
     display: none;
   }
 }

@@ -139,7 +139,7 @@ export async function verifyRosters(page, app) {
   await winner.waitFor()
   await winner.scrollIntoViewIfNeeded()
   await page.locator('.mvp-badge.is-new').waitFor()
-  for (const width of [920, 1250]) {
+  for (const width of [920, 1250, 1440]) {
     await page.setViewportSize({ width, height: 830 })
     assert.ok(
       await winner.evaluate((badge) => {
@@ -164,11 +164,27 @@ export async function verifyRosters(page, app) {
   await app.evaluate(({ app }) => app.emit('test:complete-slow'))
   const current = page.locator('.self .summoner-name b')
   assert.match(await current.innerText(), /峡谷召唤师12/)
+  const longName = page
+    .locator('[data-game-id="13"]')
+    .getByRole('button', { name: /查看峡谷召唤师13/ })
+  assert.match(await longName.getAttribute('title'), /峡谷召唤师13超长昵称/)
   await page
     .locator('[data-game-id="13"] .roster-name')
     .filter({ hasText: '峡谷召唤师13' })
     .waitFor()
   assert.match(await current.innerText(), /峡谷召唤师12/)
+  await page.setViewportSize({ width: 1250, height: 830 })
+  await longName.hover()
+  assert.ok(
+    await longName.evaluate((button) => {
+      const bounds = button.getBoundingClientRect()
+      const target = document.elementFromPoint(
+        bounds.left + bounds.width / 2,
+        bounds.top + bounds.height / 2,
+      )
+      return target?.closest('[title]') === button
+    }),
+  )
   assert.equal(
     await page
       .locator('[data-game-id="12"] .roster-name')
